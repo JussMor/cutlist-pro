@@ -8,8 +8,8 @@ description: "Work with the Cloudflare Worker API backend in cutlist-pro. Use wh
 ## When to Use
 
 - Adding or modifying API routes
-- Writing D1 (SQLite) queries for projects or assemblies
-- Working with KV cache for Odoo data or project workspaces
+- Writing D1 (SQLite) queries for Studio documents
+- Working with KV cache for Odoo data
 - Updating the Odoo JSON-RPC integration (stock sheets, uid cache)
 - Managing `wrangler.toml` bindings or secrets
 - Deploying the worker (`wrangler deploy`)
@@ -17,8 +17,7 @@ description: "Work with the Cloudflare Worker API backend in cutlist-pro. Use wh
 ## Key Files
 
 - [`workers/api.ts`](../../../workers/api.ts) — Main router (manual `path + method` dispatch)
-- [`workers/projects-repo.ts`](../../../workers/projects-repo.ts) — D1 + KV for projects
-- [`workers/assemblies-repo.ts`](../../../workers/assemblies-repo.ts) — D1 for assemblies
+- [`workers/studio-repo.ts`](../../../workers/studio-repo.ts) — D1 for Studio documents
 - [`workers/odoo.ts`](../../../workers/odoo.ts) — Odoo JSON-RPC + KV cache
 - [`workers/env.ts`](../../../workers/env.ts) — `Env` interface (D1, KV, ODOO\_\* bindings)
 - [`workers/http.ts`](../../../workers/http.ts) — Response helpers (`json()`, `cors()`, etc.)
@@ -41,7 +40,7 @@ description: "Work with the Cloudflare Worker API backend in cutlist-pro. Use wh
 ## Adding a New Route
 
 1. Add the handler in `workers/api.ts` in the `switch`/`if` dispatch block
-2. If it touches data, add a function in the appropriate repo file (`projects-repo.ts`, `assemblies-repo.ts`) or a new `*-repo.ts`
+2. If it touches data, add a function in the appropriate repo file (`studio-repo.ts`) or a new `*-repo.ts`
 3. Add the typed client method in `lib/api/client.ts`
 4. If a new D1 table is needed, create a migration in `migrations/` with the next sequence number
 

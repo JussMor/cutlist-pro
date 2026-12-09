@@ -1,9 +1,3 @@
-export type TemplateCategory =
-  | "cocina"
-  | "dormitorio"
-  | "almacenaje"
-  | "oficina";
-
 export type PanelRole =
   | "side"
   | "top"
@@ -16,15 +10,6 @@ export type PanelRole =
   | "drawer-side"
   | "drawer-back"
   | "drawer-bottom";
-
-export interface TemplateParams {
-  W: number;
-  H: number;
-  D: number;
-  thickness: number;
-  shelves: number;
-  [key: string]: number;
-}
 
 export interface BandingEdges {
   top: boolean;
@@ -47,45 +32,6 @@ export interface Panel {
   banding: BandingEdges;
   stockSheetId?: number | null;
   grainDirection?: GrainDirection;
-}
-
-export interface ModuleNode {
-  id: string;
-  name: string;
-  parentId?: string;
-}
-
-export interface MachiningOp {
-  panelId: string;
-  moduleId?: string;
-  qty?: number;
-  type:
-    | "edge-banding"
-    | "drill"
-    | "groove"
-    | "hinge"
-    | "slide"
-    | "pilot-hole"
-    | "confirmat";
-  note: string;
-}
-
-export interface IsoPanel {
-  id: string;
-  label: string;
-  role: PanelRole;
-  pos: { x: number; y: number; z: number };
-  size: { w: number; d: number; h: number };
-  color: string;
-}
-
-export interface FurnitureTemplate {
-  key: string;
-  name: string;
-  category: TemplateCategory;
-  defaultParams: TemplateParams;
-  despiece: (params: TemplateParams) => Panel[];
-  isoLayout: (params: TemplateParams) => IsoPanel[];
 }
 
 export interface StockSheet {
@@ -193,62 +139,3 @@ export interface PricingConfig {
 }
 
 export type MaterialMode = "single" | "mixed";
-
-export type ArtifactType = "drawer";
-
-export interface DrawerArtifactParams {
-  count: number;
-  frontWidth: number;
-  frontHeight: number;
-  innerFrontHeight?: number;
-  boxDepth: number;
-  boxHeight: number;
-  sideThickness: number;
-  bottomThickness: number;
-  backThickness: number;
-  materialSheetId?: number | null;
-  includeInnerFront?: boolean;
-}
-
-export interface ArtifactInstance {
-  id: string;
-  name: string;
-  type: ArtifactType;
-  moduleId: string;
-  enabled: boolean;
-  params: DrawerArtifactParams;
-}
-
-export interface Project {
-  id: string;
-  name: string;
-  templateKey: string;
-  params: TemplateParams;
-  cutResult?: CutResult;
-  pricingConfig: PricingConfig;
-  workspace?: {
-    panels: Panel[];
-    modules: ModuleNode[];
-    hiddenPreviewPanelIds: string[];
-    selectedSheetIds: number[];
-    primarySheetId: number | null;
-    materialMode: MaterialMode;
-    previewColorMode: "material" | "piece";
-    globalDims: { L: number; W: number };
-    activeAssemblyId?: string;
-    artifacts?: ArtifactInstance[];
-  };
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface Assembly {
-  id: string;
-  name: string;
-  description?: string;
-  panels: Panel[];
-  isCustom: boolean;
-  category?: TemplateCategory;
-  createdAt: number;
-  updatedAt: number;
-}

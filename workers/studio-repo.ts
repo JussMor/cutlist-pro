@@ -1,6 +1,6 @@
 /**
  * workers/studio-repo.ts
- * D1 CRUD for Studio redesign documents. Mirrors workers/projects-repo.ts.
+ * D1 CRUD for Studio documents.
  * The full StudioDocument is stored as JSON in the `document` column; title +
  * published_at are denormalized columns for listing without parsing every row.
  */

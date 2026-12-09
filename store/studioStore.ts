@@ -23,6 +23,8 @@ import {
   createStudioDocument,
   deleteCells as deleteCellsMut,
   deleteManualPanel as deleteManualPanelMut,
+  isValidStudioTitle,
+  normalizeStudioTitle,
   setGlobals as setGlobalsMut,
   setSubGrid as setSubGridMut,
   toggleCellActive as toggleCellActiveMut,
@@ -97,10 +99,21 @@ interface StudioState {
   toggleOpenJoint: (leftColId: string, rightColId: string) => void;
   toggleNoCarcass: (colId: string) => void;
 
-  newDocument: () => void;
-  load: (id: string) => Promise<void>;
+  /** Replaces the working document with a blank one (not persisted until save). */
+  newDocument: (title?: string) => void;
+  /** Resolves false when the document no longer exists on the server. */
+  load: (id: string) => Promise<boolean>;
+  /** Rejects with StudioTitleRequiredError while the project has no real name. */
   save: () => Promise<string>;
   publish: () => Promise<string>;
+}
+
+/** Thrown by save/publish when the project has no name (empty or "untitled"). */
+export class StudioTitleRequiredError extends Error {
+  constructor() {
+    super("El proyecto necesita un nombre");
+    this.name = "StudioTitleRequiredError";
+  }
 }
 
 const ACTIVE_STUDIO_DOC_KEY = "cutlist-pro:active-studio-doc-id";
@@ -206,11 +219,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   toggleNoCarcass: (colId) =>
     set((s) => ({ doc: toggleNoCarcassMut(s.doc, colId) })),
 
-  newDocument: () =>
+  newDocument: (title) =>
     set(() => {
       clearActiveStudioDocId();
       return {
-        doc: createStudioDocument(),
+        doc: createStudioDocument(title),
         furnitureMode: "cabinet",
         deskConfig: DESK_DEFAULTS,
         doorConfig: DOOR_DEFAULTS,
@@ -222,22 +235,27 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   load: async (id) => {
     const record = await loadStudioDoc(id);
-    if (record) {
-      const doc = { ...record.document, manualPanels: record.document.manualPanels ?? [] };
-      set({
-        doc,
-        furnitureMode: doc.furnitureMode ?? "cabinet",
-        deskConfig: doc.deskConfig ?? DESK_DEFAULTS,
-        doorConfig: doc.doorConfig ?? DOOR_DEFAULTS,
-        columnConfig: doc.columnConfig ?? COLUMN_DEFAULTS,
-        publishedAt: record.publishedAt,
-        selection: [],
-      });
-      setActiveStudioDocId(doc.id);
+    if (!record) {
+      // Deleted elsewhere: stop /studio from bouncing back to a dead id.
+      if (getActiveStudioDocId() === id) clearActiveStudioDocId();
+      return false;
     }
+    const doc = { ...record.document, manualPanels: record.document.manualPanels ?? [] };
+    set({
+      doc,
+      furnitureMode: doc.furnitureMode ?? "cabinet",
+      deskConfig: doc.deskConfig ?? DESK_DEFAULTS,
+      doorConfig: doc.doorConfig ?? DOOR_DEFAULTS,
+      columnConfig: doc.columnConfig ?? COLUMN_DEFAULTS,
+      publishedAt: record.publishedAt,
+      selection: [],
+    });
+    setActiveStudioDocId(doc.id);
+    return true;
   },
 
   save: async () => {
+    if (!isValidStudioTitle(get().doc.title)) throw new StudioTitleRequiredError();
     set({ saving: true });
     try {
       const state = get();
@@ -251,6 +269,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
 
   publish: async () => {
+    if (!isValidStudioTitle(get().doc.title)) throw new StudioTitleRequiredError();
     const publishedAt = Date.now();
     set({ saving: true, publishedAt });
     try {
@@ -269,6 +288,7 @@ function toRecord(state: StudioState): StudioDocRecord {
   const now = Date.now();
   const document: StudioDocument = {
     ...state.doc,
+    title: normalizeStudioTitle(state.doc.title),
     furnitureMode: state.furnitureMode,
     deskConfig: state.deskConfig,
     doorConfig: state.doorConfig,
