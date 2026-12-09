@@ -1,6 +1,12 @@
 "use client";
 
-import { SPAN_DEFAULTS, spanOf, type SpanKind } from "@/lib/studio/document";
+import {
+  SPAN_DEFAULTS,
+  hasTurns,
+  spanOf,
+  totalWidthCm,
+  type SpanKind,
+} from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
@@ -26,13 +32,31 @@ export function GlobalControlsBar() {
   const top = spanOf(doc, "top");
   const plinth = spanOf(doc, "plinth");
   const trim = spanOf(doc, "trim");
+  const setTotalWidth = useStudioStore((s) => s.setTotalWidth);
+  // The outer width of the whole piece: typing a number fits every column to
+  // it. A piece with a corner has no single width, so the tile is not shown.
+  const showTotal = doc.columns.length > 0 && !hasTurns(doc);
+  const size = showTotal ? "md" : "lg";
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 gap-2">
+      <div className={cn("grid gap-2", showTotal ? "grid-cols-3" : "grid-cols-2")}>
+        {showTotal && (
+          <MeasureTile
+            label="Total"
+            unit="cm"
+            size={size}
+            step={0.1}
+            min={5}
+            value={totalWidthCm(doc)}
+            onChange={setTotalWidth}
+            testId="global-total-width"
+          />
+        )}
         <MeasureTile
           label="Depth"
           unit="cm"
+          size={size}
           value={g.depth}
           onChange={(v) => set({ depth: v })}
           testId="global-depth"
@@ -40,6 +64,7 @@ export function GlobalControlsBar() {
         <MeasureTile
           label="Thickness"
           unit="mm"
+          size={size}
           value={g.thickness}
           onChange={(v) => set({ thickness: v })}
           testId="global-thickness"

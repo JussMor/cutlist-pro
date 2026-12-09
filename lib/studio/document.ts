@@ -167,6 +167,12 @@ export interface StudioColumn {
   width: number; // centimeters
   cells: StudioCell[]; // bottom -> top
   noCarcass?: boolean; // when true, suppresses carcass panels (sides, decks, backs) — only drawer content
+  /**
+   * Corner: the piece turns 90° in plan view before this column. The columns
+   * from here on form their own run with its own end boards. The 2D drawing
+   * stays unfolded. Ignored on the first column.
+   */
+  turn?: boolean;
 }
 
 export interface StudioGlobals {
@@ -344,6 +350,61 @@ export function updateColumnWidth(
   const columns = doc.columns.map((col) =>
     idSet.has(col.id) ? { ...col, width: Math.max(5, width) } : col,
   );
+  return touch({ ...doc, columns });
+}
+
+/** The columns split at every corner (see StudioColumn.turn). Always at least one run. */
+export function columnRuns(doc: Pick<StudioDocument, "columns">): StudioColumn[][] {
+  const runs: StudioColumn[][] = [[]];
+  doc.columns.forEach((col, i) => {
+    if (col.turn && i > 0) runs.push([]);
+    runs[runs.length - 1].push(col);
+  });
+  return runs;
+}
+
+export function hasTurns(doc: Pick<StudioDocument, "columns">): boolean {
+  return doc.columns.some((col, i) => col.turn && i > 0);
+}
+
+/** Put a corner before this column, or take it away. */
+export function toggleColumnTurn(doc: StudioDocument, columnId: string): StudioDocument {
+  const columns = doc.columns.map((col, i) => {
+    if (col.id !== columnId || i === 0) return col;
+    const { turn, ...rest } = col;
+    return turn ? rest : { ...rest, turn: true };
+  });
+  return touch({ ...doc, columns });
+}
+
+const round1 = (v: number) => Math.round(v * 10) / 10;
+const MIN_COLUMN_WIDTH_CM = 5;
+
+/** Outer width of a straight piece in cm: the columns plus one board thickness. */
+export function totalWidthCm(doc: StudioDocument): number {
+  const sum = doc.columns.reduce((acc, col) => acc + col.width, 0);
+  return round1(sum + doc.globals.thickness / 10);
+}
+
+/**
+ * Fit the piece to an outer width. Every column keeps its share of the width;
+ * the last column takes the rounding remainder so the total is exact.
+ */
+export function setTotalWidth(doc: StudioDocument, total: number): StudioDocument {
+  const n = doc.columns.length;
+  if (n === 0 || !Number.isFinite(total)) return doc;
+  const current = doc.columns.reduce((acc, col) => acc + col.width, 0);
+  const target = Math.max(n * MIN_COLUMN_WIDTH_CM, total - doc.globals.thickness / 10);
+  if (current <= 0 || Math.abs(target - current) < 0.05) return doc;
+  let used = 0;
+  const columns = doc.columns.map((col, i) => {
+    const width =
+      i === n - 1
+        ? Math.max(MIN_COLUMN_WIDTH_CM, round1(target - used))
+        : Math.max(MIN_COLUMN_WIDTH_CM, round1((col.width * target) / current));
+    used += width;
+    return { ...col, width };
+  });
   return touch({ ...doc, columns });
 }
 

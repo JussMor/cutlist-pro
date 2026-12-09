@@ -9,6 +9,7 @@ import { Viewer3D } from "../viewer/Viewer3D";
 import { FacadeGrid } from "./FacadeGrid";
 import { GlobalControlsBar } from "./GlobalControlsBar";
 import { SelectionInspector } from "./SelectionInspector";
+import { SupportWarning } from "./SupportWarning";
 
 export function DesignPane() {
   const hasSelection   = useStudioStore((s) => s.selection.length > 0);
@@ -24,6 +25,7 @@ export function DesignPane() {
               <FacadeGrid />
             </div>
             <div className="m-2 space-y-2 rounded-3xl bg-[#1f1d1c] p-2">
+              <SupportWarning />
               {hasSelection ? <SelectionInspector /> : <GlobalControlsBar />}
               {/* Toggle to 3D */}
               <button
@@ -60,7 +62,8 @@ export function DesignPane() {
           <div className="min-h-0 flex-1 overflow-auto">
             <FacadeGrid />
           </div>
-          <div className="m-2 rounded-3xl bg-[#1f1d1c] p-2">
+          <div className="m-2 space-y-2 rounded-3xl bg-[#1f1d1c] p-2">
+            <SupportWarning />
             {hasSelection ? <SelectionInspector /> : <GlobalControlsBar />}
           </div>
         </div>

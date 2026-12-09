@@ -15,6 +15,11 @@ type Vec3 = [number, number, number];
  * order as the 2D drawing (the scene is mirrored in x for display).
  */
 const DEFAULT_DIRECTION = new Vector3(-0.6, 0.44, -0.67).normalize();
+/**
+ * For a piece with a corner: from the open side of the L and higher up, so the
+ * view looks into the corner instead of at the back of the second run.
+ */
+const CORNER_DIRECTION = new Vector3(0.55, 0.7, -0.5).normalize();
 const WORLD_UP = new Vector3(0, 1, 0);
 export const CAMERA_FOV = 34;
 
@@ -24,7 +29,16 @@ export const CAMERA_FOV = 34;
  * or the viewport change, so orbiting is never fought and edits never leave
  * the piece cropped or tiny.
  */
-export function CameraRig({ center, size }: { center: Vec3; size: Vec3 }) {
+export function CameraRig({
+  center,
+  size,
+  hasCorner = false,
+}: {
+  center: Vec3;
+  size: Vec3;
+  /** The piece has a corner: start from the view that looks into it. */
+  hasCorner?: boolean;
+}) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const controls = useThree((s) => s.controls) as {
     target: Vector3;
@@ -34,6 +48,7 @@ export function CameraRig({ center, size }: { center: Vec3; size: Vec3 }) {
   const height = useThree((s) => s.size.height);
   const invalidate = useThree((s) => s.invalidate);
   const lastTarget = useRef<Vector3 | null>(null);
+  const lastCorner = useRef(hasCorner);
 
   const [cx, cy, cz] = center;
   const [sx, sy, sz] = size;
@@ -41,10 +56,16 @@ export function CameraRig({ center, size }: { center: Vec3; size: Vec3 }) {
   useEffect(() => {
     if (width === 0 || height === 0) return;
     const target = new Vector3(cx, cy, cz);
+    const start = hasCorner ? CORNER_DIRECTION : DEFAULT_DIRECTION;
+    // Adding or removing a corner changes the shape: go back to its start view.
+    if (lastCorner.current !== hasCorner) {
+      lastCorner.current = hasCorner;
+      lastTarget.current = null;
+    }
     const direction = lastTarget.current
       ? camera.position.clone().sub(lastTarget.current).normalize()
-      : DEFAULT_DIRECTION.clone();
-    if (direction.lengthSq() < 0.5) direction.copy(DEFAULT_DIRECTION);
+      : start.clone();
+    if (direction.lengthSq() < 0.5) direction.copy(start);
 
     // Camera basis for that direction.
     const right = new Vector3().crossVectors(WORLD_UP, direction);
@@ -83,7 +104,7 @@ export function CameraRig({ center, size }: { center: Vec3; size: Vec3 }) {
     }
     lastTarget.current = target;
     invalidate();
-  }, [camera, controls, invalidate, width, height, cx, cy, cz, sx, sy, sz]);
+  }, [camera, controls, invalidate, width, height, cx, cy, cz, sx, sy, sz, hasCorner]);
 
   return null;
 }

@@ -7,13 +7,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { computeDespiece, type DespieceResult } from "@/lib/studio/despiece";
+import { findUnsupportedBoards } from "@/lib/studio/checks";
 import {
+  hasTurns,
   isValidStudioTitle,
   normalizeStudioTitle,
+  setTotalWidth,
+  toggleColumnTurn,
+  totalWidthCm,
+  type StudioDocument,
 } from "@/lib/studio/document";
 import {
   assemblyBounds,
   buildAssembly,
+  planAssembly,
   withoutRemovedBoards,
   type Box3D,
 } from "@/lib/studio/geometry";
@@ -35,6 +42,7 @@ function describeBoxes(boxes: Box3D[]) {
     pos: triple(b.pos),
     size: triple(b.size),
     ...(b.rotation ? { rotation: triple(b.rotation) } : {}),
+    ...(b.yaw ? { yaw: round(b.yaw) } : {}),
   }));
 }
 
@@ -54,6 +62,8 @@ for (const doc of GRID_FIXTURES) {
       closed: describeAssembly(built("closed"), computeDespiece(doc)),
       openBoxes: describeBoxes(built("open")),
       preview: buildStudioPreview(doc),
+      // Pieces with a corner also record where each board stands in plan view.
+      ...(hasTurns(doc) ? { plan: describeBoxes(planAssembly(doc, built("closed"))) } : {}),
     });
   });
 }
@@ -310,6 +320,142 @@ test("thumbnail preview: switched-off boards and the top are carried", () => {
   assert.equal(preview.columns[0].cells[0].x, "tbk");
   // A plain cabinet preview is unchanged (the golden files check this too).
   assert.ok(!("top" in buildStudioPreview(fixture("wardrobe-fronts"))));
+});
+
+// ── Phase 5: corners, fit to width, support check ───────────────────────────
+const cutCounts = (d: StudioDocument) => {
+  const counts = new Map<string, number>();
+  for (const p of computeDespiece(d).panels) {
+    const k = `${p.role} ${p.width}x${p.height}x${p.thickness}`;
+    counts.set(k, (counts.get(k) ?? 0) + p.qty);
+  }
+  return counts;
+};
+/** Footprint of a board in plan view: a quarter turn swaps width and depth. */
+const planBox = (b: Box3D): Box3D =>
+  Math.abs(Math.round((b.yaw ?? 0) / (Math.PI / 2))) % 2 === 1
+    ? { ...b, size: [b.size[2], b.size[1], b.size[0]], yaw: undefined }
+    : b;
+
+test("corner: each run is a complete carcass, so the cut list is the two runs added", () => {
+  const corner = fixture("corner-l");
+  const [a, b] = corner.columns;
+  const alone = (col: typeof a) => cutCounts({ ...corner, columns: [{ ...col, turn: undefined }] });
+  const sum = new Map(alone(a));
+  for (const [k, n] of alone(b)) sum.set(k, (sum.get(k) ?? 0) + n);
+  assert.deepEqual([...cutCounts(corner)].sort(), [...sum].sort());
+
+  // Straight, the same two columns share one side board: one side less.
+  const straight = toggleColumnTurn(corner, "B");
+  assert.equal(hasTurns(straight), false);
+  const sides = (d: StudioDocument) => buildAssembly(d).filter((x) => x.role === "side").length;
+  assert.equal(sides(corner), sides(straight) + 1);
+
+  const keys = buildAssembly(corner).map((x) => x.key).filter(Boolean);
+  const ids = buildAssembly(corner).map((x) => x.id);
+  assert.equal(new Set(keys).size, keys.length, "keys stay unique");
+  assert.equal(new Set(ids).size, ids.length, "ids stay unique");
+  assert.equal(toggleColumnTurn(corner, "A").columns[0].turn, undefined, "first column cannot turn");
+});
+
+test("corner: in plan view the second run stands in front of the first, turned 90 degrees", () => {
+  const corner = fixture("corner-l");
+  const plan = planAssembly(corner, buildAssembly(corner));
+  // 90 + 1.8 wide; 77.5 high under the 2.5 top; 60 deep + 2 x 1.8 clear of
+  // the fronts + the 60 + 1.8 run.
+  const carcass = plan.filter((b) => CARCASS.has(b.role));
+  assert.deepEqual(triple(assemblyBounds(carcass).size), [0.918, 0.775, 1.236]);
+  assert.deepEqual(triple(assemblyBounds(plan).size), triple(assemblyBounds(plan.map(planBox)).size));
+
+  const turned = plan.filter((b) => (b.meta?.run ?? 0) === 1);
+  assert.ok(turned.length > 0 && turned.every((b) => near(b.yaw ?? 0, Math.PI / 2)));
+  assert.ok(plan.filter((b) => (b.meta?.run ?? 0) === 0).every((b) => b.yaw == null));
+  // Its back stands against the wall at the end of the first run.
+  const backs = turned.filter((b) => b.role === "back").map(planBox);
+  assert.ok(near(Math.max(...backs.map((b) => hi(b, 0))), 0.9 + 0.009));
+
+  // No board of one run cuts into a board of the other.
+  const boards = plan.filter((b) => !b.rotation).map(planBox);
+  for (const x of boards.filter((b) => (b.meta?.run ?? 0) === 0)) {
+    for (const y of boards.filter((b) => b.meta?.run === 1)) {
+      const overlap = ([0, 1, 2] as const).every(
+        (k) => Math.min(hi(x, k), hi(y, k)) - Math.max(lo(x, k), lo(y, k)) > 1e-6,
+      );
+      assert.ok(!overlap, `${x.id} overlaps ${y.id}`);
+    }
+  }
+});
+
+test("corner: two corners make a U, and merges across a corner are ignored", () => {
+  const base = fixture("merges-and-joints");
+  const turned = {
+    ...base,
+    columns: base.columns.map((c, i) => (i > 0 ? { ...c, turn: true } : c)),
+  };
+  const plan = planAssembly(turned, buildAssembly(turned));
+  const runs = new Set(plan.map((b) => b.meta?.run ?? 0));
+  assert.equal(runs.size, base.columns.length);
+  assert.ok(plan.every((b) => b.pos.every(Number.isFinite)));
+  if (base.columns.length >= 3) {
+    assert.ok(plan.filter((b) => b.meta?.run === 2).every((b) => near(b.yaw ?? 0, Math.PI)));
+  }
+  assert.equal(findUnsupportedBoards(turned).length, 0);
+});
+
+test("fit to width: columns keep their share and the total is exact", () => {
+  const doc = fixture("chest-two-columns");
+  const before = doc.columns.map((c) => c.width);
+  const fitted = setTotalWidth(doc, 200);
+  assert.equal(totalWidthCm(fitted), 200);
+  assert.ok(near(assemblyBounds(buildAssembly(fitted).filter((b) => CARCASS.has(b.role))).size[0], 2));
+  const ratio = (w: number[]) => w[0] / (w[0] + w[1]);
+  assert.ok(Math.abs(ratio(fitted.columns.map((c) => c.width)) - ratio(before)) < 0.005);
+  assert.equal(setTotalWidth(fitted, 200), fitted, "same width changes nothing");
+  // Never below 5 cm a column.
+  assert.ok(setTotalWidth(doc, 1).columns.every((c) => c.width >= 5));
+  // An odd total still lands exactly.
+  assert.equal(totalWidthCm(setTotalWidth(fixture("wardrobe-fronts"), 233.3)), 233.3);
+});
+
+test("support check: every sample design stands", () => {
+  for (const doc of GRID_FIXTURES) {
+    assert.deepEqual(findUnsupportedBoards(doc).map((b) => b.key ?? b.id), [], doc.id);
+  }
+});
+
+test("support check: boards that touch nothing down to the floor are named", () => {
+  const one = (cellPatch: object, cells: object[] = []) => ({
+    ...fixture("single-shelf"),
+    columns: [
+      {
+        id: "A",
+        width: 60,
+        cells: [...cells, { id: "x", height: 40, interior: "shelf", front: "none", shelfCount: 1, ...cellPatch }],
+      },
+    ],
+  }) as StudioDocument;
+
+  assert.equal(findUnsupportedBoards(one({})).length, 0);
+
+  // A block over a hole, alone in its column: the whole block hangs in the air.
+  const overHole = findUnsupportedBoards(one({}, [{ id: "hole", height: 40, active: false }]));
+  assert.ok(overHole.length >= 4);
+  assert.ok(overHole.some((b) => b.role === "side"));
+
+  // No sides and no back: the shelf and the top have nothing to hold them.
+  const open = findUnsupportedBoards(one({ faces: { left: false, right: false, back: false } }));
+  assert.deepEqual([...new Set(open.map((b) => b.role))].sort(), ["deck", "shelf"]);
+
+  // A removed board is not reported, and what it held up is.
+  const stood = one({ faces: { back: false } });
+  const sideKeys = buildAssembly(stood).filter((b) => b.role === "side").map((b) => b.key as string);
+  const noSides = { ...stood, globals: { ...stood.globals, removedBoards: sideKeys } };
+  const floating = findUnsupportedBoards(noSides);
+  assert.ok(floating.length > 0 && floating.every((b) => b.role !== "side"));
+
+  // A plinth is the floor for the piece standing on it.
+  const onPlinth = { ...one({}), spans: [{ id: "p", kind: "plinth" as const, height: 10 }] };
+  assert.equal(findUnsupportedBoards(onPlinth).length, 0);
 });
 
 test("project names: placeholders are rejected", () => {

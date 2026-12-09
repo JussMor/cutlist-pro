@@ -4,11 +4,13 @@ import { Html, OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { useMemo } from "react";
 
-import type { StudioDocument } from "@/lib/studio/document";
+import { hasTurns, type StudioDocument } from "@/lib/studio/document";
+import { findUnsupportedBoards } from "@/lib/studio/checks";
 import {
   assemblyBounds,
   type Box3D,
   buildAssembly,
+  planAssembly,
   withoutRemovedBoards,
   expandAssembly,
 } from "@/lib/studio/geometry";
@@ -28,6 +30,7 @@ function mirrorForView(b: Box3D): Box3D {
     rotation: b.rotation
       ? [b.rotation[0], -b.rotation[1], b.rotation[2]]
       : b.rotation,
+    yaw: b.yaw != null ? -b.yaw : b.yaw,
   };
 }
 
@@ -180,8 +183,15 @@ export default function Scene({
     // Removed boards stay visible (ghosted) only in the exploded view, where
     // they can be put back; the assembled views show the piece as built.
     const laid = mode === "expanded" ? expandAssembly(all) : withoutRemovedBoards(doc, all);
-    return laid.map(mirrorForView);
+    // Runs after a corner are built unfolded; place them around the corner here.
+    return planAssembly(doc, laid).map(mirrorForView);
   }, [doc, mode]);
+
+  // Boards that rest on nothing are drawn in red.
+  const unsupported = useMemo(
+    () => new Set(findUnsupportedBoards(doc).map((b) => b.id)),
+    [doc],
+  );
 
   const labeledBoxes = useMemo(() => {
     if (mode !== "expanded") return [];
@@ -231,6 +241,7 @@ export default function Scene({
                     : undefined
               }
               isGhosted={isGhosted}
+              isUnsupported={!isGhosted && unsupported.has(b.id)}
             />
           );
         })}
@@ -251,7 +262,7 @@ export default function Scene({
         colorMode={colorMode}
       />
       <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.52} />
-      <CameraRig center={bounds.center} size={bounds.size} />
+      <CameraRig center={bounds.center} size={bounds.size} hasCorner={hasTurns(doc)} />
     </Canvas>
   );
 }

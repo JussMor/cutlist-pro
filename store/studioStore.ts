@@ -28,6 +28,8 @@ import {
   updateSpan as updateSpanMut,
   toggleMergedDeck as toggleMergedDeckMut,
   toggleNoCarcass as toggleNoCarcassMut,
+  toggleColumnTurn as toggleColumnTurnMut,
+  setTotalWidth as setTotalWidthMut,
   toggleSpanningFront as toggleSpanningFrontMut,
   toggleOpenJoint as toggleOpenJointMut,
   toggleSubGridCell as toggleSubGridCellMut,
@@ -97,6 +99,10 @@ interface StudioState {
   toggleSpanningFront: (colId: string, bottomCellId: string, topCellId: string) => void;
   toggleOpenJoint: (leftColId: string, rightColId: string) => void;
   toggleNoCarcass: (colId: string) => void;
+  /** Put a corner before this column, or take it away. */
+  toggleColumnTurn: (colId: string) => void;
+  /** Fit all columns to an outer width in cm. */
+  setTotalWidth: (width: number) => void;
 
   /** Replaces the working document with a blank one (not persisted until save). */
   newDocument: (title?: string) => void;
@@ -217,6 +223,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set((s) => ({ doc: toggleOpenJointMut(s.doc, leftColId, rightColId) })),
   toggleNoCarcass: (colId) =>
     set((s) => ({ doc: toggleNoCarcassMut(s.doc, colId) })),
+  toggleColumnTurn: (colId) =>
+    set((s) => ({ doc: toggleColumnTurnMut(s.doc, colId) })),
+  setTotalWidth: (width) => set((s) => ({ doc: setTotalWidthMut(s.doc, width) })),
 
   newDocument: (title) =>
     set(() => {

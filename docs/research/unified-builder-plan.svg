@@ -265,10 +265,10 @@
 <text x="1076" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">and mode fields</text>
 <polygon points="1308,879 1299,873 1299,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>
 <rect x="1314" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#1f2735" stroke-width="1"/>
-<text x="1328" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">5</tspan><tspan dx="7">Later</tspan></text>
-<text x="1532" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">optional</text>
-<text x="1328" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">plan-view corners,</text>
-<text x="1328" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">fit to total width</text>
+<text x="1328" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">5</tspan><tspan dx="7">Corners</tspan></text>
+<text x="1532" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">built</text>
+<text x="1328" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">corners, fit to width,</text>
+<text x="1328" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">support check</text>
 <text x="40" y="964" font-size="14" fill="#9aa4b6"><tspan fill="#f4b450" font-weight="600">Deleted:</tspan><tspan dx="6">FurnitureModeSelector, DeskPane, DoorPane, ColumnPane, furnitureMode and its three configs, the legacy box generators.</tspan></text>
 <text x="40" y="986" font-size="14" fill="#9aa4b6"><tspan fill="#f4b450" font-weight="600">Kept:</tspan><tspan dx="6">columns[].cells[], active and subgrid keep their meaning. Every new field is optional, so saved projects keep loading.</tspan></text>
 </svg>

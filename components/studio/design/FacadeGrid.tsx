@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpDown, DoorClosed, Link, RectangleVertical, Table2, Unlink } from "lucide-react";
+import { ArrowUpDown, CornerDownRight, DoorClosed, Link, RectangleVertical, Table2, Unlink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { cellFront, MAX_MODULE_HEIGHT_CM } from "@/lib/studio/document";
@@ -107,6 +107,7 @@ export function FacadeGrid() {
   const addCell = useStudioStore((s) => s.addCellToColumn);
   const clearSelection = useStudioStore((s) => s.clearSelection);
   const applyStarter = useStudioStore((s) => s.applyStarter);
+  const toggleColumnTurn = useStudioStore((s) => s.toggleColumnTurn);
   const toggleMergedDeck = useStudioStore((s) => s.toggleMergedDeck);
   const toggleOpenJoint = useStudioStore((s) => s.toggleOpenJoint);
   const toggleSpanningFront = useStudioStore((s) => s.toggleSpanningFront);
@@ -214,16 +215,24 @@ export function FacadeGrid() {
         // full height of the joint (ties go to the column on the left).
         const h = columnHeight(col);
         const prevCol = doc.columns[ci - 1];
-        const ownsLeft = !prevCol || h > columnHeight(prevCol);
-        const ownsRight = !nextCol || h >= columnHeight(nextCol);
+        // A corner splits the piece: each side of it has its own end board.
+        const turnsHere = ci > 0 && col.turn === true;
+        const turnsNext = nextCol?.turn === true;
+        const ownsLeft = !prevCol || turnsHere || h > columnHeight(prevCol);
+        const ownsRight = !nextCol || turnsNext || h >= columnHeight(nextCol);
         const upright = `${UPRIGHT_PX}px solid ${pal.frame}`;
         // A board the user switched off on every block of the joint is not drawn.
         const noUpright = `${UPRIGHT_PX}px solid transparent`;
-        const leftOff = sideOff(col, "left") && (!prevCol || sideOff(prevCol, "right"));
-        const rightOff = sideOff(col, "right") && (!nextCol || sideOff(nextCol, "left"));
+        const leftOff =
+          sideOff(col, "left") && (!prevCol || turnsHere || sideOff(prevCol, "right"));
+        const rightOff =
+          sideOff(col, "right") && (!nextCol || turnsNext || sideOff(nextCol, "left"));
 
         return (
-          <div key={col.id} className="relative flex flex-col items-center gap-2">
+          <div
+            key={col.id}
+            className={cn("relative flex flex-col items-center gap-2", turnsHere && "ml-6")}
+          >
             <AddAffordance
               title="Agregar módulo encima"
               testId="facade-add-cell"
@@ -424,8 +433,40 @@ export function FacadeGrid() {
 
             {/* ── Right-boundary controls ── */}
             {!isLast && nextCol && (
-              <div className="absolute right-0 bottom-3 z-10 flex translate-x-1/2 flex-col gap-1">
-                {/* Group / single body button — main action */}
+              <div
+                className={cn(
+                  "absolute bottom-3 z-10 flex flex-col gap-1",
+                  // At a corner the buttons sit in the gap between the two runs.
+                  turnsNext ? "-right-3 translate-x-1/2" : "right-0 translate-x-1/2",
+                )}
+              >
+                {/* Corner: the piece turns 90° here in plan view */}
+                <button
+                  type="button"
+                  title={
+                    turnsNext
+                      ? "Quitar esquina — el mueble sigue recto"
+                      : "Esquina — el mueble gira 90° aquí (se ve en 3D)"
+                  }
+                  aria-pressed={turnsNext}
+                  aria-label={turnsNext ? "Quitar esquina" : "Hacer esquina aquí"}
+                  data-testid="facade-turn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleColumnTurn(nextCol.id);
+                  }}
+                  className={cn(
+                    "relative flex size-6 items-center justify-center rounded-full border bg-[#161514] transition-colors before:absolute before:-inset-x-2.5 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+                    turnsNext
+                      ? "border-[#ffb800] bg-[#ffb800] text-[#17120a]"
+                      : "border-[#4a4744] text-[#8f8a85] hover:border-[#ffb800] hover:text-[#ffb800]",
+                  )}
+                >
+                  <CornerDownRight className="size-3" />
+                </button>
+
+                {/* Group / single body button — not across a corner */}
+                {!turnsNext && (
                 <button
                   type="button"
                   title={
@@ -453,9 +494,10 @@ export function FacadeGrid() {
                     <Link className="size-3" />
                   )}
                 </button>
+                )}
 
                 {/* Manual floor-deck merge — only shown when NOT grouped */}
-                {!isGrouped && (
+                {!isGrouped && !turnsNext && (
                   <button
                     type="button"
                     title={isFloorMerged ? "Separar tablero de piso" : "Unir tablero de piso"}

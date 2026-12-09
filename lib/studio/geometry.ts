@@ -16,7 +16,7 @@
  * construction where tall carcasses are built as two bolted units.
  */
 import { ROLE_COLORS } from "./colors";
-import { SPAN_DEFAULTS, cellFaces, cellFront, cellInterior, isIndependentCell } from "./document";
+import { SPAN_DEFAULTS, cellFaces, cellFront, cellInterior, columnRuns, isIndependentCell } from "./document";
 import type { CellFaces, CellFront, StudioCell, StudioColumn, StudioDocument } from "./document";
 
 export type BoxRole =
@@ -49,7 +49,13 @@ export interface Box3D {
   size: [number, number, number]; // [w, h, d], meters
   color: string;
   rotation?: [number, number, number];
+  /**
+   * Plan-view rotation about the vertical axis, in radians, applied around
+   * `pos` before `rotation`. Only set by planAssembly() for runs after a corner.
+   */
+  yaw?: number;
   meta?: {
+    run?: number; // run index after corners (0 or missing = first run)
     column?: number;
     columnRight?: number; // for merged spanning decks: the right-column index
     cell?: number;
@@ -710,7 +716,86 @@ export function withoutRemovedBoards(doc: StudioDocument, boxes: Box3D[]): Box3D
  * `globals.removedBoards` (the editor needs them to offer "restore").
  * Use withoutRemovedBoards() for what actually gets built and cut.
  */
+/** Unfolded x offset of every run, in meters. */
+function runOffsets(doc: StudioDocument, runs: StudioColumn[][]): number[] {
+  const t = mm(doc.globals.thickness);
+  const offsets: number[] = [];
+  let offset = 0;
+  for (const columns of runs) {
+    offsets.push(offset);
+    offset += columns.reduce((acc, col) => acc + Math.max(0.05, cm(col.width)), 0) + t;
+  }
+  return offsets;
+}
+
+/**
+ * All boards of the piece, UNFOLDED: runs after a corner are laid side by
+ * side along x, each one a complete carcass. This is what the cut list reads.
+ * Use planAssembly() to place the runs around their corners for the 3D view.
+ */
 export function buildAssembly(
+  doc: StudioDocument,
+  state: AssemblyState = "closed",
+): Box3D[] {
+  const runs = columnRuns(doc);
+  if (runs.length <= 1) return buildRun(doc, state);
+
+  const offsets = runOffsets(doc, runs);
+  const out: Box3D[] = [];
+  let firstColumn = 0;
+  runs.forEach((columns, r) => {
+    for (const b of buildRun({ ...doc, columns }, state)) {
+      const meta = { ...b.meta, run: r };
+      if (meta.column != null) meta.column += firstColumn;
+      if (meta.columnRight != null) meta.columnRight += firstColumn;
+      out.push({
+        ...b,
+        // Board ids and the keys of whole-piece boards repeat in every run.
+        id: r === 0 ? b.id : `r${r}:${b.id}`,
+        key: r > 0 && b.key?.startsWith("span/") ? `${b.key}@r${r}` : b.key,
+        pos: [b.pos[0] + offsets[r], b.pos[1], b.pos[2]],
+        meta,
+      });
+    }
+    firstColumn += columns.length;
+  });
+  return out;
+}
+
+/**
+ * Place the runs of an unfolded assembly around their corners. Every corner is
+ * an inside corner: the next run stands in front of the end of the previous
+ * one, one board thickness clear of its fronts, and faces 90° from it. Two
+ * corners make a U. Boards keep their size; the turn is carried in `yaw`.
+ */
+export function planAssembly(doc: StudioDocument, boxes: Box3D[]): Box3D[] {
+  const runs = columnRuns(doc);
+  if (runs.length <= 1) return boxes;
+  const t = mm(doc.globals.thickness);
+  const D = Math.max(0.05, cm(doc.globals.depth));
+  const offsets = runOffsets(doc, runs);
+  // q quarter turns about the vertical axis: (x, z) -> (z, -x) per turn.
+  const rot = (q: number, x: number, z: number): [number, number] =>
+    q % 4 === 0 ? [x, z] : q % 4 === 1 ? [z, -x] : q % 4 === 2 ? [-x, -z] : [-z, x];
+  const origins: [number, number][] = [[0, 0]];
+  for (let r = 0; r + 1 < runs.length; r += 1) {
+    const W = runs[r].reduce((acc, col) => acc + Math.max(0.05, cm(col.width)), 0);
+    const [dx, dz] = rot(r, W + t / 2 - D, -1.5 * t);
+    origins.push([origins[r][0] + dx, origins[r][1] + dz]);
+  }
+  return boxes.map((b) => {
+    const r = b.meta?.run ?? 0;
+    if (r === 0) return b;
+    const [x, z] = rot(r, b.pos[0] - offsets[r], b.pos[2]);
+    return {
+      ...b,
+      pos: [origins[r][0] + x, b.pos[1], origins[r][1] + z],
+      yaw: (r * Math.PI) / 2,
+    };
+  });
+}
+
+function buildRun(
   doc: StudioDocument,
   state: AssemblyState = "closed",
 ): Box3D[] {
@@ -1311,9 +1396,12 @@ export function assemblyBounds(boxes: Box3D[]): Bounds {
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   for (const b of boxes) {
+    // A board turned a quarter in plan view swaps its width and depth.
+    const quarter = Math.abs(Math.round((b.yaw ?? 0) / (Math.PI / 2))) % 2 === 1;
+    const size = quarter ? [b.size[2], b.size[1], b.size[0]] : b.size;
     for (let a = 0; a < 3; a += 1) {
-      min[a] = Math.min(min[a], b.pos[a] - b.size[a] / 2);
-      max[a] = Math.max(max[a], b.pos[a] + b.size[a] / 2);
+      min[a] = Math.min(min[a], b.pos[a] - size[a] / 2);
+      max[a] = Math.max(max[a], b.pos[a] + size[a] / 2);
     }
   }
   if (!boxes.length) {

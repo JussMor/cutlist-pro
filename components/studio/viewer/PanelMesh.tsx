@@ -14,13 +14,16 @@ export function PanelMesh({
   colorMode,
   onLongPress,
   isGhosted,
+  isUnsupported,
 }: {
   box: Box3D;
   colorMode: ColorMode;
   onLongPress?: () => void;
   isGhosted?: boolean;
+  /** The board rests on nothing (see lib/studio/checks.ts): drawn in red. */
+  isUnsupported?: boolean;
 }) {
-  const color = colorMode === "uncolored" ? "#d7d2c8" : box.color;
+  const color = isUnsupported ? "#ff5a4d" : colorMode === "uncolored" ? "#d7d2c8" : box.color;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cancelTimer = () => {
@@ -33,8 +36,9 @@ export function PanelMesh({
   const matKey = isGhosted ? "g" : "s";
 
   return (
+    // The group carries the plan-view turn of a run after a corner.
+    <group position={box.pos} rotation={[0, box.yaw ?? 0, 0]}>
     <mesh
-      position={box.pos}
       rotation={box.rotation ?? [0, 0, 0]}
       onPointerDown={
         onLongPress
@@ -96,5 +100,6 @@ export function PanelMesh({
           </mesh>
         ))}
     </mesh>
+    </group>
   );
 }

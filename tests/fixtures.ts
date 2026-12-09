@@ -259,6 +259,19 @@ export const GRID_FIXTURES: StudioDocument[] = [
     column("B", 60, [cell("b1", { height: 120, interior: "empty", faces: { left: false } })]),
   ]),
 
+  // Phase 5: an L-shaped piece. The corner sits before column B.
+  doc(
+    "corner-l",
+    [
+      column("A", 90, [cell("a1", { height: 80, interior: "drawer", drawerCount: 3 })]),
+      column("B", 60, [cell("b1", { height: 80, interior: "shelf", shelfCount: 1, front: "double" })], {
+        turn: true,
+      }),
+    ],
+    { depth: 60, thickness: 18 },
+    [{ id: "top", kind: "top", thickness: 25 }],
+  ),
+
   // Documents saved before `interior` / `front` existed.
   doc("legacy-cell-types", [
     column("A", 60, [

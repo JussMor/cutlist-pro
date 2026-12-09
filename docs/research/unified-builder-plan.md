@@ -268,9 +268,36 @@ Durations are my estimates for one developer and are **assumptions**.
 | **2. Faces, fixed front, spans** | `faces`, `front: "panel"`, `frontSpec.thickness`, `spans`, `cellFaces()`, the `fixed-panel` role. Five "Caja" chips in the block inspector. "+ Tapa", "+ Zócalo", "+ Marco" chips for the whole piece. | Golden files are byte-identical. A desk, a door, and a column cladding can each be built from blank. **Deployed to production, Dec. 9, 2026.** |
 | **3. One builder** | Three starter chips on the empty canvas ("Escritorio", "Puerta", "Columna"). Mode selector and the three panes removed. `migrate.ts` and `schemaVersion`. Thumbnails and the 2D drawing show switched-off boards. | Each starter builds in one tap. `furnitureMode` is no longer written. **Deployed to production, Dec. 9, 2026.** |
 | **4. Cleanup** | `lib/studio/furnitureGeometry.ts`, the legacy fields, the old-project notice, and the legacy thumbnail shapes are deleted. Legacy reading lives in `migrate.ts` only. | `grep furnitureMode` over the app code returns only `migrate.ts`. **Deployed to production, Dec. 9, 2026.** |
-| **5. Later, optional** | Plan-view corners through a `turn` flag on a column, shown as an unfolded facade. Fit-to-total-width. Unsupported-board warning. | Scoped separately. |
+| **5. Corners, fit to width, support check** | `turn` flag on a column and a corner button between columns. "Total" tile that fits every column to an outer width. Amber "piezas sin apoyo" pill, with the same boards in red in 3D. | A two-column piece becomes an L in one tap. Typing a total width lands exactly. Every sample design passes the support check. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
 
 Every phase is shippable by itself. Phase 1 delivers the user's two requests before any mode is removed.
+
+### Phase 5 as built
+
+Phase 5 had no written design. These are the decisions taken.
+
+Corners (`StudioColumn.turn`, `planAssembly()` in `lib/studio/geometry.ts`):
+
+- A corner splits the columns into runs. Each run is a complete carcass with its own end boards, so a corner adds one side board to the cut list.
+- The cut list and the 2D drawing stay unfolded. Only the 3D view places the runs around the corner.
+- Every corner is an inside corner that turns the same way. Two corners make a U.
+- The next run stands in front of the end of the previous one, one board thickness clear of its fronts. This is a blind corner. No corner cabinet or filler strip is generated.
+- A top board or plinth is made once per run. The two top boards butt at the corner. With an overhang they overlap there.
+- "Agrupar" and "Unir tablero de piso" do not apply across a corner.
+- **Assumption:** an inside corner with a blind end is the common kitchen and closet case. Outside corners and a choice of turn direction are not built.
+
+Fit to width (`setTotalWidth()` in `lib/studio/document.ts`):
+
+- The "Total" tile shows the outer width: the columns plus one board thickness.
+- Typing a number scales every column by the same factor. The last column takes the rounding remainder.
+- The tile is hidden on a piece with a corner. A block's own width is left as set.
+
+Support check (`lib/studio/checks.ts`):
+
+- Deterministic geometry, with no model inference. Two boards are joined when their faces touch. A board is supported when joined boards lead from it to the floor or the plinth.
+- It covers sides, decks, shelves, backs, dividers, and the top board. Doors, fixed fronts, casing, drawers, and rods are skipped.
+- It reports nothing about strength, sag, or tipping.
+- It is a warning. It never blocks saving or the cut list.
 
 ### Phase 4 as built: differences from Sections 7 and 8
 
