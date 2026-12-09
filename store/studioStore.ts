@@ -29,6 +29,9 @@ import {
   setSubGrid as setSubGridMut,
   toggleCellActive as toggleCellActiveMut,
   toggleRemovedBoard as toggleRemovedBoardMut,
+  setCellsFace as setCellsFaceMut,
+  toggleSpan as toggleSpanMut,
+  updateSpan as updateSpanMut,
   toggleMergedDeck as toggleMergedDeckMut,
   toggleNoCarcass as toggleNoCarcassMut,
   toggleSpanningFront as toggleSpanningFrontMut,
@@ -39,7 +42,10 @@ import {
   updateColumnWidth,
   updateManualPanel as updateManualPanelMut,
   MAX_MODULE_HEIGHT_CM,
+  type CellFace,
   type CellPatch,
+  type SpanKind,
+  type StudioSpan,
   type ManualPanel,
   type StudioFurnitureMode,
   type StudioColumn,
@@ -95,6 +101,11 @@ interface StudioState {
   toggleCellActive: (cellId: string) => void;
   /** Remove one generated board (Box3D.key), or put it back. */
   toggleRemovedBoard: (key: string) => void;
+  /** Switch one carcass board of the selected blocks on or off. */
+  setSelectionFace: (face: CellFace, on: boolean) => void;
+  /** Add or remove the top, plinth or trim that runs across the piece. */
+  toggleSpan: (kind: SpanKind) => void;
+  updateSpan: (id: string, patch: Partial<Omit<StudioSpan, "id" | "kind">>) => void;
   setSubGrid: (cellId: string, cols: number, rows: number) => void;
   toggleSubGridCell: (cellId: string, row: number, col: number) => void;
   toggleMergedDeck: (leftColId: string, rightColId: string, mi: number, j: number) => void;
@@ -211,6 +222,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set((s) => ({ doc: toggleCellActiveMut(s.doc, cellId) })),
   toggleRemovedBoard: (key) =>
     set((s) => ({ doc: toggleRemovedBoardMut(s.doc, key) })),
+  setSelectionFace: (face, on) =>
+    set((s) => ({ doc: setCellsFaceMut(s.doc, s.selection, face, on) })),
+  toggleSpan: (kind) => set((s) => ({ doc: toggleSpanMut(s.doc, kind) })),
+  updateSpan: (id, patch) => set((s) => ({ doc: updateSpanMut(s.doc, id, patch) })),
   setSubGrid: (cellId, cols, rows) =>
     set((s) => ({ doc: setSubGridMut(s.doc, cellId, cols, rows) })),
   toggleSubGridCell: (cellId, row, col) =>

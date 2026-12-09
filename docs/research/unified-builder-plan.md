@@ -265,12 +265,23 @@ Durations are my estimates for one developer and are **assumptions**.
 |---|---|---|
 | **0. Safety net** | Test runner (`npm test`). Golden cut lists for sample grid documents and for the three legacy generators. Production mode count. | Golden files pass on the current code. **Done.** |
 | **1. Free blocks** | The two user requests. Own `width`, `depth`, and `align` per block. "Dejar hueco" next to "Eliminar". `removedBoards` with the "Piezas" list and "Piezas quitadas". Three measure tiles in the inspector. | Golden files are byte-identical. New golden files cover independent blocks and removed boards. Both requests work on a phone. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
-| **2. Faces, fixed front, spans** (about 1 week) | `faces`, `front: "panel"`, `frontSpec`, `spans`, `cellFaces()`, the `fixed-panel` role. "Caja" row and edge taps in the inspector. | Golden files are byte-identical. A desk, a door, and a column cladding can each be built from blank. |
+| **2. Faces, fixed front, spans** | `faces`, `front: "panel"`, `frontSpec.thickness`, `spans`, `cellFaces()`, the `fixed-panel` role. Five "Caja" chips in the block inspector. "+ Tapa", "+ Zócalo", "+ Marco" chips for the whole piece. | Golden files are byte-identical. A desk, a door, and a column cladding can each be built from blank. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
 | **3. One builder** (3-4 days) | Starter presets. Remove the mode selector and the three panes. `migrate.ts` and `schemaVersion`. Preview builder on the unified model. | Each starter builds in one tap. `furnitureMode` is no longer written. |
 | **4. Cleanup** (1-2 days) | Delete the legacy generators and fields. Remove the read-only guard after a zero count. | `grep furnitureMode` returns only `migrate.ts`. |
 | **5. Later, optional** | Plan-view corners through a `turn` flag on a column, shown as an unfolded facade. Fit-to-total-width. Unsupported-board warning. | Scoped separately. |
 
 Every phase is shippable by itself. Phase 1 delivers the user's two requests before any mode is removed.
+
+### Phase 2 as built: differences from Sections 5 and 6
+
+- `FrontSpec` carries `thickness` only. Shaker style, rails, and custom gaps are not built.
+- A span's `overhang` is one number in millimeters, applied to the front and both sides.
+- `fromColumnId` and `toColumnId` are optional. The editor creates one span per kind over the whole piece.
+- A top span emits the board role `top`. It reaches the cut list as `fixed-panel`, laid flat, with no machining.
+- A plinth emits one kick board, set back 5 cm. It emits no rear support. **Assumption:** the workshop adds supports.
+- `hiddenBackPanels` keeps its own mechanism. It was not folded into `cellFaces()`, which keeps every saved cut list byte-identical.
+- Where a face is off, the block reaches its full place. A "Sin caja" block is `column.width` plus one board thickness wide.
+- The 2D facade does not yet draw a switched-off face.
 
 ## 9a. What you can build
 

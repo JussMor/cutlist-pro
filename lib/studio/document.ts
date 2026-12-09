@@ -36,7 +36,43 @@ export type CellInterior =
   | "appliance"; // reserved space for appliance (microwave, oven, etc.)
 
 /** The door treatment on the *front* of the compartment, independent of interior. */
-export type CellFront = "none" | "double" | "left" | "right" | "flip-up";
+export type CellFront = "none" | "double" | "left" | "right" | "flip-up" | "panel"; // "panel" = fixed board, no hinge
+
+/** Carcass boards of a block. Omitted or true = board present. */
+export interface CellFaces {
+  left?: boolean;
+  right?: boolean;
+  top?: boolean;
+  bottom?: boolean;
+  back?: boolean;
+}
+export type CellFace = keyof CellFaces;
+export const CELL_FACES: CellFace[] = ["left", "right", "top", "bottom", "back"];
+
+/** Only the values of a front that differ from the globals. */
+export interface FrontSpec {
+  thickness?: number; // mm. Default: globals.thickness
+}
+
+/**
+ * A board that runs across columns instead of belonging to one block.
+ * - top:    one board over the columns (desk top, counter). It replaces their
+ *           top decks; the total height stays as entered.
+ * - plinth: raises the whole piece and adds a kick board.
+ * - trim:   casing around the columns on the front plane (door frame).
+ */
+export interface StudioSpan {
+  id: string;
+  kind: SpanKind;
+  fromColumnId?: string; // omitted = first column
+  toColumnId?: string;   // omitted = last column
+  thickness?: number;    // mm. Default: globals.thickness (trim: 12)
+  height?: number;       // cm. Plinth height (default 10) or trim width (default 7)
+  overhang?: number;     // mm on the front and both sides. Top only.
+  sides?: 1 | 2;         // trim only: front, or front and back
+}
+export type SpanKind = "top" | "plinth" | "trim";
+export const SPAN_DEFAULTS = { plinthHeight: 10, trimWidth: 7, trimThickness: 12 } as const;
 
 export type CellAlign = "left" | "center" | "right";
 
@@ -68,6 +104,9 @@ export interface StudioCell {
   depth?: number;
   /** Where a block narrower than its slot sits. Default "left". */
   align?: CellAlign;
+  /** Carcass boards switched off one by one (see cellFaces()). */
+  faces?: CellFaces;
+  frontSpec?: FrontSpec;
   subgrid?: {            // optional subdivision of this cell into a cols×rows mini-grid
     cols: number;
     rows: number;
@@ -90,6 +129,22 @@ export function cellInterior(cell: StudioCell): CellInterior {
       // "multiple" | "doors" | "left-door" | "right-door" -> open box
       return "empty";
   }
+}
+
+/**
+ * Single source of truth for which carcass boards a block has.
+ * A shared board (between two blocks) exists when either block wants it.
+ */
+export function cellFaces(column: StudioColumn, cell: StudioCell): Required<CellFaces> {
+  const on = cell.active !== false && !column.noCarcass;
+  const f = cell.faces ?? {};
+  return {
+    left: on && f.left !== false,
+    right: on && f.right !== false,
+    top: on && f.top !== false,
+    bottom: on && f.bottom !== false,
+    back: on && f.back !== false,
+  };
 }
 
 /** True when the block carries its own width or depth (see StudioCell.width). */
@@ -151,6 +206,7 @@ export interface StudioDocument {
   globals: StudioGlobals;
   manualPanels: ManualPanel[];
   bandingOverrides?: BandingMap; // keyed by StudioPanel.key — user overrides for auto panels
+  spans?: StudioSpan[];
   furnitureMode?: StudioFurnitureMode;
   deskConfig?: DeskConfig;
   doorConfig?: DoorConfig;
@@ -268,6 +324,7 @@ export type CellPatch = Partial<
     | "width"
     | "depth"
     | "align"
+    | "frontSpec"
   >
 >;
 
@@ -404,6 +461,49 @@ export function toggleCellActive(doc: StudioDocument, cellId: string): StudioDoc
     ),
   }));
   return touch({ ...doc, columns });
+}
+
+/** Switch one carcass board of the given blocks on or off. */
+export function setCellsFace(
+  doc: StudioDocument,
+  ids: string[],
+  face: CellFace,
+  on: boolean,
+): StudioDocument {
+  const idSet = new Set(ids);
+  const columns = doc.columns.map((col) => ({
+    ...col,
+    cells: col.cells.map((cell) => {
+      if (!idSet.has(cell.id)) return cell;
+      const faces: CellFaces = { ...cell.faces, [face]: on ? undefined : false };
+      const anyOff = CELL_FACES.some((f) => faces[f] === false);
+      return { ...cell, faces: anyOff ? faces : undefined };
+    }),
+  }));
+  return touch({ ...doc, columns });
+}
+
+/** The span of a kind, if the piece has one. The editor keeps one per kind. */
+export function spanOf(doc: StudioDocument, kind: SpanKind): StudioSpan | undefined {
+  return (doc.spans ?? []).find((s) => s.kind === kind);
+}
+
+/** Add a span of this kind over the whole piece, or remove it. */
+export function toggleSpan(doc: StudioDocument, kind: SpanKind): StudioDocument {
+  const spans = doc.spans ?? [];
+  const next = spans.some((s) => s.kind === kind)
+    ? spans.filter((s) => s.kind !== kind)
+    : [...spans, { id: genId("span"), kind }];
+  return touch({ ...doc, spans: next });
+}
+
+export function updateSpan(
+  doc: StudioDocument,
+  id: string,
+  patch: Partial<Omit<StudioSpan, "id" | "kind">>,
+): StudioDocument {
+  const spans = (doc.spans ?? []).map((s) => (s.id === id ? { ...s, ...patch } : s));
+  return touch({ ...doc, spans });
 }
 
 /** Remove one generated board, or put it back. `key` is a Box3D.key. */

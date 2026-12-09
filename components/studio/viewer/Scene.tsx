@@ -52,6 +52,8 @@ const CUTTABLE_ROLES = new Set<Box3D["role"]>([
   "drawer-inner-front",
   "shelf",
   "divider-panel",
+  "fixed-panel",
+  "top",
 ]);
 
 function formatCm(value: number) {
@@ -70,6 +72,8 @@ function roleLabel(box: Box3D) {
   if (box.role === "back") return "Fondo";
   if (box.role === "door") return "Puerta";
   if (box.role === "divider-panel") return "Divisor";
+  if (box.role === "fixed-panel") return "Panel";
+  if (box.role === "top") return "Tapa";
   return "Pieza";
 }
 

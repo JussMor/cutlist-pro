@@ -8,9 +8,14 @@ import {
   Columns2,
   Grid2X2,
   Layers,
+  PanelBottomDashed,
   PanelLeft,
+  PanelLeftDashed,
   PanelRight,
+  PanelRightDashed,
   PanelTop,
+  PanelTopDashed,
+  RectangleVertical,
   Square,
   SquareDashed,
   Trash2,
@@ -29,9 +34,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  cellFaces,
   cellFront,
   cellInterior,
   type CellAlign,
+  type CellFace,
   type CellFront,
   type CellInterior,
 } from "@/lib/studio/document";
@@ -56,6 +63,15 @@ const FRONTS: { value: CellFront; label: string; Icon: typeof Square }[] = [
   { value: "left", label: "Izquierda", Icon: PanelLeft },
   { value: "right", label: "Derecha", Icon: PanelRight },
   { value: "flip-up", label: "Abatible", Icon: PanelTop },
+  { value: "panel", label: "Panel fijo (no abre)", Icon: RectangleVertical },
+];
+
+const FACES: { value: CellFace; label: string; Icon: typeof Square }[] = [
+  { value: "left", label: "Costado izquierdo", Icon: PanelLeftDashed },
+  { value: "right", label: "Costado derecho", Icon: PanelRightDashed },
+  { value: "top", label: "Techo", Icon: PanelTopDashed },
+  { value: "bottom", label: "Piso", Icon: PanelBottomDashed },
+  { value: "back", label: "Fondo", Icon: Layers },
 ];
 
 const ALIGNS: { value: CellAlign; label: string; Icon: typeof Square }[] = [
@@ -115,6 +131,7 @@ export function SelectionInspector() {
   const setSubGrid = useStudioStore((s) => s.setSubGrid);
   const setGlobals = useStudioStore((s) => s.setGlobals);
   const toggleRemovedBoard = useStudioStore((s) => s.toggleRemovedBoard);
+  const setFace = useStudioStore((s) => s.setSelectionFace);
 
   if (selection.length === 0) return null;
 
@@ -154,6 +171,13 @@ export function SelectionInspector() {
   const aligns = uniq(cells.map((c) => c.align ?? "left"));
   const showAlign =
     ownWidth && (slotWidth == null || (single?.width ?? 0) < slotWidth - 0.05);
+
+  // ── Caja — which carcass boards the selected blocks have ──────────────────
+  const facesOfSelection = doc.columns.flatMap((col) =>
+    col.cells.filter((c) => selection.includes(c.id)).map((c) => cellFaces(col, c)),
+  );
+  const faceOn = (f: CellFace) => facesOfSelection.length > 0 && facesOfSelection.every((x) => x[f]);
+  const frontThicknesses = uniq(cells.map((c) => c.frontSpec?.thickness));
 
   // ── Pieces of the selected block, each removable by itself ────────────────
   const removed = new Set(doc.globals.removedBoards ?? []);
@@ -355,6 +379,58 @@ export function SelectionInspector() {
             </button>
           ))}
         </div>
+
+        {/* Front thickness — only when the block has a front */}
+        {frontValue !== undefined && frontValue !== "none" && (
+          <>
+            <label className="text-[#8f8a85]">Front mm</label>
+            <Input
+              type="number"
+              inputMode="decimal"
+              step={1}
+              min={3}
+              data-testid="block-front-thickness"
+              defaultValue={frontThicknesses.length === 1 ? (frontThicknesses[0] ?? "") : ""}
+              placeholder={String(doc.globals.thickness)}
+              key={`ft-${selection.join(",")}`}
+              onChange={(e) => {
+                const v = parseFloat(e.target.value);
+                patch({ frontSpec: Number.isNaN(v) || v < 3 ? undefined : { thickness: v } });
+              }}
+            />
+          </>
+        )}
+
+        {/* Caja — tap a board of the box to take it off or put it back */}
+        {canOwn && (
+          <>
+            <label className="text-[#8f8a85]">Caja</label>
+            <div className="flex gap-1" role="group" aria-label="Tableros de la caja">
+              {FACES.map(({ value, label, Icon }) => {
+                const on = faceOn(value);
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    title={on ? `${label}: quitar` : `${label}: poner`}
+                    aria-label={label}
+                    aria-pressed={on}
+                    data-testid={`block-face-${value}`}
+                    onClick={() => setFace(value, !on)}
+                    className={cn(
+                      "flex flex-1 items-center justify-center rounded-md border py-1.5 transition-colors",
+                      on
+                        ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
+                        : "border-dashed border-[#4a4744] text-[#5c5855] hover:text-[#e7e4df]",
+                    )}
+                  >
+                    <Icon className="size-4" />
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         {/* Drawer count */}
         {interiorValue === "drawer" && (

@@ -16,8 +16,8 @@
  * construction where tall carcasses are built as two bolted units.
  */
 import { ROLE_COLORS } from "./colors";
-import { cellFront, cellInterior, isIndependentCell } from "./document";
-import type { CellFront, StudioCell, StudioColumn, StudioDocument } from "./document";
+import { SPAN_DEFAULTS, cellFaces, cellFront, cellInterior, isIndependentCell } from "./document";
+import type { CellFaces, CellFront, StudioCell, StudioColumn, StudioDocument } from "./document";
 
 export type BoxRole =
   | "deck"
@@ -32,7 +32,9 @@ export type BoxRole =
   | "shelf"
   | "hanging-rail"   // horizontal clothes rod structural bar
   | "hanging-bar"    // individual hanging bar (not a cut panel)
-  | "divider-panel"; // vertical divider panel
+  | "divider-panel"  // vertical divider panel
+  | "fixed-panel"    // fixed vertical board: fixed front, casing, kick board
+  | "top";           // board laid over columns (desk top, counter)
 
 export interface Box3D {
   id: string;
@@ -277,9 +279,13 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
   // Skip if this cell is part of a spanning front pair — a single tall door is
   // added for the whole pair after the main loop.
   if (!ctx.skipFront) {
-    addFront(boxes, front, { cx, innerW, cyc, ch, top, t, ci, idx, gap, state });
+    addFront(boxes, front, { cx, innerW, cyc, ch, top, t: frontT(cell, t), ci, idx, gap, state });
   }
 }
+
+/** Thickness of a block's front board, in meters. */
+const frontT = (cell: StudioCell, t: number) =>
+  cell.frontSpec?.thickness != null ? Math.max(0.003, mm(cell.frontSpec.thickness)) : t;
 
 interface FrontCtx {
   cx: number;
@@ -311,6 +317,17 @@ function addFront(boxes: Box3D[], front: CellFront, ctx: FrontCtx): void {
       break;
     case "flip-up":
       boxes.push(flipDoorBox(`door-${ci}-${idx}`, cx, innerW - gap, cyc, ch - gap, t, top, state));
+      break;
+    case "panel":
+      // Fixed board: same place as a door, never swings.
+      boxes.push({
+        id: `panel-${ci}-${idx}`,
+        role: "fixed-panel",
+        pos: [cx, cyc, -t / 2],
+        size: [innerW - gap, ch - gap, t],
+        color: ROLE_COLORS["fixed-panel"],
+        meta: { column: ci },
+      });
       break;
     default:
       break; // "none" -> open front
@@ -474,6 +491,7 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
 }
 
 interface BlockCtx {
+  faces: Required<CellFaces>;
   xL: number; // slot limits (meters)
   xR: number;
   y0: number; // nominal floor and ceiling of the cell
@@ -495,7 +513,7 @@ function addIndependentBlock(
   cell: StudioCell,
   ctx: BlockCtx,
 ): { bottom: number; top: number; cx: number; innerW: number } {
-  const { xL, xR, y0, y1, D, t, ci, idx, state } = ctx;
+  const { faces, xL, xR, y0, y1, D, t, ci, idx, state } = ctx;
   const slotW = Math.max(0.05, xR - xL);
   const minW = Math.min(slotW, 2 * t + 0.02);
   const w = cell.width != null ? Math.min(slotW, Math.max(minW, cm(cell.width))) : slotW;
@@ -519,8 +537,8 @@ function addIndependentBlock(
       color: ROLE_COLORS.side,
       meta: { column: ci, cell: idx, side },
     });
-  sideAt(x0 + t / 2, "l", "left");
-  sideAt(x0 + w - t / 2, "r", "right");
+  if (faces.left) sideAt(x0 + t / 2, "l", "left");
+  if (faces.right) sideAt(x0 + w - t / 2, "r", "right");
 
   const deckAt = (y: number, j: number) =>
     boxes.push({
@@ -531,11 +549,11 @@ function addIndependentBlock(
       color: ROLE_COLORS.deck,
       meta: { column: ci, cell: idx, deckIndex: j, deckCount: 1 },
     });
-  deckAt(y0 + t / 2, 0);
-  deckAt(y0 + h - t / 2, 1);
+  if (faces.bottom) deckAt(y0 + t / 2, 0);
+  if (faces.top) deckAt(y0 + h - t / 2, 1);
 
   // Subgrid cells make their own per-subcell backs, as in a shared cell.
-  if (!cell.subgrid) {
+  if (!cell.subgrid && faces.back) {
     boxes.push({
       id: `back-${ci}-${idx}`,
       role: "back",
@@ -553,7 +571,7 @@ function addIndependentBlock(
   if (cell.subgrid) {
     addSubgridContent(boxes, cell, cellCtx);
     addFront(boxes, cellFront(cell), {
-      cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t, ci, idx, gap: 0.003, state,
+      cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx, gap: 0.003, state,
     });
   } else {
     addCellContent(boxes, cell, cellCtx);
@@ -583,6 +601,8 @@ const BOARD_NAMES: Record<BoxRole, string> = {
   "hanging-rail": "Barra de colgar",
   "hanging-bar": "Colgador",
   "divider-panel": "División",
+  "fixed-panel": "Panel fijo",
+  top: "Tapa corrida",
 };
 
 /** "Repisa 56.4 × 43 cm": a board's name with its two cut dimensions. */
@@ -728,6 +748,10 @@ export function buildAssembly(
     });
   });
   const isShared = (c: StudioCell) => isCellActive(c) && !independent.has(c.id);
+  // Faces per cell (column.noCarcass and voids already resolved to "all off").
+  const facesById = new Map<string, Required<CellFaces>>();
+  for (const col of doc.columns) for (const c of col.cells) facesById.set(c.id, cellFaces(col, c));
+  const face = (c: StudioCell, f: keyof CellFaces) => facesById.get(c.id)?.[f] ?? true;
   const hasIndependent = (cells: (StudioCell | undefined)[]) =>
     cells.some((c) => c != null && independent.has(c.id));
 
@@ -745,13 +769,29 @@ export function buildAssembly(
       for (const r of cellRanges[ni]) {
         if (r.y1 <= y0 + 1e-6 || r.y0 >= y1 - 1e-6) continue;
         if (!isCellActive(r.cell)) continue;
-        if (isShared(r.cell) && !neighbor.noCarcass) sharedSide = true;
+        // The neighbor's side board is there only if its facing face is on.
+        if (isShared(r.cell) && face(r.cell, side < 0 ? "right" : "left")) sharedSide = true;
         else touching = true;
       }
     }
     if (sharedSide) return xs[b] - side * (t / 2); // inner face of the neighbor's side board
     if (touching) return xs[b];                    // meet the neighbor on the boundary
     return xs[b] + side * (t / 2);                 // flush with the outer face of the piece
+  };
+
+  /**
+   * Horizontal room of a shared cell. With both of its sides in place this is
+   * the classic "between the two side boards". Where a side is switched off
+   * the cell reaches as far as an independent block would.
+   */
+  const cellExtent = (ci: number, cell: StudioCell, y0: number, y1: number) => {
+    const col = doc.columns[ci];
+    const cx = (xs[ci] + xs[ci + 1]) / 2;
+    const innerW = xs[ci + 1] - xs[ci] - t;
+    if (col.noCarcass || (face(cell, "left") && face(cell, "right"))) return { cx, innerW };
+    const xl = face(cell, "left") ? xs[ci] + t / 2 : slotEdge(ci, -1, y0, y1);
+    const xr = face(cell, "right") ? xs[ci + 1] - t / 2 : slotEdge(ci, 1, y0, y1);
+    return { cx: (xl + xr) / 2, innerW: Math.max(0.02, xr - xl) };
   };
 
   // ── Horizontal deck merges ────────────────────────────────────────────────
@@ -893,8 +933,8 @@ export function buildAssembly(
         const lCell = leftMod ? getCellAtY(leftMod, yMid) : null;
         const rCell = rightMod ? getCellAtY(rightMod, yMid) : null;
         const active =
-          (lCell && isShared(lCell) && !!leftIsCarcass) ||
-          (rCell && isShared(rCell) && !!rightIsCarcass);
+          (lCell && isShared(lCell) && !!leftIsCarcass && face(lCell, "right")) ||
+          (rCell && isShared(rCell) && !!rightIsCarcass && face(rCell, "left"));
 
         if (active) {
           if (segStart === null) segStart = ys[i];
@@ -907,8 +947,8 @@ export function buildAssembly(
   }
 
   doc.columns.forEach((col, ci) => {
-    const cx = (xs[ci] + xs[ci + 1]) / 2;
-    const innerW = xs[ci + 1] - xs[ci] - t;
+    const colCx = (xs[ci] + xs[ci + 1]) / 2;
+    const colInnerW = xs[ci + 1] - xs[ci] - t;
     const modules = columnModules[ci];
 
     modules.forEach((mod, mi) => {
@@ -940,15 +980,35 @@ export function buildAssembly(
       // Which decks to generate depends on adjacent cell active states
       const generateDeck = (j: number): boolean => {
         if (k === 0) return false;
-        if (j === 0) return isShared(mod.cells[0]);
-        if (j === k) return isShared(mod.cells[k - 1]);
-        return isShared(mod.cells[j - 1]) || isShared(mod.cells[j]);
+        const below = mod.cells[j - 1];
+        const above = mod.cells[j];
+        const fromBelow = below != null && isShared(below) && face(below, "top");
+        const fromAbove = above != null && isShared(above) && face(above, "bottom");
+        return fromBelow || fromAbove;
       };
+
+      // A deck is as wide as the cells it closes.
+      const deckExtent = (j: number) => {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const jj of [j - 1, j]) {
+          const c = mod.cells[jj];
+          if (!c || !isShared(c)) continue;
+          const e = cellExtent(ci, c, nominalY[jj], nominalY[jj + 1]);
+          lo = Math.min(lo, e.cx - e.innerW / 2);
+          hi = Math.max(hi, e.cx + e.innerW / 2);
+        }
+        const plain = Math.abs(lo - (colCx - colInnerW / 2)) < 1e-9 && Math.abs(hi - (colCx + colInnerW / 2)) < 1e-9;
+        return plain || lo > hi ? { cx: colCx, innerW: colInnerW } : { cx: (lo + hi) / 2, innerW: hi - lo };
+      };
+      const deckPresent = (j: number) =>
+        col.noCarcass || generateDeck(j) || skipDeck.has(`${ci}/${mi}/${j}`);
 
       if (!col.noCarcass) {
         deckCenters.forEach((dc, j) => {
           if (skipDeck.has(`${ci}/${mi}/${j}`)) return;
           if (!generateDeck(j)) return;
+          const { cx, innerW } = deckExtent(j);
           boxes.push({
             id: `deck-${ci}-m${mi}-${j}`,
             key: `deck/${col.id}/${mod.cells[j - 1]?.id ?? "_"}~${mod.cells[j]?.id ?? "_"}`,
@@ -963,9 +1023,11 @@ export function buildAssembly(
 
       mod.cells.forEach((cell, localIdx) => {
         const globalIdx = mod.cellOffset + localIdx;
-        const bottom = deckCenters[localIdx] + t / 2;
-        const top = deckCenters[localIdx + 1] - t / 2;
+        // Where a deck is switched off, the cell reaches its nominal boundary.
+        const bottom = deckPresent(localIdx) ? deckCenters[localIdx] + t / 2 : nominalY[localIdx];
+        const top = deckPresent(localIdx + 1) ? deckCenters[localIdx + 1] - t / 2 : nominalY[localIdx + 1];
         const cyc = (bottom + top) / 2;
+        const { cx, innerW } = cellExtent(ci, cell, nominalY[localIdx], nominalY[localIdx + 1]);
 
         // Skip all panels for inactive (void) cells
         if (!isCellActive(cell)) {
@@ -992,6 +1054,7 @@ export function buildAssembly(
           const y0 = nominalY[localIdx];
           const y1 = nominalY[localIdx + 1];
           const block = addIndependentBlock(boxes, cell, {
+            faces: facesById.get(cell.id)!,
             xL: slotEdge(ci, -1, y0, y1),
             xR: slotEdge(ci, 1, y0, y1),
             y0, y1, D, t, ci, idx: globalIdx, state,
@@ -1005,7 +1068,7 @@ export function buildAssembly(
 
         // Back panel: skip for noCarcass, grouped columns, or subgrid cells
         // (subgrid generates its own per-subcell backs; grouped gets a spanning back)
-        if (!col.noCarcass && !isGroupedBack && !cell.subgrid) {
+        if (!col.noCarcass && !isGroupedBack && !cell.subgrid && face(cell, "back")) {
           boxes.push({
             id: `back-${ci}-${globalIdx}`,
             role: "back",
@@ -1021,7 +1084,7 @@ export function buildAssembly(
         if (cell.subgrid) {
           addSubgridContent(boxes, cell, { cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state });
           if (!spanSkipCells.has(cell.id)) {
-            addFront(boxes, cellFront(cell), { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t, ci, idx: globalIdx, gap: 0.003, state });
+            addFront(boxes, cellFront(cell), { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx: globalIdx, gap: 0.003, state });
           }
         } else {
           addCellContent(boxes, cell, {
@@ -1119,10 +1182,119 @@ export function buildAssembly(
     const front = cellFront(bottomCell);
 
     const firstSpan = boxes.length;
-    addFront(boxes, front, { cx, innerW, cyc, ch: combinedH, top: combinedTop, t, ci, idx: `span-${colId}-${bottomCellId}`, gap, state });
+    addFront(boxes, front, { cx, innerW, cyc, ch: combinedH, top: combinedTop, t: frontT(bottomCell, t), ci, idx: `span-${colId}-${bottomCellId}`, gap, state });
     for (let i = firstSpan; i < boxes.length; i++) {
       boxes[i] = { ...boxes[i], key: `${colId}/${bottomCellId}~${topCellId}/door/${i - firstSpan}` };
     }
+  }
+
+  return applySpans(doc, boxes, xs, t, D);
+}
+
+/** Roles a top board may shorten: upright boards that would otherwise poke through it. */
+const CLIPPED_BY_TOP = new Set<BoxRole>(["side", "back", "door", "fixed-panel", "divider-panel", "drawer-front"]);
+
+/**
+ * Boards that run across columns: top, trim, plinth (see StudioSpan).
+ * A document without spans comes back untouched.
+ */
+function applySpans(
+  doc: StudioDocument,
+  input: Box3D[],
+  xs: number[],
+  t: number,
+  D: number,
+): Box3D[] {
+  const spans = doc.spans ?? [];
+  if (spans.length === 0 || doc.columns.length === 0) return input;
+  let boxes = input;
+  const last = doc.columns.length - 1;
+  const colTop = doc.columns.map((col) => col.cells.reduce((y, c) => y + cellH(c), 0));
+  const rangeOf = (span: { fromColumnId?: string; toColumnId?: string }) => {
+    const from = doc.columns.findIndex((c) => c.id === span.fromColumnId);
+    const to = doc.columns.findIndex((c) => c.id === span.toColumnId);
+    const a = from < 0 ? 0 : from;
+    const b = to < 0 ? last : Math.max(a, to);
+    return {
+      x0: xs[a] - t / 2,
+      x1: xs[b + 1] + t / 2,
+      H: Math.max(...colTop.slice(a, b + 1)),
+    };
+  };
+  const lo = (b: Box3D, a: 0 | 1 | 2) => b.pos[a] - b.size[a] / 2;
+  const hi = (b: Box3D, a: 0 | 1 | 2) => b.pos[a] + b.size[a] / 2;
+  const upright = (b: Box3D) => !b.rotation || b.rotation.every((r) => r === 0);
+
+  for (const span of spans) {
+    if (span.kind !== "top") continue;
+    const { x0, x1, H } = rangeOf(span);
+    const T = Math.max(0.003, mm(span.thickness ?? doc.globals.thickness));
+    const o = Math.max(0, mm(span.overhang ?? 0));
+    const cut = H - T;
+    boxes = boxes.flatMap((b) => {
+      if (b.pos[0] < x0 - 1e-6 || b.pos[0] > x1 + 1e-6) return [b];
+      // The top replaces the top deck of every column it covers.
+      if (b.role === "deck" && hi(b, 1) > H - 1e-6) return [];
+      if (!CLIPPED_BY_TOP.has(b.role) || !upright(b) || hi(b, 1) <= cut + 1e-6) return [b];
+      const bottom = lo(b, 1);
+      if (cut - bottom < 0.005) return [];
+      return [{
+        ...b,
+        pos: [b.pos[0], (bottom + cut) / 2, b.pos[2]] as [number, number, number],
+        size: [b.size[0], cut - bottom, b.size[2]] as [number, number, number],
+      }];
+    });
+    boxes.push({
+      id: `span-top-${span.id}`,
+      key: `span/${span.id}/top`,
+      role: "top",
+      pos: [(x0 + x1) / 2, H - T / 2, (D - o) / 2],
+      size: [x1 - x0 + 2 * o, T, D + o],
+      color: ROLE_COLORS.top,
+    });
+  }
+
+  for (const span of spans) {
+    if (span.kind !== "trim") continue;
+    const { x0, x1, H } = rangeOf(span);
+    const w = Math.max(0.01, cm(span.height ?? SPAN_DEFAULTS.trimWidth));
+    const T = Math.max(0.003, mm(span.thickness ?? SPAN_DEFAULTS.trimThickness));
+    const planes = span.sides === 2 ? [-T / 2, D + T / 2] : [-T / 2];
+    planes.forEach((z, pi) => {
+      const board = (tag: string, pos: [number, number, number], size: [number, number, number]) =>
+        boxes.push({
+          id: `span-trim-${span.id}-${pi}-${tag}`,
+          key: `span/${span.id}/${tag}${pi}`,
+          role: "fixed-panel",
+          pos,
+          size,
+          color: ROLE_COLORS["fixed-panel"],
+        });
+      board("leg-l", [x0 - w / 2, H / 2, z], [w, H, T]);
+      board("leg-r", [x1 + w / 2, H / 2, z], [w, H, T]);
+      board("head", [(x0 + x1) / 2, H + w / 2, z], [x1 - x0 + 2 * w, w, T]);
+    });
+  }
+
+  const plinth = spans.find((s) => s.kind === "plinth");
+  if (plinth) {
+    const h = Math.max(0.01, cm(plinth.height ?? SPAN_DEFAULTS.plinthHeight));
+    const T = Math.max(0.003, mm(plinth.thickness ?? doc.globals.thickness));
+    const x0 = xs[0] - t / 2;
+    const x1 = xs[xs.length - 1] + t / 2;
+    const recess = Math.min(0.05, D / 4); // toe space
+    boxes = boxes.map((b) => ({
+      ...b,
+      pos: [b.pos[0], b.pos[1] + h, b.pos[2]] as [number, number, number],
+    }));
+    boxes.push({
+      id: `span-plinth-${plinth.id}`,
+      key: `span/${plinth.id}/kick`,
+      role: "fixed-panel",
+      pos: [(x0 + x1) / 2, h / 2, recess + T / 2],
+      size: [x1 - x0, h, T],
+      color: ROLE_COLORS["fixed-panel"],
+    });
   }
 
   return boxes;

@@ -242,13 +242,13 @@
 <polygon points="300,879 291,873 291,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>
 <rect x="306" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#1f2735" stroke-width="1"/>
 <text x="320" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">1</tspan><tspan dx="7">Free blocks</tspan></text>
-<text x="524" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">1 week</text>
+<text x="524" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">built</text>
 <text x="320" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">own width, height, depth;</text>
 <text x="320" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">remove a single piece</text>
 <polygon points="552,879 543,873 543,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>
 <rect x="558" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#1f2735" stroke-width="1"/>
 <text x="572" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">2</tspan><tspan dx="7">Faces + spans</tspan></text>
-<text x="776" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">1 week</text>
+<text x="776" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">built</text>
 <text x="572" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">faces, fixed front, spans:</text>
 <text x="572" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">desk, door, column by blocks</text>
 <polygon points="804,879 795,873 795,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>

@@ -187,6 +187,65 @@ test("removed boards: only the named boards disappear", () => {
   );
 });
 
+const panelsOf = (id: string) =>
+  computeDespiece(fixture(id)).panels.map((p) => `${p.role} ${p.width}x${p.height}x${p.thickness} q${p.qty}`);
+
+test("desk: two legs and a top, 140 x 75 x 70", () => {
+  const boxes = buildAssembly(fixture("desk"));
+  assert.deepEqual(triple(assemblyBounds(boxes).size), [1.4, 0.75, 0.7]);
+  // Legs stop under the 25 mm top; the top is the full outer size.
+  assert.deepEqual(panelsOf("desk"), [
+    "vertical-side 70x72.5x1.8 q2",
+    "fixed-panel 70x140x2.5 q1",
+  ]);
+  // A top has no shelf-rail or hinge machining.
+  assert.ok(computeDespiece(fixture("desk")).operations.every((o) => o.targetRole !== "fixed-panel"));
+});
+
+test("desk with pedestal: one top over both columns, with overhang", () => {
+  const doc = fixture("desk-pedestal");
+  const top = buildAssembly(doc).filter((b) => b.role === "top");
+  assert.equal(top.length, 1);
+  // 90 + 45 + one board thickness (136.8), plus 20 mm on both sides; depth 60 + 20 at the front.
+  assert.deepEqual(triple(top[0].size), [1.408, 0.025, 0.62]);
+  assert.ok(near(hi(top[0], 2), doc.globals.depth / 100), "top is flush at the back");
+  assert.ok(buildAssembly(doc).every((b) => b.role === "top" || hi(b, 1) <= 0.725 + 1e-6), "nothing pokes through the top");
+});
+
+test("door: one 40 mm leaf and casing on both sides, no carcass", () => {
+  const boxes = buildAssembly(fixture("door-casing"));
+  assert.ok(boxes.every((b) => !CARCASS.has(b.role)), "no carcass boards");
+  assert.deepEqual(panelsOf("door-casing"), [
+    "door 82.2x202.7x4 q1",
+    "fixed-panel 7x203x1.2 q4",
+    "fixed-panel 96.5x7x1.2 q2",
+  ]);
+});
+
+test("column cladding: fixed front, plinth lifts the piece", () => {
+  const boxes = buildAssembly(fixture("column-cladding"));
+  assert.ok(near(Math.min(...boxes.filter((b) => b.role === "side").map((b) => lo(b, 1))), 0.1), "sides start on the plinth");
+  assert.ok(near(assemblyBounds(boxes).size[1], 2.6), "250 cm plus a 10 cm plinth");
+  assert.equal(boxes.filter((b) => b.role === "fixed-panel").length, 2, "fixed front and kick board");
+  assert.equal(boxes.filter((b) => b.role === "deck").length, 0);
+});
+
+test("faces: a shared board stays while either block wants it", () => {
+  const keys = new Set(buildAssembly(fixture("faces-shared")).map((b) => b.key));
+  assert.ok(keys.has("deck/A/a1~a2"), "a1 has no top but a2 keeps its floor");
+  assert.ok(keys.has("deck/A/a2~a3"), "a3 has no floor but a2 keeps its top");
+  assert.ok(!keys.has("A/a3/back/0"), "a3 has no back");
+  assert.ok(keys.has("A/a2/back/0"));
+  assert.ok(keys.has("side/A|B/m0/0"), "B has no left side but column A keeps its right side");
+});
+
+test("faces: with every face on, nothing changes", () => {
+  const base = fixture("wardrobe-fronts");
+  const allOn = { left: true, right: true, top: true, bottom: true, back: true };
+  const same = { ...base, spans: [], columns: base.columns.map((c) => ({ ...c, cells: c.cells.map((x) => ({ ...x, faces: allOn })) })) };
+  assert.deepEqual(describeBoxes(buildAssembly(same)), describeBoxes(buildAssembly(base)));
+});
+
 test("project names: placeholders are rejected", () => {
   for (const bad of ["", "   ", "untitled", " Untitled ", "SIN TÍTULO", null, 42]) {
     assert.equal(isValidStudioTitle(bad), false, `expected invalid: ${String(bad)}`);

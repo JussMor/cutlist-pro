@@ -17,7 +17,8 @@ export type PanelRoleStudio =
   | "drawer-side"
   | "drawer-back"
   | "drawer-bottom"
-  | "drawer-inner-front";
+  | "drawer-inner-front"
+  | "fixed-panel"; // fixed front, casing, kick board, top laid over columns. No machining.
 
 export type Orientation = "vertical-xy" | "horizontal-xz" | "vertical-yz";
 
@@ -69,6 +70,7 @@ const ROLE_BADGE: Record<PanelRoleStudio, string> = {
   "drawer-back": "DB",
   "drawer-bottom": "DF",
   "drawer-inner-front": "IF",
+  "fixed-panel": "P",
 };
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
@@ -91,10 +93,16 @@ function rawFromBox(box: Box3D): RawPanel | null {
     "drawer-inner-front": "drawer-inner-front",
     "hanging-rail": "horizontal-deck", // structural bar appears in cutlist as a horizontal panel
     "divider-panel": "vertical-side",  // vertical divider appears as a side panel
+    "fixed-panel": "fixed-panel",
+    top: "fixed-panel",
     // "hanging-bar" intentionally omitted — metal rod, not a cut panel
   };
   const r = role[box.role];
   if (!r) return null; // non-cut role (hanging-bar, etc.)
+  if (box.role === "top") {
+    // Laid flat: largo along the piece, ancho = depth.
+    return { role: "fixed-panel", orientation: "horizontal-xz", width: toCm(sz), height: toCm(sx), thickness: toCm(sy) };
+  }
   if (r === "vertical-side") {
     return { role: r, orientation: "vertical-yz", width: toCm(sz), height: toCm(sy), thickness: toCm(sx) };
   }

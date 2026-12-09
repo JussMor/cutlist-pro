@@ -9,6 +9,7 @@ import type {
   StudioColumn,
   StudioDocument,
   StudioGlobals,
+  StudioSpan,
 } from "@/lib/studio/document";
 
 const cell = (id: string, patch: Partial<StudioCell>): StudioCell => ({
@@ -30,6 +31,7 @@ function doc(
   id: string,
   columns: StudioColumn[],
   globals: Partial<StudioGlobals> = {},
+  spans?: StudioSpan[],
 ): StudioDocument {
   return {
     id,
@@ -37,10 +39,13 @@ function doc(
     columns,
     globals: { depth: 45, thickness: 15, overhang: 0, ...globals },
     manualPanels: [],
+    ...(spans ? { spans } : {}),
     createdAt: 0,
     updatedAt: 0,
   };
 }
+
+const NO_BOX = { left: false, right: false, top: false, bottom: false, back: false };
 
 export const GRID_FIXTURES: StudioDocument[] = [
   doc("empty", []),
@@ -189,6 +194,70 @@ export const GRID_FIXTURES: StudioDocument[] = [
     ],
     { removedBoards: ["A/a1/shelf/1", "A/a2/back/0", "deck/A/a2~_", "does/not/exist"] },
   ),
+
+  // ── Phase 2: faces, fixed front, spans ──────────────────────────────────
+  // Desk 140 x 70 x 75: one block without floor, back or top; its sides are the
+  // legs. A 25 mm top runs over it.
+  doc(
+    "desk",
+    [
+      column("A", 138.2, [
+        cell("a1", { height: 75, interior: "empty", faces: { bottom: false, back: false, top: false } }),
+      ]),
+    ],
+    { depth: 70, thickness: 18 },
+    [{ id: "s1", kind: "top", thickness: 25 }],
+  ),
+
+  // Desk with a drawer pedestal under the same top, 20 mm overhang.
+  doc(
+    "desk-pedestal",
+    [
+      column("A", 90, [
+        cell("a1", { height: 75, interior: "empty", faces: { bottom: false, back: false, top: false, right: false } }),
+      ]),
+      column("B", 45, [cell("b1", { height: 75, interior: "drawer", drawerCount: 3 })]),
+    ],
+    { depth: 60, thickness: 18 },
+    [{ id: "s1", kind: "top", thickness: 25, overhang: 20 }],
+  ),
+
+  // Door: no box at all, a 40 mm leaf hinged left, casing on both wall sides.
+  doc(
+    "door-casing",
+    [
+      column("A", 80.7, [
+        cell("a1", { height: 203, interior: "empty", front: "left", faces: NO_BOX, frontSpec: { thickness: 40 } }),
+      ]),
+    ],
+    { depth: 12, thickness: 18 },
+    [{ id: "s1", kind: "trim", sides: 2 }],
+  ),
+
+  // Pillar cladding: fixed front, no floor or ceiling, plinth and cap.
+  doc(
+    "column-cladding",
+    [
+      column("A", 28.2, [
+        cell("a1", { height: 250, interior: "empty", front: "panel", faces: { top: false, bottom: false } }),
+      ]),
+    ],
+    { depth: 30, thickness: 18 },
+    [
+      { id: "s1", kind: "top" },
+      { id: "s2", kind: "plinth", height: 10 },
+    ],
+  ),
+
+  // A shared deck stays while either block wants it.
+  doc("faces-shared", [
+    column("A", 60, [
+      cell("a1", { height: 40, interior: "empty", faces: { top: false } }),
+      cell("a2", { height: 40, interior: "empty" }),
+      cell("a3", { height: 40, interior: "empty", faces: { bottom: false, back: false } }),
+    ]),
+    column("B", 60, [cell("b1", { height: 120, interior: "empty", faces: { left: false } })]),
+  ]),
 
   // Documents saved before `interior` / `front` existed.
   doc("legacy-cell-types", [

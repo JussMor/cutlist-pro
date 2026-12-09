@@ -41,6 +41,7 @@ const roleLabels: Record<StudioPanel["role"], string> = {
   "drawer-back": "Trasera de cajon",
   "drawer-bottom": "Fondo de cajon",
   "drawer-inner-front": "Frente interno",
+  "fixed-panel": "Panel / tapa corrida",
 };
 
 const roleMap: Record<StudioPanel["role"], PanelRole> = {
@@ -53,6 +54,7 @@ const roleMap: Record<StudioPanel["role"], PanelRole> = {
   "drawer-back": "drawer-back",
   "drawer-bottom": "drawer-bottom",
   "drawer-inner-front": "drawer-front",
+  "fixed-panel": "top",
 };
 
 function panelId(panel: StudioPanel) {
@@ -74,6 +76,8 @@ const ROLE_BANDING: Record<StudioPanel["role"], Panel["banding"]> = {
   "drawer-back": { top: false, bottom: false, left: false, right: false },
   "drawer-bottom": { top: false, bottom: false, left: false, right: false },
   "drawer-inner-front": { top: false, bottom: false, left: false, right: false },
+  // visible on every side: fixed fronts, casing and tops
+  "fixed-panel": { top: true, bottom: true, left: true, right: true },
 };
 
 function toOptimizerPanel(

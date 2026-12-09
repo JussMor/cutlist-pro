@@ -1,0 +1,154 @@
+{
+  "closed": {
+    "bounds": [
+      1.4,
+      0.75,
+      0.7
+    ],
+    "panels": [
+      {
+        "key": "vertical-side|70|72.5|1.8",
+        "badge": "S1",
+        "role": "vertical-side",
+        "orientation": "vertical-yz",
+        "width": 70,
+        "height": 72.5,
+        "thickness": 1.8,
+        "qty": 2
+      },
+      {
+        "key": "fixed-panel|70|140|2.5",
+        "badge": "P1",
+        "role": "fixed-panel",
+        "orientation": "horizontal-xz",
+        "width": 70,
+        "height": 140,
+        "thickness": 2.5,
+        "qty": 1
+      }
+    ],
+    "operations": [
+      {
+        "type": "rail-cut",
+        "targetRole": "vertical-side",
+        "face": "front",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 72.46,
+        "through": false,
+        "qty": 2
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "vertical-side",
+        "face": "back",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 72.46,
+        "through": false,
+        "qty": 2
+      }
+    ],
+    "boxes": [
+      {
+        "id": "side-0-m0-s2",
+        "role": "side",
+        "pos": [
+          0,
+          0.3625,
+          0.35
+        ],
+        "size": [
+          0.018,
+          0.725,
+          0.7
+        ]
+      },
+      {
+        "id": "side-1-m0-s2",
+        "role": "side",
+        "pos": [
+          1.382,
+          0.3625,
+          0.35
+        ],
+        "size": [
+          0.018,
+          0.725,
+          0.7
+        ]
+      },
+      {
+        "id": "span-top-s1",
+        "role": "top",
+        "pos": [
+          0.691,
+          0.7375,
+          0.35
+        ],
+        "size": [
+          1.4,
+          0.025,
+          0.7
+        ]
+      }
+    ]
+  },
+  "openBoxes": [
+    {
+      "id": "side-0-m0-s2",
+      "role": "side",
+      "pos": [
+        0,
+        0.3625,
+        0.35
+      ],
+      "size": [
+        0.018,
+        0.725,
+        0.7
+      ]
+    },
+    {
+      "id": "side-1-m0-s2",
+      "role": "side",
+      "pos": [
+        1.382,
+        0.3625,
+        0.35
+      ],
+      "size": [
+        0.018,
+        0.725,
+        0.7
+      ]
+    },
+    {
+      "id": "span-top-s1",
+      "role": "top",
+      "pos": [
+        0.691,
+        0.7375,
+        0.35
+      ],
+      "size": [
+        1.4,
+        0.025,
+        0.7
+      ]
+    }
+  ],
+  "preview": {
+    "kind": "cabinet",
+    "columns": [
+      {
+        "w": 138.2,
+        "cells": [
+          {
+            "h": 75
+          }
+        ]
+      }
+    ]
+  }
+}

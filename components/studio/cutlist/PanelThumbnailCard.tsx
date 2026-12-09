@@ -13,6 +13,7 @@ const ROLE_TO_COLOR: Record<StudioPanel["role"], string> = {
   "drawer-back": ROLE_COLORS["drawer-back"],
   "drawer-bottom": ROLE_COLORS["drawer-bottom"],
   "drawer-inner-front": ROLE_COLORS["drawer-inner-front"],
+  "fixed-panel": ROLE_COLORS["fixed-panel"],
 };
 
 // Lightweight SVG iso wireframe — far cheaper than a <Canvas> per card.

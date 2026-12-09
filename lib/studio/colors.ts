@@ -19,4 +19,6 @@ export const ROLE_COLORS: Record<BoxRole, string> = {
   "hanging-rail": "#2f88ff", // same as structural side
   "hanging-bar": "#9ab4cc",  // lighter — metal rod
   "divider-panel": "#2f88ff", // structural vertical panel
+  "fixed-panel": "#ffb800",   // fixed front / casing / kick: reads as a front
+  top: "#2fd06a",             // board laid over columns: reads as a deck
 };

@@ -1,0 +1,275 @@
+{
+  "closed": {
+    "bounds": [
+      0.965,
+      2.1,
+      0.172
+    ],
+    "panels": [
+      {
+        "key": "door|82.2|202.7|4",
+        "badge": "D1",
+        "role": "door",
+        "orientation": "vertical-xy",
+        "width": 82.2,
+        "height": 202.7,
+        "thickness": 4,
+        "qty": 1
+      },
+      {
+        "key": "fixed-panel|7|203|1.2",
+        "badge": "P1",
+        "role": "fixed-panel",
+        "orientation": "vertical-xy",
+        "width": 7,
+        "height": 203,
+        "thickness": 1.2,
+        "qty": 4
+      },
+      {
+        "key": "fixed-panel|96.5|7|1.2",
+        "badge": "P2",
+        "role": "fixed-panel",
+        "orientation": "vertical-xy",
+        "width": 96.5,
+        "height": 7,
+        "thickness": 1.2,
+        "qty": 2
+      }
+    ],
+    "operations": [
+      {
+        "type": "hinge-bore",
+        "targetRole": "door",
+        "diameter": 3.5,
+        "depth": 1.2,
+        "through": false,
+        "qty": 2
+      }
+    ],
+    "boxes": [
+      {
+        "id": "door-0-0",
+        "role": "door",
+        "pos": [
+          0.402,
+          1.015,
+          -0.02
+        ],
+        "size": [
+          0.822,
+          2.027,
+          0.04
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "span-trim-s1-0-leg-l",
+        "role": "fixed-panel",
+        "pos": [
+          -0.044,
+          1.015,
+          -0.006
+        ],
+        "size": [
+          0.07,
+          2.03,
+          0.012
+        ]
+      },
+      {
+        "id": "span-trim-s1-0-leg-r",
+        "role": "fixed-panel",
+        "pos": [
+          0.851,
+          1.015,
+          -0.006
+        ],
+        "size": [
+          0.07,
+          2.03,
+          0.012
+        ]
+      },
+      {
+        "id": "span-trim-s1-0-head",
+        "role": "fixed-panel",
+        "pos": [
+          0.4035,
+          2.065,
+          -0.006
+        ],
+        "size": [
+          0.965,
+          0.07,
+          0.012
+        ]
+      },
+      {
+        "id": "span-trim-s1-1-leg-l",
+        "role": "fixed-panel",
+        "pos": [
+          -0.044,
+          1.015,
+          0.126
+        ],
+        "size": [
+          0.07,
+          2.03,
+          0.012
+        ]
+      },
+      {
+        "id": "span-trim-s1-1-leg-r",
+        "role": "fixed-panel",
+        "pos": [
+          0.851,
+          1.015,
+          0.126
+        ],
+        "size": [
+          0.07,
+          2.03,
+          0.012
+        ]
+      },
+      {
+        "id": "span-trim-s1-1-head",
+        "role": "fixed-panel",
+        "pos": [
+          0.4035,
+          2.065,
+          0.126
+        ],
+        "size": [
+          0.965,
+          0.07,
+          0.012
+        ]
+      }
+    ]
+  },
+  "openBoxes": [
+    {
+      "id": "door-0-0",
+      "role": "door",
+      "pos": [
+        0.0425,
+        1.015,
+        -0.4278
+      ],
+      "size": [
+        0.822,
+        2.027,
+        0.04
+      ],
+      "rotation": [
+        0,
+        1.4451,
+        0
+      ]
+    },
+    {
+      "id": "span-trim-s1-0-leg-l",
+      "role": "fixed-panel",
+      "pos": [
+        -0.044,
+        1.015,
+        -0.006
+      ],
+      "size": [
+        0.07,
+        2.03,
+        0.012
+      ]
+    },
+    {
+      "id": "span-trim-s1-0-leg-r",
+      "role": "fixed-panel",
+      "pos": [
+        0.851,
+        1.015,
+        -0.006
+      ],
+      "size": [
+        0.07,
+        2.03,
+        0.012
+      ]
+    },
+    {
+      "id": "span-trim-s1-0-head",
+      "role": "fixed-panel",
+      "pos": [
+        0.4035,
+        2.065,
+        -0.006
+      ],
+      "size": [
+        0.965,
+        0.07,
+        0.012
+      ]
+    },
+    {
+      "id": "span-trim-s1-1-leg-l",
+      "role": "fixed-panel",
+      "pos": [
+        -0.044,
+        1.015,
+        0.126
+      ],
+      "size": [
+        0.07,
+        2.03,
+        0.012
+      ]
+    },
+    {
+      "id": "span-trim-s1-1-leg-r",
+      "role": "fixed-panel",
+      "pos": [
+        0.851,
+        1.015,
+        0.126
+      ],
+      "size": [
+        0.07,
+        2.03,
+        0.012
+      ]
+    },
+    {
+      "id": "span-trim-s1-1-head",
+      "role": "fixed-panel",
+      "pos": [
+        0.4035,
+        2.065,
+        0.126
+      ],
+      "size": [
+        0.965,
+        0.07,
+        0.012
+      ]
+    }
+  ],
+  "preview": {
+    "kind": "cabinet",
+    "columns": [
+      {
+        "w": 80.7,
+        "cells": [
+          {
+            "h": 203,
+            "f": "left"
+          }
+        ]
+      }
+    ]
+  }
+}
