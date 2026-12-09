@@ -31,13 +31,14 @@ export function DesignPane() {
             <div className="min-h-0 flex-1 overflow-auto">
               <FacadeGrid />
             </div>
-            <div className="space-y-3 border-t border-[#1c2330] p-4">
+            <div className="m-2 space-y-2 rounded-3xl bg-[#1f1d1c] p-2">
               {hasSelection ? <SelectionInspector /> : <GlobalControlsBar />}
               {/* Toggle to 3D */}
               <button
                 type="button"
                 onClick={() => setMobileView("3d")}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#262d3d] bg-[#0f1218] py-2.5 text-sm font-medium text-[#9aa4b6] transition active:bg-[#11151d]"
+                data-testid="design-show-3d"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#2a2827] text-sm font-medium text-[#f2efea] transition-colors hover:bg-[#353230] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
               >
                 <Box className="size-4" />
                 Ver en 3D
@@ -45,14 +46,15 @@ export function DesignPane() {
             </div>
           </>
         ) : (
-          <div className="relative h-full bg-[#0b0e14]">
+          <div className="relative m-2 h-[calc(100%-1rem)] overflow-hidden rounded-2xl bg-[#161514]">
             {/* Toggle back to 2D */}
             <button
               type="button"
               onClick={() => setMobileView("2d")}
-              className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-[#11151d]/90 px-3 py-1.5 text-xs font-medium text-[#d7dde9] shadow backdrop-blur"
+              data-testid="design-show-2d"
+              className="absolute top-3 left-3 z-10 flex h-11 items-center gap-1.5 rounded-full bg-[#242221]/95 pr-4 pl-3 text-sm font-medium text-[#f2efea] shadow-lg shadow-black/20 backdrop-blur focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
             >
-              <ChevronLeft className="size-3.5" />
+              <ChevronLeft className="size-4" />
               Editar
             </button>
             <Viewer3D />
@@ -62,15 +64,15 @@ export function DesignPane() {
 
       {/* ── Desktop: side by side (≥ lg) ── */}
       <div className="hidden h-full lg:grid lg:grid-cols-2">
-        <div className="relative flex min-h-0 flex-col border-r border-[#1c2330]">
+        <div className="relative flex min-h-0 flex-col">
           <div className="min-h-0 flex-1 overflow-auto">
             <FacadeGrid />
           </div>
-          <div className="space-y-3 border-t border-[#1c2330] p-4">
+          <div className="m-2 rounded-3xl bg-[#1f1d1c] p-2">
             {hasSelection ? <SelectionInspector /> : <GlobalControlsBar />}
           </div>
         </div>
-        <div className="relative min-h-[340px] bg-[#0b0e14]">
+        <div className="relative m-2 ml-0 min-h-[340px] overflow-hidden rounded-2xl bg-[#161514]">
           <Viewer3D />
         </div>
       </div>

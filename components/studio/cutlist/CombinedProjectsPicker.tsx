@@ -96,11 +96,11 @@ export function CombinedProjectsPicker({
   }
 
   return (
-    <div className={cn("rounded-xl border border-[#1f2735] bg-[#0d1119]/90 p-4", className)}>
-      <div className="mb-1 text-xs font-semibold text-[#d7dde9]">
+    <div className={cn("rounded-xl border border-[#302e2c] bg-[#1c1b1a]/90 p-4", className)}>
+      <div className="mb-1 text-xs font-semibold text-[#e7e4df]">
         Otros muebles en este cálculo
       </div>
-      <p className="mb-3 text-[11px] text-[#7d879a]">
+      <p className="mb-3 text-[11px] text-[#8f8a85]">
         Agrega más proyectos para optimizar y presupuestar todo junto.
       </p>
 
@@ -110,10 +110,10 @@ export function CombinedProjectsPicker({
           {picked.map((p) => (
             <li
               key={p.doc.id}
-              className="flex items-center gap-2 rounded-md border border-[#1f2735] bg-[#12100f] px-2 py-1.5"
+              className="flex items-center gap-2 rounded-md border border-[#302e2c] bg-[#12100f] px-2 py-1.5"
             >
-              <span className="flex-1 truncate text-xs text-[#d7dde9]">{p.title}</span>
-              <label className="flex items-center gap-1 text-[11px] text-[#7d879a]">
+              <span className="flex-1 truncate text-xs text-[#e7e4df]">{p.title}</span>
+              <label className="flex items-center gap-1 text-[11px] text-[#8f8a85]">
                 <span>×</span>
                 <input
                   type="number"
@@ -121,14 +121,14 @@ export function CombinedProjectsPicker({
                   step={1}
                   value={p.quantity}
                   onChange={(e) => setQty(p.doc.id, parseInt(e.target.value, 10))}
-                  className="w-12 rounded border border-[#1f2735] bg-transparent px-1.5 py-0.5 text-right text-[#d7dde9] outline-none focus:border-[#f4b450]"
+                  className="w-12 rounded border border-[#302e2c] bg-transparent px-1.5 py-0.5 text-right text-[#e7e4df] outline-none focus:border-[#ffb800]"
                 />
               </label>
               <button
                 type="button"
                 aria-label={`Quitar ${p.title}`}
                 onClick={() => removeDoc(p.doc.id)}
-                className="rounded p-0.5 text-[#7d879a] hover:text-[#f87171]"
+                className="rounded p-0.5 text-[#8f8a85] hover:text-[#f87171]"
               >
                 <X className="size-3.5" />
               </button>

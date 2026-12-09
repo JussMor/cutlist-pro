@@ -9,9 +9,9 @@ export const ROLE_COLORS: Record<BoxRole, string> = {
   deck: "#2fd06a", // green
   shelf: "#2fd06a",
   side: "#2f88ff", // blue
-  back: "#8a93a6", // muted gray
-  door: "#f4b450", // accent yellow
-  "drawer-front": "#f4b450",
+  back: "#9a958f", // muted gray
+  door: "#ffb800", // accent yellow
+  "drawer-front": "#ffb800",
   "drawer-side": "#d8dde2",
   "drawer-back": "#c6ccd3",
   "drawer-bottom": "#eceff2",

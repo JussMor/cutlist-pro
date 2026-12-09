@@ -1,18 +1,57 @@
 "use client";
 
 import { ArrowUpDown, Link, Unlink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
-import { cellFront, DEFAULT_CELL_HEIGHT, MAX_MODULE_HEIGHT_CM } from "@/lib/studio/document";
+import { cellFront, MAX_MODULE_HEIGHT_CM } from "@/lib/studio/document";
 import type { StudioCell, StudioColumn } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
 import { AddAffordance } from "./AddAffordance";
-import { GridCell } from "./GridCell";
+import { cellPx, DECK_PX, FACADE_PALETTES, GridCell } from "./GridCell";
 
 const LETTERS = "ABCDEFGHIJ";
 
-const cellPx = (h: number) => Math.max(20, Math.round((h / DEFAULT_CELL_HEIGHT) * 40));
+const UPRIGHT_PX = 4; // side panels
+const COLUMN_PAD_PX = 6; // gap between an upright and the fronts
+const MIN_SCALE = 0.9; // px per cm
+const MAX_SCALE = 3.4;
+
+const columnHeight = (col: StudioColumn) =>
+  col.cells.reduce((sum, cell) => sum + cell.height, 0);
+
+/**
+ * Drawing scale (px per cm) that fits the whole piece in the pane, so a small
+ * nightstand and a 3 m closet both fill the canvas instead of sitting in a corner.
+ */
+function useFitScale(columns: StudioColumn[]) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [pane, setPane] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const el = rootRef.current?.parentElement;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setPane({ w: Math.round(width), h: Math.round(height) });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const totalW = columns.reduce((sum, col) => sum + col.width, 0);
+  const maxH = Math.max(0, ...columns.map(columnHeight));
+  let scale = 1.6;
+  if (pane.w > 0 && totalW > 0 && maxH > 0) {
+    // Room left after padding, the side "+" buttons, uprights and the footer.
+    const availW = pane.w - 150 - columns.length * (UPRIGHT_PX + 2 * COLUMN_PAD_PX);
+    const availH = pane.h - 190;
+    const fit = Math.min(availW / totalW, availH / maxH);
+    scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(fit * 20) / 20));
+  }
+  return { rootRef, scale };
+}
 
 function moduleCount(col: StudioColumn): number {
   let count = 1;
@@ -31,8 +70,11 @@ function moduleCount(col: StudioColumn): number {
  * Pixel offsets from the TOP of the cell stack for each cell (bottom→top order).
  * Used to position spanning-front overlays.
  */
-function computeCellTopOffsets(cells: StudioCell[]): { topPx: number; heightPx: number }[] {
-  const heights = cells.map((c) => cellPx(c.height));
+function computeCellTopOffsets(
+  cells: StudioCell[],
+  scale: number,
+): { topPx: number; heightPx: number }[] {
+  const heights = cells.map((c) => cellPx(c.height, scale));
   const totalPx = heights.reduce((a, b) => a + b, 0);
   const result: { topPx: number; heightPx: number }[] = [];
   let fromBottom = 0;
@@ -56,6 +98,8 @@ export function FacadeGrid() {
   const toggleSpanningFront = useStudioStore((s) => s.toggleSpanningFront);
   const toggleSubGridCell = useStudioStore((s) => s.toggleSubGridCell);
 
+  const { rootRef, scale } = useFitScale(doc.columns);
+  const pal = FACADE_PALETTES[colorMode];
   const selSet = new Set(selection);
   const spanningFronts = doc.globals.spanningFronts ?? [];
   const mergedDecks = doc.globals.mergedDecks ?? [];
@@ -64,25 +108,36 @@ export function FacadeGrid() {
   if (doc.columns.length === 0) {
     return (
       <div
-        className="flex min-h-full items-center justify-center gap-24 p-6"
+        ref={rootRef}
+        className="flex min-h-full flex-col items-center justify-center gap-4 p-6 text-center"
         onClick={clearSelection}
       >
-        <AddAffordance title="Agregar primera columna" onClick={() => addColumn(0)} />
-        <span className="text-sm text-[#817c78]">No columns yet</span>
-        <AddAffordance title="Agregar primera columna" onClick={() => addColumn(0)} />
+        <AddAffordance
+          title="Agregar primera columna"
+          testId="facade-add-first"
+          onClick={() => addColumn(0)}
+          className="size-12"
+        />
+        <p className="max-w-56 text-sm leading-6 text-[#a8a39d]">
+          Empieza con una columna. Luego agrega secciones encima o columnas a
+          los lados.
+        </p>
       </div>
     );
   }
 
   return (
     <div
-      className="flex min-h-full select-none items-end justify-center gap-3 p-6"
+      ref={rootRef}
+      className="flex min-h-full select-none items-center justify-center p-6"
       onClick={clearSelection}
     >
+      <div className="flex items-end">
       <AddAffordance
         title="Agregar columna al inicio"
+        testId="facade-add-column-start"
         onClick={() => addColumn(0)}
-        className="mb-12"
+        className="mr-4 mb-[88px]"
       />
       {doc.columns.map((col, ci) => {
         const mCount = moduleCount(col);
@@ -119,17 +174,36 @@ export function FacadeGrid() {
         const isFloorMerged = floorMergeKey ? mergedDecks.includes(floorMergeKey) : false;
 
         // Pixel offsets for spanning-front overlay
-        const cellOffsets = computeCellTopOffsets(col.cells);
+        const cellOffsets = computeCellTopOffsets(col.cells, scale);
+        const widthPx = Math.max(64, Math.round(col.width * scale));
+
+        // One upright per boundary, owned by the taller neighbour so it runs the
+        // full height of the joint (ties go to the column on the left).
+        const h = columnHeight(col);
+        const prevCol = doc.columns[ci - 1];
+        const ownsLeft = !prevCol || h > columnHeight(prevCol);
+        const ownsRight = !nextCol || h >= columnHeight(nextCol);
+        const upright = `${UPRIGHT_PX}px solid ${pal.frame}`;
 
         return (
           <div key={col.id} className="relative flex flex-col items-center gap-2">
             <AddAffordance
               title="Agregar módulo encima"
+              testId="facade-add-cell"
               onClick={() => addCell(col.id)}
             />
 
-            {/* ── Cell stack ── */}
-            <div className="relative flex flex-col-reverse">
+            {/* ── Cell stack: uprights on the sides, decks between cells ── */}
+            <div
+              className="relative flex flex-col-reverse"
+              style={{
+                paddingInline: COLUMN_PAD_PX,
+                borderLeft: ownsLeft ? upright : undefined,
+                borderRight: ownsRight ? upright : undefined,
+              }}
+            >
+              {/* Floor deck (first child = bottom in a reversed column) */}
+              <div style={{ height: DECK_PX, background: pal.frame }} />
               {(() => {
                 const elements: React.ReactNode[] = [];
                 let cumH = 0;
@@ -142,10 +216,10 @@ export function FacadeGrid() {
                     elements.push(
                       <div
                         key={`sep-m${mi}`}
-                        className="relative my-0.5 w-full border-t-2 border-dashed border-[#f4b450]"
+                        className="relative my-0.5 w-full border-t-2 border-dashed border-[#ffb800]"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <span className="absolute -top-3 right-0 rounded bg-[#0f1520] px-1 text-[9px] font-semibold text-[#f4b450]">
+                        <span className="absolute -top-3 right-0 rounded bg-[#1c1b1a] px-1 text-[9px] font-semibold text-[#ffb800]">
                           M{mi + 1}
                         </span>
                       </div>,
@@ -164,6 +238,9 @@ export function FacadeGrid() {
                         key={`span-btn-${idx}`}
                         type="button"
                         title={isSpanned ? "Quitar puerta compartida" : "Crear puerta compartida entre estas dos secciones"}
+                        aria-label={isSpanned ? "Quitar puerta compartida" : "Crear puerta compartida"}
+                        aria-pressed={isSpanned}
+                        data-testid="facade-span-door"
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleSpanningFront(col.id, cell.id, nextCell.id);
@@ -179,8 +256,8 @@ export function FacadeGrid() {
                           className={cn(
                             "flex h-3.5 w-8 items-center justify-center rounded-full border text-[7px] transition-all",
                             isSpanned
-                              ? "border-[#f4b450] bg-[#f4b450]/20 text-[#f4b450]"
-                              : "border-[#3a4250] bg-[#0d1117] text-[#5a6575]",
+                              ? "border-[#ffb800] bg-[#ffb800]/20 text-[#ffb800]"
+                              : "border-[#4a4744] bg-[#171615] text-[#6b6763]",
                           )}
                         >
                           <ArrowUpDown className="size-2" />
@@ -198,6 +275,8 @@ export function FacadeGrid() {
                       onSelect={toggleSelect}
                       hideFront={spanHideSet.has(cell.id)}
                       onToggleSubGridCell={toggleSubGridCell}
+                      widthPx={widthPx}
+                      pxPerCm={scale}
                     />,
                   );
                 });
@@ -211,15 +290,16 @@ export function FacadeGrid() {
                 if (!bOff || !tOff) return null;
                 const overTop = Math.min(bOff.topPx, tOff.topPx);
                 const overH = bOff.heightPx + tOff.heightPx;
-                const pal =
-                  colorMode === "colored"
-                    ? { front: "#f4b450", knob: "#151312" }
-                    : { front: "#d7d2c8", knob: "#2a2723" };
                 return (
                   <div
                     key={`span-${bottomIdx}-${topIdx}`}
-                    className="pointer-events-none absolute inset-x-0"
-                    style={{ top: overTop, height: overH }}
+                    className="pointer-events-none absolute"
+                    style={{
+                      top: overTop,
+                      height: overH,
+                      left: COLUMN_PAD_PX,
+                      right: COLUMN_PAD_PX,
+                    }}
                   >
                     {(front === "left" ||
                       front === "right" ||
@@ -227,12 +307,10 @@ export function FacadeGrid() {
                       front === "flip-up") && (
                       <div
                         className={cn(
-                          "absolute inset-2 rounded-[1px]",
-                          front === "left" && "border-r-4 border-black/40",
-                          front === "right" && "border-l-4 border-black/40",
-                          front === "flip-up" && "border-t-4 border-black/40",
+                          "absolute inset-x-0 inset-y-1.5",
+                          front === "double" && "hidden",
                         )}
-                        style={{ background: pal.front, opacity: 0.9 }}
+                        style={{ background: pal.front }}
                       >
                         {front === "left" && (
                           <span
@@ -256,11 +334,10 @@ export function FacadeGrid() {
                     )}
                     {front === "double" && (
                       <div
-                        className="absolute inset-2 grid grid-cols-2 gap-1"
-                        style={{ opacity: 0.9 }}
+                        className="absolute inset-x-0 inset-y-1.5 grid grid-cols-2 gap-1"
                       >
                         <div
-                          className="relative rounded-[1px]"
+                          className="relative"
                           style={{ background: pal.front }}
                         >
                           <span
@@ -269,7 +346,7 @@ export function FacadeGrid() {
                           />
                         </div>
                         <div
-                          className="relative rounded-[1px]"
+                          className="relative"
                           style={{ background: pal.front }}
                         >
                           <span
@@ -285,23 +362,23 @@ export function FacadeGrid() {
             </div>
 
             {/* ── Column footer ── */}
-            <div className="flex flex-col items-center gap-1">
-              <span className="flex size-6 items-center justify-center rounded-full bg-[#1a2230] text-[10px] font-semibold text-[#9aa4b6]">
+            <div className="flex h-[72px] flex-col items-center gap-1 pt-1">
+              <span className="flex size-7 items-center justify-center rounded-full bg-[#4a4744] text-xs font-semibold text-[#f2efea]">
                 {LETTERS[ci] ?? ci + 1}
               </span>
-              <span className="text-[11px] text-[#7d879a]">
+              <span className="text-[13px] text-[#a8a39d] tabular-nums">
                 {col.width.toFixed(0)} cm
               </span>
-              <span
-                className={`rounded-full bg-[#f4b450] px-1.5 py-0.5 text-[9px] font-bold text-[#17120a] ${mCount <= 1 ? "invisible" : ""}`}
-              >
-                {mCount}M
-              </span>
+              {mCount > 1 && (
+                <span className="rounded-full bg-[#ffb800] px-1.5 py-0.5 text-[9px] font-bold text-[#17120a]">
+                  {mCount}M
+                </span>
+              )}
             </div>
 
             {/* ── Right-boundary controls ── */}
             {!isLast && nextCol && (
-              <div className="absolute -right-5 bottom-6 flex flex-col gap-1">
+              <div className="absolute right-0 bottom-3 z-10 flex translate-x-1/2 flex-col gap-1">
                 {/* Group / single body button — main action */}
                 <button
                   type="button"
@@ -310,15 +387,18 @@ export function FacadeGrid() {
                       ? "Desagrupar — restaurar piso, techo y fondo individuales"
                       : "Agrupar — une piso, techo y fondo en una sola pieza (el separador lateral se mantiene)"
                   }
+                  aria-pressed={isGrouped}
+                  aria-label={isGrouped ? "Desagrupar columnas" : "Agrupar columnas"}
+                  data-testid="facade-group"
                   onClick={(e) => {
                     e.stopPropagation();
                     toggleOpenJoint(col.id, nextCol.id);
                   }}
                   className={cn(
-                    "flex size-6 items-center justify-center rounded-full border transition-all",
+                    "relative flex size-6 items-center justify-center rounded-full border bg-[#161514] transition-colors before:absolute before:-inset-x-2.5 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
                     isGrouped
-                      ? "border-[#f4b450] bg-[#f4b450]/25 text-[#f4b450]"
-                      : "border-[#1a2230] text-[#2a3450] hover:border-[#f4b450]/50 hover:text-[#f4b450]/70",
+                      ? "border-[#ffb800] text-[#ffb800]"
+                      : "border-[#4a4744] text-[#8f8a85] hover:border-[#ffb800] hover:text-[#ffb800]",
                   )}
                 >
                   {isGrouped ? (
@@ -333,15 +413,18 @@ export function FacadeGrid() {
                   <button
                     type="button"
                     title={isFloorMerged ? "Separar tablero de piso" : "Unir tablero de piso"}
+                    aria-pressed={isFloorMerged}
+                    aria-label={isFloorMerged ? "Separar tablero de piso" : "Unir tablero de piso"}
+                    data-testid="facade-merge-floor"
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleMergedDeck(col.id, nextCol.id, 0, 0);
                     }}
                     className={cn(
-                      "flex size-6 items-center justify-center rounded-full border text-[9px] font-bold transition-all",
+                      "relative flex size-6 items-center justify-center rounded-full border bg-[#161514] text-[9px] font-bold transition-colors before:absolute before:-inset-x-2.5 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
                       isFloorMerged
-                        ? "border-[#5a9a8e] bg-[#5a9a8e]/25 text-[#5a9a8e]"
-                        : "border-[#1a2230] text-[#2a3450] hover:border-[#5a9a8e]/60 hover:text-[#5a9a8e]/80",
+                        ? "border-[#ffb800] text-[#ffb800]"
+                        : "border-[#4a4744] text-[#8f8a85] hover:border-[#ffb800] hover:text-[#ffb800]",
                     )}
                   >
                     ═
@@ -354,9 +437,11 @@ export function FacadeGrid() {
       })}
       <AddAffordance
         title="Agregar columna al final"
+        testId="facade-add-column-end"
         onClick={() => addColumn(doc.columns.length)}
-        className="mb-12"
+        className="mb-[88px] ml-4"
       />
+      </div>
     </div>
   );
 }

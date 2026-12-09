@@ -35,11 +35,11 @@ function ColumnDiagram({ cfg }: { cfg: ColumnConfig }) {
   const show4 = cfg.exposedSides === "4-full";
   const show3 = cfg.exposedSides === "3-wall";
   const showL = cfg.exposedSides === "2-corner";
-  const p = "#1a2133", s = "#3a4869";
+  const p = "#2a2827", s = "#4a4744";
 
   return (
     <svg viewBox={`0 0 ${VW} ${VH}`} className="w-full max-w-xs">
-      <text x={VW / 2} y={14} textAnchor="middle" fill="#4a5568" fontSize="9" letterSpacing="1.5">
+      <text x={VW / 2} y={14} textAnchor="middle" fill="#5c5855" fontSize="9" letterSpacing="1.5">
         VISTA PLANTA
       </text>
       {/* Front panel — always */}
@@ -61,11 +61,11 @@ function ColumnDiagram({ cfg }: { cfg: ColumnConfig }) {
       )}
       {/* Column core */}
       <rect x={ox} y={oy} width={cw} height={cd}
-        fill="#0d1119" stroke="#4a5568" strokeWidth="1" strokeDasharray="4 3" />
-      <line x1={ox + cw / 2} y1={oy} x2={ox + cw / 2} y2={oy + cd} stroke="#4a5568" strokeWidth="0.5" strokeDasharray="3 3" opacity="0.4" />
-      <line x1={ox} y1={oy + cd / 2} x2={ox + cw} y2={oy + cd / 2} stroke="#4a5568" strokeWidth="0.5" strokeDasharray="3 3" opacity="0.4" />
+        fill="#1c1b1a" stroke="#5c5855" strokeWidth="1" strokeDasharray="4 3" />
+      <line x1={ox + cw / 2} y1={oy} x2={ox + cw / 2} y2={oy + cd} stroke="#5c5855" strokeWidth="0.5" strokeDasharray="3 3" opacity="0.4" />
+      <line x1={ox} y1={oy + cd / 2} x2={ox + cw} y2={oy + cd / 2} stroke="#5c5855" strokeWidth="0.5" strokeDasharray="3 3" opacity="0.4" />
       {/* Panel count */}
-      <text x={VW / 2} y={VH - 8} textAnchor="middle" fill="#4a5568" fontSize="10">
+      <text x={VW / 2} y={VH - 8} textAnchor="middle" fill="#5c5855" fontSize="10">
         {cfg.colWidth} × {cfg.colDepth} cm · {SIDES_OPTIONS.find((o) => o.id === cfg.exposedSides)?.panels} panel(es)
       </text>
     </svg>
@@ -78,11 +78,11 @@ function Field({ label, value, step = 1, onChange }: {
   label: string; value: number; step?: number; onChange: (v: number) => void;
 }) {
   return (
-    <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-      <div className="mb-1 text-[11px] uppercase tracking-wide text-[#7d879a]">{label}</div>
+    <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+      <div className="mb-1 text-[11px] uppercase tracking-wide text-[#8f8a85]">{label}</div>
       <input type="number" step={step} value={value}
         onChange={(e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) onChange(v); }}
-        className="w-full bg-transparent text-2xl font-semibold text-[#f4b450] outline-none" />
+        className="w-full bg-transparent text-2xl font-semibold text-[#ffb800] outline-none" />
     </div>
   );
 }
@@ -98,15 +98,15 @@ function FaceContentRow({ label, value, onChange }: {
 }) {
   return (
     <div className="flex items-center gap-2 py-0.5">
-      <span className="w-20 shrink-0 text-xs text-[#9aa4b6]">{label}</span>
+      <span className="w-20 shrink-0 text-xs text-[#a8a39d]">{label}</span>
       <div className="flex flex-1 gap-1">
         {(["none", "shelves", "drawers"] as FaceContent[]).map((t) => (
           <button key={t} type="button" onClick={() => onChange(t)}
             className={cn(
               "flex-1 rounded-lg border py-1 text-[10px] transition",
               value === t
-                ? "border-[#f4b450] bg-[#f4b450]/10 text-[#f4b450]"
-                : "border-[#1f2735] text-[#7d879a] hover:border-[#4a5568] hover:text-[#d7dde9]",
+                ? "border-[#ffb800] bg-[#ffb800]/10 text-[#ffb800]"
+                : "border-[#302e2c] text-[#8f8a85] hover:border-[#5c5855] hover:text-[#e7e4df]",
             )}>
             {FACE_LABELS[t]}
           </button>
@@ -136,19 +136,19 @@ function ColumnControls({ cfg, set }: { cfg: ColumnConfig; set: <K extends keyof
         <Field label="Panel (mm)"      value={cfg.claddingThickness}  onChange={(v) => set("claddingThickness", v)} />
       </div>
 
-      <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#7d879a]">Lados expuestos</div>
+      <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#8f8a85]">Lados expuestos</div>
         <div className="flex flex-col gap-1.5">
           {SIDES_OPTIONS.map((o) => (
             <button key={o.id} type="button" onClick={() => set("exposedSides", o.id)}
               className={cn(
                 "flex items-center justify-between rounded-lg border px-3 py-1.5 text-xs transition",
                 cfg.exposedSides === o.id
-                  ? "border-[#f4b450] bg-[#f4b450]/10 text-[#f4b450]"
-                  : "border-[#1f2735] text-[#7d879a] hover:border-[#4a5568] hover:text-[#d7dde9]",
+                  ? "border-[#ffb800] bg-[#ffb800]/10 text-[#ffb800]"
+                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#5c5855] hover:text-[#e7e4df]",
               )}>
               <span>{o.label}</span>
-              <span className={cn("font-semibold", cfg.exposedSides === o.id ? "text-[#f4b450]" : "text-[#4a5568]")}>
+              <span className={cn("font-semibold", cfg.exposedSides === o.id ? "text-[#ffb800]" : "text-[#5c5855]")}>
                 {o.panels}p
               </span>
             </button>
@@ -156,9 +156,9 @@ function ColumnControls({ cfg, set }: { cfg: ColumnConfig; set: <K extends keyof
         </div>
       </div>
 
-      <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#7d879a]">Contenido por cara</div>
-        <div className="flex flex-col divide-y divide-[#1a2030]">
+      <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#8f8a85]">Contenido por cara</div>
+        <div className="flex flex-col divide-y divide-[#2b2928]">
           <FaceContentRow label="Frente"    value={cfg.frontContent} onChange={(v) => set("frontContent", v)} />
           {showBack  && <FaceContentRow label="Trasera"   value={cfg.backContent}  onChange={(v) => set("backContent",  v)} />}
           {showLeft  && <FaceContentRow label="Izquierda" value={cfg.leftContent}  onChange={(v) => set("leftContent",  v)} />}
@@ -171,16 +171,16 @@ function ColumnControls({ cfg, set }: { cfg: ColumnConfig; set: <K extends keyof
         )}
       </div>
 
-      <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#7d879a]">Extras</div>
+      <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#8f8a85]">Extras</div>
         <div className="flex gap-1.5">
           {([["plinth", "Plinto"], ["cap", "Remate"]] as const).map(([key, label]) => (
             <button key={key} type="button" onClick={() => set(key, !cfg[key])}
               className={cn(
                 "flex-1 rounded-lg border py-1.5 text-xs transition",
                 cfg[key]
-                  ? "border-[#f4b450] bg-[#f4b450]/10 text-[#f4b450]"
-                  : "border-[#1f2735] text-[#7d879a] hover:border-[#4a5568] hover:text-[#d7dde9]",
+                  ? "border-[#ffb800] bg-[#ffb800]/10 text-[#ffb800]"
+                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#5c5855] hover:text-[#e7e4df]",
               )}>
               {label}
             </button>
@@ -217,21 +217,21 @@ export function ColumnPane() {
       <div className="flex h-full flex-col lg:hidden">
         {mobileView === "2d" ? (
           <>
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#0b0e14] p-4">
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#161514] p-4">
               <ColumnDiagram cfg={cfg} />
             </div>
-            <div className="space-y-3 border-t border-[#1c2330] p-4">
+            <div className="m-2 space-y-3 rounded-3xl bg-[#1f1d1c] p-4">
               <ColumnControls cfg={cfg} set={set} />
               <button type="button" onClick={() => setMobileView("3d")}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#262d3d] bg-[#0f1218] py-2.5 text-sm font-medium text-[#9aa4b6] transition active:bg-[#11151d]">
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#353230] bg-[#1c1b1a] py-2.5 text-sm font-medium text-[#a8a39d] transition active:bg-[#242221]">
                 <Box className="size-4" /> Ver en 3D
               </button>
             </div>
           </>
         ) : (
-          <div className="relative h-full bg-[#0b0e14]">
+          <div className="relative m-2 h-[calc(100%-1rem)] overflow-hidden rounded-2xl bg-[#161514]">
             <button type="button" onClick={() => setMobileView("2d")}
-              className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-[#11151d]/90 px-3 py-1.5 text-xs font-medium text-[#d7dde9] shadow backdrop-blur">
+              className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-[#242221]/90 px-3 py-1.5 text-xs font-medium text-[#e7e4df] shadow backdrop-blur">
               <ChevronLeft className="size-3.5" /> Editar
             </button>
             <Viewer3D overrideBoxes={boxes3d} />
@@ -241,15 +241,15 @@ export function ColumnPane() {
 
       {/* ── Desktop ── */}
       <div className="hidden h-full lg:grid lg:grid-cols-2">
-        <div className="relative flex min-h-0 flex-col border-r border-[#1c2330]">
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#0b0e14] p-6">
+        <div className="relative flex min-h-0 flex-col">
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#161514] p-6">
             <ColumnDiagram cfg={cfg} />
           </div>
-          <div className="space-y-3 border-t border-[#1c2330] p-4">
+          <div className="m-2 space-y-3 rounded-3xl bg-[#1f1d1c] p-4">
             <ColumnControls cfg={cfg} set={set} />
           </div>
         </div>
-        <div className="relative min-h-[340px] bg-[#0b0e14]">
+        <div className="relative m-2 ml-0 min-h-[340px] overflow-hidden rounded-2xl bg-[#161514]">
           <Viewer3D overrideBoxes={boxes3d} />
         </div>
       </div>

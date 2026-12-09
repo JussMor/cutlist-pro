@@ -1,5 +1,6 @@
 "use client";
 
+import { Edges } from "@react-three/drei";
 import { useRef } from "react";
 
 import type { Box3D } from "@/lib/studio/geometry";
@@ -64,15 +65,36 @@ export function PanelMesh({
       <boxGeometry args={box.size} />
       {/* key forces material recreation when transparent toggles — Three.js
           requires needsUpdate for that property; this is the R3F idiom. */}
-      <meshStandardMaterial
+      {/* Matte, diffuse-only: flat color planes that read like a diagram. */}
+      <meshLambertMaterial
         key={matKey}
         color={color}
         transparent={isGhosted}
         opacity={isGhosted ? 0.18 : 1}
         depthWrite={!isGhosted}
-        roughness={0.62}
-        metalness={0.04}
       />
+      {/* With a single material color, outlines are what separate the panels. */}
+      {colorMode === "uncolored" && !isGhosted && (
+        <Edges threshold={15} color="#6f6a64" />
+      )}
+      {/* Finger holes on drawer fronts, like the 2D drawing. Display only. */}
+      {box.role === "drawer-front" &&
+        !isGhosted &&
+        box.size[0] > 0.12 &&
+        [-1, 1].map((side) => (
+          <mesh
+            key={side}
+            position={[
+              side * 0.032,
+              box.size[1] * 0.18,
+              -box.size[2] / 2 - 0.0006,
+            ]}
+            rotation={[0, Math.PI, 0]}
+          >
+            <circleGeometry args={[Math.min(0.011, box.size[1] * 0.12), 20]} />
+            <meshBasicMaterial color="#2a2320" />
+          </mesh>
+        ))}
     </mesh>
   );
 }

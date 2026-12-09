@@ -5,6 +5,7 @@
  * published_at are denormalized columns for listing without parsing every row.
  */
 import type { StudioDocument } from "../lib/studio/document";
+import { buildStudioPreview, type StudioPreview } from "../lib/studio/preview";
 import { Env } from "./env";
 
 export interface StudioDocRecord {
@@ -19,11 +20,21 @@ export interface StudioDocSummary {
   title: string;
   publishedAt?: number;
   updatedAt: number;
+  /** Compact front view of the design, drawn on the project card. */
+  preview?: StudioPreview;
+}
+
+function previewOf(documentJson: string): StudioPreview | undefined {
+  try {
+    return buildStudioPreview(JSON.parse(documentJson) as StudioDocument);
+  } catch {
+    return undefined;
+  }
 }
 
 export async function getStudioDocs(env: Env): Promise<StudioDocSummary[]> {
   const result = (await env.DB.prepare(
-    "SELECT id, title, published_at, updated_at FROM studio_documents ORDER BY updated_at DESC LIMIT 50",
+    "SELECT id, title, document, published_at, updated_at FROM studio_documents ORDER BY updated_at DESC LIMIT 500",
   ).all<{ results?: Record<string, string>[] }>()) ?? { results: [] };
 
   return (result.results ?? []).map((row) => ({
@@ -31,6 +42,7 @@ export async function getStudioDocs(env: Env): Promise<StudioDocSummary[]> {
     title: row.title,
     publishedAt: row.published_at ? Number(row.published_at) : undefined,
     updatedAt: Number(row.updated_at),
+    preview: previewOf(row.document),
   }));
 }
 

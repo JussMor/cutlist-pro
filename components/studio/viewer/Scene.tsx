@@ -31,6 +31,13 @@ function mirrorForView(b: Box3D): Box3D {
 }
 
 import { PanelMesh } from "./PanelMesh";
+import {
+  CAMERA_FOV,
+  CameraRig,
+  DottedFloor,
+  GroundShadow,
+  StudioLights,
+} from "./SceneEnvironment";
 
 const CUTTABLE_ROLES = new Set<Box3D["role"]>([
   "deck",
@@ -104,53 +111,11 @@ function DimensionLabel({ box }: { box: Box3D }) {
     >
       <div className="rounded border border-black/30 bg-black/70 px-1.5 py-1 text-center text-[10px] font-semibold leading-tight text-white shadow">
         <div className="whitespace-nowrap">{roleLabel(box)}</div>
-        <div className="whitespace-nowrap text-[9px] font-medium text-[#d7dde9]">
+        <div className="whitespace-nowrap text-[9px] font-medium text-[#e7e4df]">
           {dimensionText(box)}
         </div>
       </div>
     </Html>
-  );
-}
-
-function DottedFloor({
-  cx,
-  y,
-  cz,
-  colorMode,
-}: {
-  cx: number;
-  y: number;
-  cz: number;
-  colorMode: ColorMode;
-}) {
-  const positions = useMemo(() => {
-    const pts: number[] = [];
-    const step = 0.22;
-    const span = 6;
-    for (let x = -span; x <= span; x += step) {
-      for (let z = -span; z <= span; z += step) {
-        pts.push(cx + x, y, cz + z);
-      }
-    }
-    return new Float32Array(pts);
-  }, [cx, y, cz]);
-
-  return (
-    <points>
-      <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          args={[positions, 3]}
-        />
-      </bufferGeometry>
-      <pointsMaterial
-        color={colorMode === "colored" ? "#d5d1cc" : "#6d6865"}
-        size={0.018}
-        sizeAttenuation
-        transparent
-        opacity={0.72}
-      />
-    </points>
   );
 }
 
@@ -211,21 +176,20 @@ export default function Scene({
   }, [boxes, mode]);
 
   const bounds = useMemo(() => assemblyBounds(boxes), [boxes]);
-  const [cx, cy, cz] = bounds.center;
   const radius = Math.max(...bounds.size, 0.6);
+  const floorY = bounds.min[1];
+  // The shadow is baked once; re-bake when the silhouette can have changed.
+  const layoutKey = `${mode}:${boxes.length}:${bounds.size
+    .map((v) => v.toFixed(3))
+    .join("x")}`;
 
   return (
-    <Canvas
-      camera={{
-        position: [cx + radius * 2.7, cy + radius * 1.75, cz - radius * 3.6],
-        fov: 38,
-      }}
-      dpr={[1, 2]}
-    >
-      <color attach="background" args={[colorMode === "colored" ? "#4f4c4c" : "#141211"]} />
-      <ambientLight intensity={0.75} />
-      <directionalLight position={[6, 9, 6]} intensity={1.15} castShadow />
-      <directionalLight position={[-6, 4, -5]} intensity={0.4} />
+    <Canvas camera={{ fov: CAMERA_FOV, position: [3, 2, -3] }} dpr={[1, 2]} flat>
+      <color
+        attach="background"
+        args={[colorMode === "colored" ? "#4f4c4c" : "#1c1b1a"]}
+      />
+      <StudioLights center={bounds.center} radius={radius} />
       <group>
         {boxes.map((b) => {
           const key = b.role === "back" ? backPanelKey(b, doc) : null;
@@ -248,8 +212,20 @@ export default function Scene({
           <DimensionLabel key={`dim-${b.id}`} box={b} />
         ))}
       </group>
-      <DottedFloor cx={cx} y={bounds.min[1] - 0.002} cz={cz} colorMode={colorMode} />
-      <OrbitControls makeDefault enableDamping target={[cx, cy, cz]} />
+      <GroundShadow
+        center={bounds.center}
+        y={floorY}
+        size={bounds.size}
+        layoutKey={layoutKey}
+      />
+      <DottedFloor
+        center={bounds.center}
+        y={floorY - 0.003}
+        radius={radius}
+        colorMode={colorMode}
+      />
+      <OrbitControls makeDefault enableDamping maxPolarAngle={Math.PI * 0.52} />
+      <CameraRig center={bounds.center} size={bounds.size} />
     </Canvas>
   );
 }

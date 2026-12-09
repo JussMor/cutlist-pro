@@ -65,7 +65,7 @@ export function StockSelector({
       <div className="flex flex-col gap-2 sm:flex-row sm:gap-2" style={{ marginTop: 10 }}>
         {materialMode === "single" && sheets.length > 0 && (
           <div style={{ flex: 1 }}>
-            <label className="block text-xs font-medium text-[#d7dde9] mb-1.5">
+            <label className="block text-xs font-medium text-[#e7e4df] mb-1.5">
               Melamina principal
             </label>
             <Select
@@ -84,7 +84,7 @@ export function StockSelector({
                   >
                     <div className="grid gap-0.5">
                       <div>{sheet.name}</div>
-                      <div className="text-xs text-[#989faa]">
+                      <div className="text-xs text-[#a39e98]">
                         {sheet.qty} plancha{sheet.qty !== 1 ? "s" : ""} · $
                         {(sheet.pricePerSheet ?? 0).toFixed(2)}
                       </div>
@@ -97,7 +97,7 @@ export function StockSelector({
         )}
         {materialMode === "mixed" && (
           <div style={{ flex: 1 }}>
-            <label className="block text-xs font-medium text-[#d7dde9] mb-1.5">
+            <label className="block text-xs font-medium text-[#e7e4df] mb-1.5">
               Materiales disponibles
             </label>
             <MultiSelect
@@ -113,7 +113,7 @@ export function StockSelector({
           </div>
         )}
         <div style={{ flex: 1 }}>
-          <label className="block text-xs font-medium text-[#d7dde9] mb-1.5">
+          <label className="block text-xs font-medium text-[#e7e4df] mb-1.5">
             Medidas plancha
           </label>
           <Select
