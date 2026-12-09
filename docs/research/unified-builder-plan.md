@@ -264,9 +264,9 @@ Durations are my estimates for one developer and are **assumptions**.
 | Phase | Scope | Exit test |
 |---|---|---|
 | **0. Safety net** | Test runner (`npm test`). Golden cut lists for sample grid documents and for the three legacy generators. Production mode count. | Golden files pass on the current code. **Done.** |
-| **1. Free blocks** | The two user requests. Own `width`, `depth`, and `align` per block. "Dejar hueco" next to "Eliminar". `removedBoards` with the "Piezas" list and "Piezas quitadas". Three measure tiles in the inspector. | Golden files are byte-identical. New golden files cover independent blocks and removed boards. Both requests work on a phone. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
-| **2. Faces, fixed front, spans** | `faces`, `front: "panel"`, `frontSpec.thickness`, `spans`, `cellFaces()`, the `fixed-panel` role. Five "Caja" chips in the block inspector. "+ Tapa", "+ Zócalo", "+ Marco" chips for the whole piece. | Golden files are byte-identical. A desk, a door, and a column cladding can each be built from blank. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
-| **3. One builder** | Three starter chips on the empty canvas ("Escritorio", "Puerta", "Columna"). Mode selector and the three panes removed. `migrate.ts` and `schemaVersion`. Thumbnails and the 2D drawing show switched-off boards. | Each starter builds in one tap. `furnitureMode` is no longer written. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
+| **1. Free blocks** | The two user requests. Own `width`, `depth`, and `align` per block. "Dejar hueco" next to "Eliminar". `removedBoards` with the "Piezas" list and "Piezas quitadas". Three measure tiles in the inspector. | Golden files are byte-identical. New golden files cover independent blocks and removed boards. Both requests work on a phone. **Deployed to production, Dec. 9, 2026.** |
+| **2. Faces, fixed front, spans** | `faces`, `front: "panel"`, `frontSpec.thickness`, `spans`, `cellFaces()`, the `fixed-panel` role. Five "Caja" chips in the block inspector. "+ Tapa", "+ Zócalo", "+ Marco" chips for the whole piece. | Golden files are byte-identical. A desk, a door, and a column cladding can each be built from blank. **Deployed to production, Dec. 9, 2026.** |
+| **3. One builder** | Three starter chips on the empty canvas ("Escritorio", "Puerta", "Columna"). Mode selector and the three panes removed. `migrate.ts` and `schemaVersion`. Thumbnails and the 2D drawing show switched-off boards. | Each starter builds in one tap. `furnitureMode` is no longer written. **Deployed to production, Dec. 9, 2026.** |
 | **4. Cleanup** (1-2 days) | Delete the legacy generators and fields. Remove the read-only guard after a zero count. | `grep furnitureMode` returns only `migrate.ts`. |
 | **5. Later, optional** | Plan-view corners through a `turn` flag on a column, shown as an unfolded facade. Fit-to-total-width. Unsupported-board warning. | Scoped separately. |
 
@@ -281,7 +281,7 @@ Every phase is shippable by itself. Phase 1 delivers the user's two requests bef
 - Starters appear only on an empty canvas. They are three: desk, door, column. A cabinet starts from the "+" button.
 - `lib/studio/furnitureGeometry.ts` stays until Phase 4. Its types are read by `migrate.ts` and its generators by the legacy golden tests.
 - The 2D drawing hides a side only when every block of that column has it switched off.
-- The production count of legacy projects is re-run on the day of the deploy.
+- The production count of legacy projects was re-run on the day of the deploy: zero of 16.
 
 ### Phase 2 as built: differences from Sections 5 and 6
 
