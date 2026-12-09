@@ -5,7 +5,7 @@
  * and the model can never drift. Public panel dimensions are CENTIMETERS so
  * they match the optimizer and the Studio authoring units.
  */
-import { buildAssembly, type Box3D, type BoxRole } from "./geometry";
+import { buildAssembly, withoutRemovedBoards, type Box3D, type BoxRole } from "./geometry";
 import type { StudioDocument } from "./document";
 
 export type PanelRoleStudio =
@@ -227,7 +227,7 @@ export function computeDespiece(doc: StudioDocument): DespieceResult {
     }
   }
 
-  const raw = buildAssembly(doc);
+  const raw = withoutRemovedBoards(doc, buildAssembly(doc));
   const boxes = excludeIds.size > 0 ? raw.filter((b) => !excludeIds.has(b.id)) : raw;
   return computeDespieceFromBoxes(boxes);
 }

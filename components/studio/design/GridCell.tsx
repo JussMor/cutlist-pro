@@ -3,6 +3,7 @@
 import {
   cellFront,
   cellInterior,
+  isIndependentCell,
   type StudioCell,
 } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
@@ -68,6 +69,20 @@ export function GridCell({
   const front = cellFront(cell);
   const showFront = !isVoid && !cell.subgrid && !hideFront && front !== "none";
   const showInterior = !isVoid && !cell.subgrid;
+  // A block with its own size: outline its real footprint inside the column.
+  const own = isIndependentCell(cell);
+  const ownFrac =
+    own && cell.width != null && widthPx > 0
+      ? Math.min(1, Math.max(0.1, (cell.width * pxPerCm) / widthPx))
+      : 1;
+  const ownLeft =
+    cell.align === "right" ? 1 - ownFrac : cell.align === "center" ? (1 - ownFrac) / 2 : 0;
+  const ownLabel = [
+    cell.width != null ? `${cell.width} an` : null,
+    cell.depth != null ? `${cell.depth} fo` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // Interior palette: dark lines over the door when there is one.
   const ip: FacadePalette = showFront
     ? { ...pal, line: pal.knob, front: "transparent" }
@@ -98,6 +113,25 @@ export function GridCell({
           : "hover:bg-white/[0.05]",
       )}
     >
+      {/* ── Own-size block: footprint outline and its measures ── */}
+      {own && (
+        <>
+          <span
+            aria-hidden
+            data-testid="facade-cell-own"
+            className="pointer-events-none absolute inset-y-0 z-[1] border-2 border-dashed"
+            style={{
+              left: `${ownLeft * 100}%`,
+              width: `${ownFrac * 100}%`,
+              borderColor: pal.frame,
+            }}
+          />
+          <span className="pointer-events-none absolute top-1 left-1 z-[2] rounded bg-black/70 px-1 py-px text-[9px] leading-tight font-medium text-white">
+            {ownLabel}
+          </span>
+        </>
+      )}
+
       {/* ── Void indicator ── */}
       {isVoid && (
         <svg

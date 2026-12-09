@@ -1,6 +1,9 @@
 "use client";
 
 import {
+  AlignCenterVertical,
+  AlignEndVertical,
+  AlignStartVertical,
   ArrowUpDown,
   Columns2,
   Grid2X2,
@@ -9,7 +12,9 @@ import {
   PanelRight,
   PanelTop,
   Square,
+  SquareDashed,
   Trash2,
+  Undo2,
   Unlink,
   Link,
 } from "lucide-react";
@@ -26,11 +31,15 @@ import {
 import {
   cellFront,
   cellInterior,
+  type CellAlign,
   type CellFront,
   type CellInterior,
 } from "@/lib/studio/document";
+import { blockSlotWidth, boardLabel, boardsOfCell } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
+
+import { MeasureTile } from "./MeasureTile";
 
 const INTERIORS: { value: CellInterior; label: string }[] = [
   { value: "empty", label: "Empty" },
@@ -49,6 +58,46 @@ const FRONTS: { value: CellFront; label: string; Icon: typeof Square }[] = [
   { value: "flip-up", label: "Abatible", Icon: PanelTop },
 ];
 
+const ALIGNS: { value: CellAlign; label: string; Icon: typeof Square }[] = [
+  { value: "left", label: "Izquierda", Icon: AlignStartVertical },
+  { value: "center", label: "Centro", Icon: AlignCenterVertical },
+  { value: "right", label: "Derecha", Icon: AlignEndVertical },
+];
+
+/** Small chain button in a tile: shared measure (off) or the block's own (on). */
+function OwnToggle({
+  own,
+  onToggle,
+  shared,
+  testId,
+}: {
+  own: boolean;
+  onToggle: () => void;
+  /** What the measure follows while it is not the block's own. */
+  shared: string;
+  testId: string;
+}) {
+  const title = own
+    ? `Medida propia de este bloque. Toca para volver a usar ${shared}.`
+    : `Usa ${shared}. Toca para darle una medida propia a este bloque.`;
+  return (
+    <button
+      type="button"
+      aria-pressed={own}
+      aria-label={title}
+      title={title}
+      data-testid={testId}
+      onClick={onToggle}
+      className={cn(
+        "-my-2 -mr-2.5 flex size-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-[#ffb800]",
+        own ? "text-[#ffb800]" : "text-[#8f8a85] hover:text-[#e7e4df]",
+      )}
+    >
+      {own ? <Unlink className="size-4" /> : <Link className="size-4" />}
+    </button>
+  );
+}
+
 function uniq<T>(arr: T[]): T[] {
   return Array.from(new Set(arr));
 }
@@ -64,6 +113,8 @@ export function SelectionInspector() {
   const toggleNoCarcass = useStudioStore((s) => s.toggleNoCarcass);
   const toggleCellActive = useStudioStore((s) => s.toggleCellActive);
   const setSubGrid = useStudioStore((s) => s.setSubGrid);
+  const setGlobals = useStudioStore((s) => s.setGlobals);
+  const toggleRemovedBoard = useStudioStore((s) => s.toggleRemovedBoard);
 
   if (selection.length === 0) return null;
 
@@ -89,6 +140,27 @@ export function SelectionInspector() {
   const drawerCountValue = drawerCounts.length === 1 ? drawerCounts[0] : undefined;
   const shelfCountValue = shelfCounts.length === 1 ? shelfCounts[0] : undefined;
   const dividerCountValue = dividerCounts.length === 1 ? dividerCounts[0] : undefined;
+
+  // ── Own size — a block can leave the column width and the piece depth ─────
+  const single = cells.length === 1 ? cells[0] : null;
+  const canOwn = cells.every((c) => c.active !== false) && cols.every((c) => !c.noCarcass);
+  const ownWidth = cells.length > 0 && cells.every((c) => c.width != null);
+  const ownDepth = cells.length > 0 && cells.every((c) => c.depth != null);
+  const ownWidths = uniq(cells.map((c) => c.width));
+  const ownDepths = uniq(cells.map((c) => c.depth));
+  const slotWidth = single && canOwn ? blockSlotWidth(doc, single.id) : null;
+  const widthShown = ownWidth ? (ownWidths.length === 1 ? ownWidths[0] : undefined) : widthValue;
+  const depthShown = ownDepth ? (ownDepths.length === 1 ? ownDepths[0] : undefined) : doc.globals.depth;
+  const aligns = uniq(cells.map((c) => c.align ?? "left"));
+  const showAlign =
+    ownWidth && (slotWidth == null || (single?.width ?? 0) < slotWidth - 0.05);
+
+  // ── Pieces of the selected block, each removable by itself ────────────────
+  const removed = new Set(doc.globals.removedBoards ?? []);
+  const boards = single
+    ? boardsOfCell(doc, single.id).filter((b) => b.box.role !== "hanging-bar")
+    : [];
+  const removedHere = boards.filter((b) => removed.has(b.key)).length;
 
   // ── Spanning front detection ──────────────────────────────────────────────
   // Eligible when exactly 2 vertically adjacent cells from the same column selected
@@ -138,7 +210,99 @@ export function SelectionInspector() {
     ((cells[0].subgrid?.cols ?? 1) > 1 || (cells[0].subgrid?.rows ?? 1) > 1);
 
   return (
-    <div className="max-h-[46vh] overflow-y-auto rounded-2xl bg-[#161514] p-4">
+    <div className="space-y-2">
+      {/* ── Measures of the block: tap a number and type ── */}
+      <div className="grid grid-cols-3 gap-2">
+        <MeasureTile
+          label="Width"
+          unit="cm"
+          size="md"
+          min={5}
+          value={widthShown}
+          muted={!ownWidth}
+          testId="block-width"
+          key={`w-${selection.join(",")}`}
+          onChange={(v) => (ownWidth ? patch({ width: v }) : setWidth(v))}
+          action={
+            canOwn ? (
+              <OwnToggle
+                own={ownWidth}
+                shared="el ancho de la columna"
+                testId="block-width-own"
+                onToggle={() =>
+                  patch(
+                    ownWidth
+                      ? { width: undefined, align: undefined }
+                      : { width: slotWidth ?? widthValue ?? cols[0]?.width },
+                  )
+                }
+              />
+            ) : undefined
+          }
+        />
+        <MeasureTile
+          label="Height"
+          unit="cm"
+          size="md"
+          min={5}
+          value={heightValue}
+          testId="block-height"
+          key={`h-${selection.join(",")}`}
+          onChange={(v) => patch({ height: v })}
+        />
+        <MeasureTile
+          label="Depth"
+          unit="cm"
+          size="md"
+          min={5}
+          value={depthShown}
+          muted={!ownDepth}
+          testId="block-depth"
+          key={`d-${selection.join(",")}`}
+          onChange={(v) => (ownDepth ? patch({ depth: v }) : setGlobals({ depth: v }))}
+          action={
+            canOwn ? (
+              <OwnToggle
+                own={ownDepth}
+                shared="el fondo de todo el mueble"
+                testId="block-depth-own"
+                onToggle={() =>
+                  patch({ depth: ownDepth ? undefined : doc.globals.depth })
+                }
+              />
+            ) : undefined
+          }
+        />
+      </div>
+
+      {/* Where a block narrower than its place sits. Only shown when it applies. */}
+      {showAlign && (
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Posición del bloque">
+          {ALIGNS.map(({ value, label, Icon }) => {
+            const on = aligns.length === 1 && aligns[0] === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={on}
+                data-testid={`block-align-${value}`}
+                onClick={() => patch({ align: value })}
+                className={cn(
+                  "flex h-11 items-center justify-center gap-1.5 rounded-2xl text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]",
+                  on
+                    ? "bg-[#ffb800]/15 text-[#ffb800]"
+                    : "bg-[#161514] text-[#a8a39d] hover:text-[#e7e4df]",
+                )}
+              >
+                <Icon className="size-4" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+    <div className="max-h-[32vh] overflow-y-auto rounded-2xl bg-[#161514] p-4">
       <div className="mb-3 text-xs font-semibold text-[#e7e4df]">
         {selection.length} selected
       </div>
@@ -190,42 +354,6 @@ export function SelectionInspector() {
               <Icon className="size-4" />
             </button>
           ))}
-        </div>
-
-        {/* Width */}
-        <label className="text-[#8f8a85]">Width</label>
-        <div className="flex items-center gap-2">
-          <Input
-            type="number"
-            step={1}
-            min={5}
-            defaultValue={widthValue ?? ""}
-            placeholder="mixed"
-            key={`w-${selection.join(",")}`}
-            onChange={(e) => {
-              const v = parseFloat(e.target.value);
-              if (!Number.isNaN(v)) setWidth(v);
-            }}
-          />
-          <span className="text-[#8f8a85]">cm</span>
-        </div>
-
-        {/* Height */}
-        <label className="text-[#8f8a85]">Height</label>
-        <div className="flex items-center gap-2">
-          <Input
-            type="number"
-            step={1}
-            min={5}
-            defaultValue={heightValue ?? ""}
-            placeholder="mixed"
-            key={`h-${selection.join(",")}`}
-            onChange={(e) => {
-              const v = parseFloat(e.target.value);
-              if (!Number.isNaN(v)) patch({ height: v });
-            }}
-          />
-          <span className="text-[#8f8a85]">cm</span>
         </div>
 
         {/* Drawer count */}
@@ -366,29 +494,13 @@ export function SelectionInspector() {
 
       </div>
 
-      {/* ── Shape section — void + subgrid, single cell only ── */}
-      {cells.length === 1 && (
+      {/* ── Shape section — subgrid, single active cell only ── */}
+      {cells.length === 1 && cells[0].active !== false && (
         <div className="mt-3 border-t border-[#2b2928] pt-3">
-          <div className="mb-2 text-[10px] uppercase tracking-wide text-[#5c5855]">Shape</div>
+          <div className="mb-2 text-[10px] uppercase tracking-wide text-[#8f8a85]">Shape</div>
           <div className="flex items-center gap-2">
-            {/* Void toggle */}
-            <button
-              type="button"
-              title={cells[0].active === false ? "Activar celda" : "Vaciar celda (hueco)"}
-              onClick={() => toggleCellActive(cells[0].id)}
-              className={cn(
-                "flex items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-xs transition-colors",
-                cells[0].active === false
-                  ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
-                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
-              )}
-            >
-              <Square className="size-3.5" />
-              {cells[0].active === false ? "Vacía" : "Vaciar"}
-            </button>
-
-            {/* Subgrid dimensions — active cells only */}
-            {cells[0].active !== false && (
+            {/* Subgrid dimensions */}
+            {(
               <div className="flex items-center gap-1 text-xs text-[#8f8a85]">
                 <Grid2X2 className="size-3.5 shrink-0" />
                 <Input
@@ -428,10 +540,76 @@ export function SelectionInspector() {
         </div>
       )}
 
-      <Button variant="destructive" className="mt-3 w-full" onClick={remove}>
-        <Trash2 className="size-3.5" />
-        Delete module
-      </Button>
+      {/* ── Pieces — remove one board without touching the rest ── */}
+      {single && boards.length > 0 && (
+        <details className="mt-3 border-t border-[#2b2928] pt-3" data-testid="block-boards">
+          <summary className="flex min-h-9 cursor-pointer items-center justify-between text-xs text-[#a8a39d] select-none">
+            <span>Piezas ({boards.length})</span>
+            {removedHere > 0 && (
+              <span className="text-[#ffb800]">
+                {removedHere} {removedHere === 1 ? "quitada" : "quitadas"}
+              </span>
+            )}
+          </summary>
+          <ul className="mt-1 space-y-0.5">
+            {boards.map(({ box, key, shared }) => {
+              const gone = removed.has(key);
+              return (
+                <li key={key}>
+                  <button
+                    type="button"
+                    aria-pressed={gone}
+                    data-testid="block-board"
+                    title={gone ? "Volver a poner esta pieza" : "Quitar solo esta pieza"}
+                    onClick={() => toggleRemovedBoard(key)}
+                    className="flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-xs transition-colors hover:bg-[#242221] focus-visible:outline-2 focus-visible:outline-[#ffb800]"
+                  >
+                    <span className={cn(gone ? "text-[#8f8a85] line-through" : "text-[#e7e4df]")}>
+                      {boardLabel(box)}
+                      {shared && <span className="ml-1.5 text-[#8f8a85] no-underline">· compartida</span>}
+                    </span>
+                    {gone ? (
+                      <Undo2 className="size-3.5 shrink-0 text-[#ffb800]" />
+                    ) : (
+                      <Trash2 className="size-3.5 shrink-0 text-[#8f8a85]" />
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
+
+      {/* ── Remove the block: leave its place empty, or close the gap ── */}
+      <div className={cn("mt-3 grid gap-2", single ? "grid-cols-2" : "grid-cols-1")}>
+        {single && (
+          <Button
+            variant="outline"
+            data-testid="block-void"
+            aria-pressed={single.active === false}
+            title={
+              single.active === false
+                ? "Volver a llenar este espacio"
+                : "Quitar el bloque y dejar su espacio vacío. Lo demás no se mueve."
+            }
+            onClick={() => toggleCellActive(single.id)}
+          >
+            <SquareDashed className="size-3.5" />
+            {single.active === false ? "Rellenar hueco" : "Dejar hueco"}
+          </Button>
+        )}
+        <Button
+          variant="destructive"
+          data-testid="block-delete"
+          title="Eliminar el bloque y cerrar el espacio"
+          onClick={remove}
+        >
+          <Trash2 className="size-3.5" />
+          Eliminar
+        </Button>
+      </div>
+    </div>
     </div>
   );
 }

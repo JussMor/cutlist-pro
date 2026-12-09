@@ -1,13 +1,13 @@
 "use client";
 
-import { Eye, EyeOff, Layers } from "lucide-react";
+import { Eye, EyeOff, Layers, Undo2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useMemo } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MAX_MODULE_HEIGHT_CM } from "@/lib/studio/document";
 import type { StudioColumn } from "@/lib/studio/document";
-import type { Box3D } from "@/lib/studio/geometry";
+import { boardLabel, buildAssembly, type Box3D } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
@@ -39,13 +39,25 @@ export function Viewer3D({ overrideBoxes }: { overrideBoxes?: Box3D[] } = {}) {
   const mode = useStudioStore((s) => s.renderMode);
   const colorMode = useStudioStore((s) => s.colorMode);
   const setGlobals = useStudioStore((s) => s.setGlobals);
+  const toggleRemovedBoard = useStudioStore((s) => s.toggleRemovedBoard);
+
+  // Boards removed one by one, with a readable name so they can be put back.
+  const removedBoards = useMemo(() => {
+    const keys = doc.globals.removedBoards ?? [];
+    if (keys.length === 0) return [];
+    const byKey = new Map(buildAssembly(doc).map((b) => [b.key, b]));
+    return keys.flatMap((key) => {
+      const box = byKey.get(key);
+      return box ? [{ key, label: boardLabel(box) }] : [];
+    });
+  }, [doc]);
 
   const hiddenPanels = useMemo(
     () => doc.globals.hiddenBackPanels ?? [],
     [doc.globals.hiddenBackPanels],
   );
   const hiddenSet = useMemo(() => new Set(hiddenPanels), [hiddenPanels]);
-  const hiddenCount = hiddenPanels.length;
+  const hiddenCount = hiddenPanels.length + removedBoards.length;
 
   // ── Back panel visibility helpers ─────────────────────────────────────────
   const backPanelItems = useMemo(() => {
@@ -114,6 +126,7 @@ export function Viewer3D({ overrideBoxes }: { overrideBoxes?: Box3D[] } = {}) {
         mode={mode}
         colorMode={colorMode}
         onToggleBackPanel={mode === "expanded" && !overrideBoxes ? toggleBackPanel : undefined}
+        onToggleBoard={mode === "expanded" && !overrideBoxes ? toggleRemovedBoard : undefined}
         overrideBoxes={overrideBoxes}
       />
 
@@ -196,8 +209,30 @@ export function Viewer3D({ overrideBoxes }: { overrideBoxes?: Box3D[] } = {}) {
                   ))}
                 </div>
               )}
-              <p className="mt-2.5 text-[10px] text-[#4a4744]">
-                Mantén presionado la pieza en 3D para alternar
+              {removedBoards.length > 0 && (
+                <div className="mt-3 border-t border-[#2b2928] pt-2.5">
+                  <span className="text-xs font-semibold text-[#e7e4df]">
+                    Piezas quitadas
+                  </span>
+                  <div className="mt-1 max-h-40 space-y-0.5 overflow-y-auto">
+                    {removedBoards.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        data-testid="viewer-restore-board"
+                        title="Volver a poner esta pieza"
+                        onClick={() => toggleRemovedBoard(item.key)}
+                        className="flex min-h-9 w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[#a8a39d] transition hover:bg-[#242221] hover:text-[#e7e4df]"
+                      >
+                        <span className="text-xs">{item.label}</span>
+                        <Undo2 className="size-3.5 shrink-0 text-[#ffb800]" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <p className="mt-2.5 text-[10px] text-[#8f8a85]">
+                Mantén presionada una pieza en 3D para quitarla o volver a ponerla
               </p>
             </PopoverContent>
           </Popover>

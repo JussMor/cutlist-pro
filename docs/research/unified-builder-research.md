@@ -77,6 +77,34 @@ Findings from the table:
 - Shape grammars as defined by Stiny and Gips were not read in the original. No claim here depends on them.
 - The reference app attached by the user was not available to this research and was not identified.
 
+## 6. User feedback (Dec. 9, 2026)
+
+The product owner relayed feedback from a first-hand user (their sister) and restated the product priority [20].
+
+**Priority:** creative freedom. The builder must let people imagine and build as much "mobiliario creativo" as possible, without losing the easy management of the grid.
+
+| # | Request (original wording) | What it asks for | Today |
+|---|---|---|---|
+| F1 | "Medidas personalizadas por módulo: permitir diseñar cada bloque de forma independiente, asignando medidas personalizadas de ancho, alto y profundidad." | Each block carries its own width, height, and depth. | Height is per block. Width is per column. Depth is one global value (`globals.depth`). |
+| F2 | "Eliminar piezas adicionales: incorporar la opción de eliminar individualmente las piezas agregadas, sin afectar el resto del diseño." | Remove one added piece and leave everything else in place. | A "Pieza extra" row can be deleted in the cut list. Deleting a block removes it from its column, and the blocks above drop down. A single generated board (one shelf, one side) cannot be removed. |
+
+**Inference:** F2 covers three cases, and the request does not say which one she hit: (a) a "Pieza extra", (b) a block, (c) one generated board. The plan handles all three.
+
+**Inference:** F1 matches the LEGO finding in Section 2. A brick is a self-contained unit with its own size, and bricks of different sizes stack on one grid.
+
+## 7. Production data check (Dec. 9, 2026)
+
+A read-only count on the production database returned 16 saved projects [21]:
+
+| `furnitureMode` | Projects | With grid columns | With "Pieza extra" rows |
+|---|---|---|---|
+| not set | 8 | 8 | 2 |
+| `cabinet` | 8 | 8 | 6 |
+| `desk`, `door`, `column` | 0 | 0 | 0 |
+
+- No saved project uses the Desk, Door, or Column mode. Removing those modes loses no saved design.
+- Half of the projects (8 of 16) contain "Pieza extra" rows. **Inference:** people already reach past the grid for boards it cannot express, which supports the creative-freedom priority.
+
 ## References
 
 [1] BrickLink, "Snap," *Studio Help Center*. [Online]. Available: https://studiohelp.bricklink.com/hc/en-us/articles/5412087360919
@@ -116,3 +144,7 @@ Findings from the table:
 [18] SketchList, "SketchList 3D: Design Software for Woodworkers," *SketchList*. [Online]. Available: https://sketchlist.com/
 
 [19] A. Harley, "Touch Targets on Touchscreens," *Nielsen Norman Group*, May 5, 2019. [Online]. Available: https://www.nngroup.com/articles/touch-target-size/
+
+[20] Product owner, user feedback relayed in the working session, Dec. 9, 2026.
+
+[21] "Projects per furniture mode," read-only query on the production D1 database `cutlist-db`, Dec. 9, 2026.

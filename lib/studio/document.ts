@@ -38,6 +38,8 @@ export type CellInterior =
 /** The door treatment on the *front* of the compartment, independent of interior. */
 export type CellFront = "none" | "double" | "left" | "right" | "flip-up";
 
+export type CellAlign = "left" | "center" | "right";
+
 export interface SubGridCell {
   id: string;
   row: number;
@@ -56,6 +58,16 @@ export interface StudioCell {
   drawerCount?: number;  // drawer interior
   dividerCount?: number; // divider interior — number of vertical panels
   active?: boolean;      // false = void/hole. Default true. Retrocompatible.
+  /**
+   * Own outer size in centimeters. Setting either one makes the block
+   * independent: it is built as a complete box (own sides, top, bottom, back)
+   * inside its slot instead of sharing boards with its neighbors.
+   * Omitted = column width / global depth.
+   */
+  width?: number;
+  depth?: number;
+  /** Where a block narrower than its slot sits. Default "left". */
+  align?: CellAlign;
   subgrid?: {            // optional subdivision of this cell into a cols×rows mini-grid
     cols: number;
     rows: number;
@@ -78,6 +90,11 @@ export function cellInterior(cell: StudioCell): CellInterior {
       // "multiple" | "doors" | "left-door" | "right-door" -> open box
       return "empty";
   }
+}
+
+/** True when the block carries its own width or depth (see StudioCell.width). */
+export function isIndependentCell(cell: StudioCell): boolean {
+  return cell.active !== false && (cell.width != null || cell.depth != null);
 }
 
 /** Resolve a cell's front door, falling back to the legacy `type`. */
@@ -110,6 +127,7 @@ export interface StudioGlobals {
   mergedDecks?: string[];      // "${leftColId}:${rightColId}/${mi}/${j}" — horizontal deck merges
   spanningFronts?: string[];   // "${colId}/${bottomCellId}/${topCellId}" — spanning door across two adj cells
   openJoints?: string[];       // "${leftColId}:${rightColId}" — no separator panel between adjacent columns
+  removedBoards?: string[];    // Box3D.key of boards removed one by one (see geometry.ts)
 }
 
 export interface ManualPanel {
@@ -238,7 +256,19 @@ export function addCell(
 }
 
 export type CellPatch = Partial<
-  Pick<StudioCell, "interior" | "front" | "height" | "shelfCount" | "drawerCount" | "dividerCount" | "active">
+  Pick<
+    StudioCell,
+    | "interior"
+    | "front"
+    | "height"
+    | "shelfCount"
+    | "drawerCount"
+    | "dividerCount"
+    | "active"
+    | "width"
+    | "depth"
+    | "align"
+  >
 >;
 
 export function updateCells(
@@ -374,6 +404,15 @@ export function toggleCellActive(doc: StudioDocument, cellId: string): StudioDoc
     ),
   }));
   return touch({ ...doc, columns });
+}
+
+/** Remove one generated board, or put it back. `key` is a Box3D.key. */
+export function toggleRemovedBoard(doc: StudioDocument, key: string): StudioDocument {
+  const current = doc.globals.removedBoards ?? [];
+  const removedBoards = current.includes(key)
+    ? current.filter((k) => k !== key)
+    : [...current, key];
+  return touch({ ...doc, globals: { ...doc.globals, removedBoards } });
 }
 
 /** Set (or clear) a subgrid on a cell. cols=1 rows=1 removes the subgrid. */

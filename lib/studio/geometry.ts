@@ -16,7 +16,7 @@
  * construction where tall carcasses are built as two bolted units.
  */
 import { ROLE_COLORS } from "./colors";
-import { cellFront, cellInterior } from "./document";
+import { cellFront, cellInterior, isIndependentCell } from "./document";
 import type { CellFront, StudioCell, StudioColumn, StudioDocument } from "./document";
 
 export type BoxRole =
@@ -36,6 +36,12 @@ export type BoxRole =
 
 export interface Box3D {
   id: string;
+  /**
+   * Stable identity built from column and cell ids, so it keeps pointing at the
+   * same board when columns or cells are added, removed or reordered. This is
+   * what `globals.removedBoards` stores.
+   */
+  key?: string;
   role: BoxRole;
   pos: [number, number, number]; // center, meters
   size: [number, number, number]; // [w, h, d], meters
@@ -467,6 +473,223 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
   }
 }
 
+interface BlockCtx {
+  xL: number; // slot limits (meters)
+  xR: number;
+  y0: number; // nominal floor and ceiling of the cell
+  y1: number;
+  D: number;  // depth of the piece; the block sits flush with its back
+  t: number;
+  ci: number;
+  idx: number;
+  state: AssemblyState;
+}
+
+/**
+ * Build one independent block: a complete box (two sides, bottom, top, back)
+ * at the block's own width and depth, with its fill and front inside.
+ * Returns the block's interior bounds.
+ */
+function addIndependentBlock(
+  boxes: Box3D[],
+  cell: StudioCell,
+  ctx: BlockCtx,
+): { bottom: number; top: number; cx: number; innerW: number } {
+  const { xL, xR, y0, y1, D, t, ci, idx, state } = ctx;
+  const slotW = Math.max(0.05, xR - xL);
+  const minW = Math.min(slotW, 2 * t + 0.02);
+  const w = cell.width != null ? Math.min(slotW, Math.max(minW, cm(cell.width))) : slotW;
+  const d = cell.depth != null ? Math.max(0.05, cm(cell.depth)) : D;
+  const x0 =
+    cell.align === "right" ? xR - w : cell.align === "center" ? xL + (slotW - w) / 2 : xL;
+  const h = Math.max(2 * t + 0.02, y1 - y0);
+  const cx = x0 + w / 2;
+  const cy = y0 + h / 2;
+  const innerW = Math.max(0.02, w - 2 * t);
+  const bottom = y0 + t;
+  const top = y0 + h - t;
+  const zc = D - d / 2; // back-flush
+
+  const sideAt = (x: number, tag: "l" | "r", side: "left" | "right") =>
+    boxes.push({
+      id: `side-blk-${ci}-${idx}-${tag}`,
+      role: "side",
+      pos: [x, cy, zc],
+      size: [t, h, d],
+      color: ROLE_COLORS.side,
+      meta: { column: ci, cell: idx, side },
+    });
+  sideAt(x0 + t / 2, "l", "left");
+  sideAt(x0 + w - t / 2, "r", "right");
+
+  const deckAt = (y: number, j: number) =>
+    boxes.push({
+      id: `deck-blk-${ci}-${idx}-${j}`,
+      role: "deck",
+      pos: [cx, y, zc],
+      size: [innerW, t, d],
+      color: ROLE_COLORS.deck,
+      meta: { column: ci, cell: idx, deckIndex: j, deckCount: 1 },
+    });
+  deckAt(y0 + t / 2, 0);
+  deckAt(y0 + h - t / 2, 1);
+
+  // Subgrid cells make their own per-subcell backs, as in a shared cell.
+  if (!cell.subgrid) {
+    boxes.push({
+      id: `back-${ci}-${idx}`,
+      role: "back",
+      pos: [cx, cy, D - t / 2],
+      size: [innerW, Math.max(0.02, top - bottom), t],
+      color: ROLE_COLORS.back,
+      meta: { column: ci, cell: idx },
+    });
+  }
+
+  // Fill and front are laid out for a box of depth `d`, then pushed back so the
+  // block's rear face lines up with the rest of the piece.
+  const first = boxes.length;
+  const cellCtx: CellCtx = { cx, innerW, bottom, top, D: d, t, ci, idx, state };
+  if (cell.subgrid) {
+    addSubgridContent(boxes, cell, cellCtx);
+    addFront(boxes, cellFront(cell), {
+      cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t, ci, idx, gap: 0.003, state,
+    });
+  } else {
+    addCellContent(boxes, cell, cellCtx);
+  }
+  const dz = D - d;
+  if (dz !== 0) {
+    for (let i = first; i < boxes.length; i++) {
+      const [px, py, pz] = boxes[i].pos;
+      boxes[i] = { ...boxes[i], pos: [px, py, pz + dz] };
+    }
+  }
+
+  return { bottom, top, cx, innerW };
+}
+
+const BOARD_NAMES: Record<BoxRole, string> = {
+  side: "Costado",
+  deck: "Tapa horizontal",
+  back: "Fondo",
+  door: "Puerta",
+  shelf: "Repisa",
+  "drawer-front": "Frente de cajón",
+  "drawer-side": "Lateral de cajón",
+  "drawer-back": "Trasera de cajón",
+  "drawer-bottom": "Fondo de cajón",
+  "drawer-inner-front": "Contrafrente de cajón",
+  "hanging-rail": "Barra de colgar",
+  "hanging-bar": "Colgador",
+  "divider-panel": "División",
+};
+
+/** "Repisa 56.4 × 43 cm": a board's name with its two cut dimensions. */
+export function boardLabel(box: Box3D): string {
+  const [a, b] = [...box.size].sort((x, y) => y - x);
+  const fmt = (v: number) => String(Math.round(v * 1000) / 10);
+  return `${BOARD_NAMES[box.role]} ${fmt(a)} × ${fmt(b)} cm`;
+}
+
+/**
+ * Widest an independent block can be in its place, in centimeters: from the
+ * outer face of the piece, or from the neighbor's side board, on each side.
+ */
+export function blockSlotWidth(doc: StudioDocument, cellId: string): number | null {
+  const col = doc.columns.find((c) => c.cells.some((x) => x.id === cellId));
+  if (!col || col.noCarcass) return null;
+  const probe: StudioDocument = {
+    ...doc,
+    columns: doc.columns.map((c) =>
+      c.id !== col.id
+        ? c
+        : {
+            ...c,
+            cells: c.cells.map((x) =>
+              x.id === cellId
+                ? { ...x, active: undefined, width: undefined, depth: x.depth ?? doc.globals.depth }
+                : x,
+            ),
+          },
+    ),
+  };
+  const sides = buildAssembly(probe).filter(
+    (b) => b.role === "side" && b.key?.startsWith(`${col.id}/${cellId}/`),
+  );
+  if (sides.length === 0) return null;
+  const lo = Math.min(...sides.map((b) => b.pos[0] - b.size[0] / 2));
+  const hi = Math.max(...sides.map((b) => b.pos[0] + b.size[0] / 2));
+  return Math.round((hi - lo) * 1000) / 10;
+}
+
+export interface CellBoard {
+  box: Box3D;
+  key: string;
+  /** True for a carcass board the block shares with its neighbors. */
+  shared: boolean;
+}
+
+/**
+ * The boards that make up one block: everything generated for the cell, plus
+ * the shared sides and decks that touch it. Removed boards are included.
+ */
+export function boardsOfCell(doc: StudioDocument, cellId: string): CellBoard[] {
+  const ci = doc.columns.findIndex((c) => c.cells.some((x) => x.id === cellId));
+  if (ci < 0) return [];
+  const col = doc.columns[ci];
+  const cell = col.cells.find((x) => x.id === cellId)!;
+  const prefix = `${col.id}/${cell.id}/`;
+  const boxes = buildAssembly(doc).filter((b) => b.key != null);
+  const own: CellBoard[] = boxes
+    .filter((b) => b.key!.startsWith(prefix))
+    .map((box) => ({ box, key: box.key!, shared: false }));
+  if (!isCellActive(cell) || (!col.noCarcass && isIndependentCell(cell))) return own;
+
+  // Nominal slot of the cell: column boundaries (plus half a board) by cell height.
+  const t = mm(doc.globals.thickness);
+  let x0 = 0;
+  for (let i = 0; i < ci; i++) x0 += Math.max(0.05, cm(doc.columns[i].width));
+  const x1 = x0 + Math.max(0.05, cm(col.width));
+  let y0 = 0;
+  for (const c of col.cells) {
+    if (c.id === cellId) break;
+    y0 += cellH(c);
+  }
+  const y1 = y0 + cellH(cell);
+  const overlaps = (b: Box3D, axis: 0 | 1, lo: number, hi: number) =>
+    Math.min(b.pos[axis] + b.size[axis] / 2, hi) - Math.max(b.pos[axis] - b.size[axis] / 2, lo) > 1e-6;
+  const shared: CellBoard[] = boxes
+    .filter(
+      (b) =>
+        (b.role === "side" || b.role === "deck" || b.role === "back") &&
+        !b.key!.startsWith(prefix) &&
+        // Boards owned by another block are that block's to remove.
+        (b.key!.startsWith("side/") || b.key!.startsWith("deck/") || b.key!.startsWith("back/")) &&
+        overlaps(b, 0, x0 - t / 2, x1 + t / 2) &&
+        overlaps(b, 1, y0, y1),
+    )
+    .map((box) => ({ box, key: box.key!, shared: true }));
+  return [...shared, ...own];
+}
+
+/** Keys of the boards the user removed one by one. */
+export function removedBoardKeys(doc: StudioDocument): Set<string> {
+  return new Set(doc.globals.removedBoards ?? []);
+}
+
+/** Drop the boards the user removed. Boards without a key are always kept. */
+export function withoutRemovedBoards(doc: StudioDocument, boxes: Box3D[]): Box3D[] {
+  const removed = removedBoardKeys(doc);
+  if (removed.size === 0) return boxes;
+  return boxes.filter((b) => b.key == null || !removed.has(b.key));
+}
+
+/**
+ * Every board the document generates, including the ones listed in
+ * `globals.removedBoards` (the editor needs them to offer "restore").
+ * Use withoutRemovedBoards() for what actually gets built and cut.
+ */
 export function buildAssembly(
   doc: StudioDocument,
   state: AssemblyState = "closed",
@@ -489,6 +712,48 @@ export function buildAssembly(
 
   const colIdToIdx = new Map(doc.columns.map((c, i) => [c.id, i]));
 
+  // ── Independent blocks ────────────────────────────────────────────────────
+  // A block with its own width or depth is a complete box inside its slot. For
+  // every shared-board rule it counts as a void, so its neighbors close
+  // themselves with their own boards.
+  const independent = new Set<string>();
+  // Nominal vertical extent of every cell, per column.
+  const cellRanges: { cell: StudioCell; y0: number; y1: number }[][] = doc.columns.map((col) => {
+    let y = 0;
+    return col.cells.map((cell) => {
+      if (!col.noCarcass && isIndependentCell(cell)) independent.add(cell.id);
+      const y0 = y;
+      y += cellH(cell);
+      return { cell, y0, y1: y };
+    });
+  });
+  const isShared = (c: StudioCell) => isCellActive(c) && !independent.has(c.id);
+  const hasIndependent = (cells: (StudioCell | undefined)[]) =>
+    cells.some((c) => c != null && independent.has(c.id));
+
+  /**
+   * How far an independent block in column `ci` may reach toward one side
+   * (-1 = left, 1 = right) over the height [y0, y1].
+   */
+  const slotEdge = (ci: number, side: -1 | 1, y0: number, y1: number): number => {
+    const b = side < 0 ? ci : ci + 1;
+    const ni = ci + side;
+    const neighbor = doc.columns[ni];
+    let sharedSide = false;
+    let touching = false;
+    if (neighbor) {
+      for (const r of cellRanges[ni]) {
+        if (r.y1 <= y0 + 1e-6 || r.y0 >= y1 - 1e-6) continue;
+        if (!isCellActive(r.cell)) continue;
+        if (isShared(r.cell) && !neighbor.noCarcass) sharedSide = true;
+        else touching = true;
+      }
+    }
+    if (sharedSide) return xs[b] - side * (t / 2); // inner face of the neighbor's side board
+    if (touching) return xs[b];                    // meet the neighbor on the boundary
+    return xs[b] + side * (t / 2);                 // flush with the outer face of the piece
+  };
+
   // ── Horizontal deck merges ────────────────────────────────────────────────
   // Keys format: "${leftColId}:${rightColId}/${mi}/${j}"
   interface HMerge { ciL: number; ciR: number; mi: number; j: number; }
@@ -499,7 +764,13 @@ export function buildAssembly(
     const ciL = colIdToIdx.get(m[1]);
     const ciR = colIdToIdx.get(m[2]);
     if (ciL == null || ciR == null || ciR !== ciL + 1) continue;
-    hMerges.push({ ciL, ciR, mi: Number(m[3]), j: Number(m[4]) });
+    const mi = Number(m[3]);
+    const j = Number(m[4]);
+    const modL = columnModules[ciL]?.[mi];
+    const modR = columnModules[ciR]?.[mi];
+    // A deck next to an independent block is never merged.
+    if (hasIndependent([modL?.cells[j - 1], modL?.cells[j], modR?.cells[j - 1], modR?.cells[j]])) continue;
+    hMerges.push({ ciL, ciR, mi, j });
   }
   // ── Column grouping: floor, ceiling and back span both columns as one body.
   //    The separator side panel between grouped columns is KEPT (structural).
@@ -523,6 +794,8 @@ export function buildAssembly(
       const modL = columnModules[ciL]?.[mi];
       const modR = columnModules[ciR]?.[mi];
       if (!modL && !modR) continue;
+      // A module that holds an independent block keeps its own decks and backs.
+      if (hasIndependent([...(modL?.cells ?? []), ...(modR?.cells ?? [])])) continue;
 
       // Auto-span floor deck (j=0)
       if (!hMerges.some((hm) => hm.ciL === ciL && hm.ciR === ciR && hm.mi === mi && hm.j === 0)) {
@@ -557,7 +830,7 @@ export function buildAssembly(
   const spanSkipCells = new Set<string>();
   for (const key of doc.globals.spanningFronts ?? []) {
     const parts = key.split("/");
-    if (parts.length === 3) {
+    if (parts.length === 3 && !independent.has(parts[1]) && !independent.has(parts[2])) {
       spanSkipCells.add(parts[1]); // bottomCellId
       spanSkipCells.add(parts[2]); // topCellId
     }
@@ -597,6 +870,7 @@ export function buildAssembly(
 
       // Emit merged side panel segments for contiguous active regions
       let segStart: number | null = null;
+      let segCount = 0;
       const metaSide = b === 0 ? "left" : b === xs.length - 1 ? "right" : undefined;
 
       const emitSegment = (segEnd: number, idx: number) => {
@@ -604,6 +878,7 @@ export function buildAssembly(
         if (segH <= 0) return;
         boxes.push({
           id: `side-${b}-m${mi}-s${idx}`,
+          key: `side/${leftCol?.id ?? ""}|${rightCol?.id ?? ""}/m${mi}/${segCount++}`,
           role: "side",
           pos: [xs[b], segStart! + segH / 2, D / 2],
           size: [t, segH, D],
@@ -618,8 +893,8 @@ export function buildAssembly(
         const lCell = leftMod ? getCellAtY(leftMod, yMid) : null;
         const rCell = rightMod ? getCellAtY(rightMod, yMid) : null;
         const active =
-          (lCell && isCellActive(lCell) && !!leftIsCarcass) ||
-          (rCell && isCellActive(rCell) && !!rightIsCarcass);
+          (lCell && isShared(lCell) && !!leftIsCarcass) ||
+          (rCell && isShared(rCell) && !!rightIsCarcass);
 
         if (active) {
           if (segStart === null) segStart = ys[i];
@@ -644,18 +919,30 @@ export function buildAssembly(
       // Deck centers: k+1 horizontal panels per module.
       // Outer decks (bottom/top) sit t/2 from the module edge.
       const deckCenters: number[] = [startY + t / 2];
+      // Nominal cell boundaries: nominalY[j] is the floor of cell j.
+      const nominalY: number[] = [startY];
       let cumH = 0;
       for (let j = 1; j <= k; j++) {
         cumH += cellH(mod.cells[j - 1]);
-        deckCenters.push(j < k ? startY + cumH : startY + totalH - t / 2);
+        nominalY.push(startY + cumH);
+        if (j === k) {
+          deckCenters.push(startY + totalH - t / 2);
+          continue;
+        }
+        // The deck that closes a cell next to an independent block sits fully
+        // inside that cell, so the block keeps its exact height.
+        const belowOwn = independent.has(mod.cells[j - 1].id);
+        const aboveOwn = independent.has(mod.cells[j].id);
+        const shift = belowOwn && !aboveOwn ? t / 2 : aboveOwn && !belowOwn ? -t / 2 : 0;
+        deckCenters.push(startY + cumH + shift);
       }
 
       // Which decks to generate depends on adjacent cell active states
       const generateDeck = (j: number): boolean => {
         if (k === 0) return false;
-        if (j === 0) return isCellActive(mod.cells[0]);
-        if (j === k) return isCellActive(mod.cells[k - 1]);
-        return isCellActive(mod.cells[j - 1]) || isCellActive(mod.cells[j]);
+        if (j === 0) return isShared(mod.cells[0]);
+        if (j === k) return isShared(mod.cells[k - 1]);
+        return isShared(mod.cells[j - 1]) || isShared(mod.cells[j]);
       };
 
       if (!col.noCarcass) {
@@ -664,6 +951,7 @@ export function buildAssembly(
           if (!generateDeck(j)) return;
           boxes.push({
             id: `deck-${ci}-m${mi}-${j}`,
+            key: `deck/${col.id}/${mod.cells[j - 1]?.id ?? "_"}~${mod.cells[j]?.id ?? "_"}`,
             role: "deck",
             pos: [cx, dc, D / 2],
             size: [innerW, t, D],
@@ -685,6 +973,34 @@ export function buildAssembly(
           return;
         }
 
+        const before = boxes.length;
+        // Every board made for this cell gets a key and its module index.
+        const tagCellBoards = () => {
+          const perRole = new Map<string, number>();
+          for (let i = before; i < boxes.length; i++) {
+            const n = perRole.get(boxes[i].role) ?? 0;
+            perRole.set(boxes[i].role, n + 1);
+            boxes[i] = {
+              ...boxes[i],
+              key: `${col.id}/${cell.id}/${boxes[i].role}/${n}`,
+              meta: { ...(boxes[i].meta ?? {}), module: mi },
+            };
+          }
+        };
+
+        if (independent.has(cell.id)) {
+          const y0 = nominalY[localIdx];
+          const y1 = nominalY[localIdx + 1];
+          const block = addIndependentBlock(boxes, cell, {
+            xL: slotEdge(ci, -1, y0, y1),
+            xR: slotEdge(ci, 1, y0, y1),
+            y0, y1, D, t, ci, idx: globalIdx, state,
+          });
+          cellBoundsMap.set(cell.id, { ...block, ci });
+          tagCellBoards();
+          return;
+        }
+
         const isGroupedBack = groupedBackSkip.has(`${ci}/${globalIdx}`);
 
         // Back panel: skip for noCarcass, grouped columns, or subgrid cells
@@ -702,7 +1018,6 @@ export function buildAssembly(
 
         cellBoundsMap.set(cell.id, { bottom, top, cx, innerW, ci });
 
-        const before = boxes.length;
         if (cell.subgrid) {
           addSubgridContent(boxes, cell, { cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state });
           if (!spanSkipCells.has(cell.id)) {
@@ -714,9 +1029,7 @@ export function buildAssembly(
             skipFront: spanSkipCells.has(cell.id),
           });
         }
-        for (let i = before; i < boxes.length; i++) {
-          boxes[i] = { ...boxes[i], meta: { ...(boxes[i].meta ?? {}), module: mi } };
-        }
+        tagCellBoards();
       });
     });
   });
@@ -745,6 +1058,7 @@ export function buildAssembly(
     const cxSpan = (xL + xR) / 2;
     boxes.push({
       id: `deck-hmerge-${ciL}-${ciR}-m${mi}-j${j}`,
+      key: `deck/${doc.columns[ciL].id}:${doc.columns[ciR].id}/m${mi}/j${j}`,
       role: "deck",
       pos: [cxSpan, dcs[j], D / 2],
       size: [spanW, t, D],
@@ -771,6 +1085,7 @@ export function buildAssembly(
     const cxSpan = (xL + xR) / 2;
     boxes.push({
       id: `back-grouped-${ciL}-${ciR}-m${mi}`,
+      key: `back/${doc.columns[ciL].id}:${doc.columns[ciR].id}/m${mi}`,
       role: "back",
       pos: [cxSpan, cyc, D - t / 2],
       size: [spanW, innerH, t],
@@ -786,6 +1101,7 @@ export function buildAssembly(
     const parts = key.split("/");
     if (parts.length !== 3) continue;
     const [colId, bottomCellId, topCellId] = parts;
+    if (independent.has(bottomCellId) || independent.has(topCellId)) continue;
     const bBounds = cellBoundsMap.get(bottomCellId);
     const tBounds = cellBoundsMap.get(topCellId);
     if (!bBounds || !tBounds || bBounds.ci !== tBounds.ci) continue;
@@ -802,7 +1118,11 @@ export function buildAssembly(
     if (!bottomCell) continue;
     const front = cellFront(bottomCell);
 
+    const firstSpan = boxes.length;
     addFront(boxes, front, { cx, innerW, cyc, ch: combinedH, top: combinedTop, t, ci, idx: `span-${colId}-${bottomCellId}`, gap, state });
+    for (let i = firstSpan; i < boxes.length; i++) {
+      boxes[i] = { ...boxes[i], key: `${colId}/${bottomCellId}~${topCellId}/door/${i - firstSpan}` };
+    }
   }
 
   return boxes;

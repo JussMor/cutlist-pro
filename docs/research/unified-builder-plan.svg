@@ -233,30 +233,30 @@
 <text x="840" y="754" font-size="14" fill="#f4b450" font-weight="400" text-anchor="start">Column cladding: one block, Frente Fijo, top and floor off.</text>
 <rect x="30" y="788" width="1540" height="152" rx="14" fill="#0d1119" stroke="#1f2735" stroke-width="1"/>
 <text x="50" y="819" font-size="18" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">5</tspan><tspan dx="8">Roadmap</tspan></text>
-<text x="1550" y="819" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">Phases 1 and 2 ship with no visible change. Durations are estimates.</text>
+<text x="1550" y="819" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">Phase 1 delivers the two user requests first. Durations are estimates.</text>
 <rect x="54" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#1f2735" stroke-width="1"/>
 <text x="68" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">0</tspan><tspan dx="7">Safety net</tspan></text>
-<text x="272" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">2-3 days</text>
-<text x="68" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">Cut-list snapshot tests,</text>
-<text x="68" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">count saved modes in D1</text>
+<text x="272" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">done</text>
+<text x="68" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">25 golden cut-list tests,</text>
+<text x="68" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">0 desk/door/column saved</text>
 <polygon points="300,879 291,873 291,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>
 <rect x="306" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#1f2735" stroke-width="1"/>
-<text x="320" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">1</tspan><tspan dx="7">Model + geometry</tspan></text>
+<text x="320" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">1</tspan><tspan dx="7">Free blocks</tspan></text>
 <text x="524" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">1 week</text>
-<text x="320" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">faces, fixed front, spans;</text>
-<text x="320" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">old docs unchanged</text>
+<text x="320" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">own width, height, depth;</text>
+<text x="320" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">remove a single piece</text>
 <polygon points="552,879 543,873 543,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>
 <rect x="558" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#1f2735" stroke-width="1"/>
-<text x="572" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">2</tspan><tspan dx="7">Migration</tspan></text>
-<text x="776" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">3-4 days</text>
-<text x="572" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">desk / door / column docs</text>
-<text x="572" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">become blocks; parity check</text>
+<text x="572" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">2</tspan><tspan dx="7">Faces + spans</tspan></text>
+<text x="776" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">1 week</text>
+<text x="572" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">faces, fixed front, spans:</text>
+<text x="572" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">desk, door, column by blocks</text>
 <polygon points="804,879 795,873 795,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>
 <rect x="810" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#f4b450" stroke-width="1.5"/>
-<text x="824" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">3</tspan><tspan dx="7">One builder UI</tspan></text>
-<text x="1028" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">1 week</text>
-<text x="824" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">Caja row, edge taps,</text>
-<text x="824" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">starters; modes removed</text>
+<text x="824" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">3</tspan><tspan dx="7">One builder</tspan></text>
+<text x="1028" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">3-4 days</text>
+<text x="824" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">one-tap starters,</text>
+<text x="824" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">modes removed</text>
 <polygon points="1056,879 1047,873 1047,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>
 <rect x="1062" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#1f2735" stroke-width="1"/>
 <text x="1076" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">4</tspan><tspan dx="7">Cleanup</tspan></text>

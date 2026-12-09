@@ -9,6 +9,7 @@ import {
   assemblyBounds,
   type Box3D,
   buildAssembly,
+  withoutRemovedBoards,
   expandAssembly,
 } from "@/lib/studio/geometry";
 import type { ColorMode, RenderMode } from "@/store/studioStore";
@@ -107,6 +108,8 @@ function DimensionLabel({ box }: { box: Box3D }) {
       center
       distanceFactor={4.8}
       occlude={false}
+      // Stay under the floating toolbar and its popover.
+      zIndexRange={[5, 0]}
       style={{ pointerEvents: "none" }}
     >
       <div className="rounded border border-black/30 bg-black/70 px-1.5 py-1 text-center text-[10px] font-semibold leading-tight text-white shadow">
@@ -147,12 +150,15 @@ export default function Scene({
   mode,
   colorMode,
   onToggleBackPanel,
+  onToggleBoard,
   overrideBoxes,
 }: {
   doc: StudioDocument;
   mode: RenderMode;
   colorMode: ColorMode;
   onToggleBackPanel?: (key: string) => void;
+  /** Long-press on any board in the exploded view removes it or puts it back. */
+  onToggleBoard?: (key: string) => void;
   overrideBoxes?: Box3D[];
 }) {
   const hiddenSet = useMemo(
@@ -160,20 +166,31 @@ export default function Scene({
     [doc.globals.hiddenBackPanels],
   );
 
+  const removedSet = useMemo(
+    () => new Set(doc.globals.removedBoards ?? []),
+    [doc.globals.removedBoards],
+  );
+
   const boxes = useMemo(() => {
     if (overrideBoxes) return overrideBoxes.map(mirrorForView);
     // Expanded shows the cabinet disassembled with the doors flat (closed), so
     // it builds closed geometry and then explodes it; only "open" swings doors.
-    const base = buildAssembly(doc, mode === "open" ? "open" : "closed");
-    const laid = mode === "expanded" ? expandAssembly(base) : base;
+    const all = buildAssembly(doc, mode === "open" ? "open" : "closed");
+    // Removed boards stay visible (ghosted) only in the exploded view, where
+    // they can be put back; the assembled views show the piece as built.
+    const laid = mode === "expanded" ? expandAssembly(all) : withoutRemovedBoards(doc, all);
     return laid.map(mirrorForView);
   }, [doc, mode, overrideBoxes]);
 
   const labeledBoxes = useMemo(() => {
     if (mode !== "expanded") return [];
     const seenDrawerParts = new Set<string>();
-    return boxes.filter((box) => shouldLabelBox(box, seenDrawerParts));
-  }, [boxes, mode]);
+    return boxes.filter(
+      (box) =>
+        !(box.key != null && removedSet.has(box.key)) &&
+        shouldLabelBox(box, seenDrawerParts),
+    );
+  }, [boxes, mode, removedSet]);
 
   const bounds = useMemo(() => assemblyBounds(boxes), [boxes]);
   const radius = Math.max(...bounds.size, 0.6);
@@ -193,16 +210,24 @@ export default function Scene({
       <group>
         {boxes.map((b) => {
           const key = b.role === "back" ? backPanelKey(b, doc) : null;
-          const isGhosted = key !== null && hiddenSet.has(key);
+          const boardKey = b.key;
+          const isRemoved = boardKey != null && removedSet.has(boardKey);
+          const isGhosted = isRemoved || (key !== null && hiddenSet.has(key));
+          const canToggleBoard =
+            mode === "expanded" && onToggleBoard != null && boardKey != null;
           return (
             <PanelMesh
               key={b.id}
               box={b}
               colorMode={colorMode}
               onLongPress={
-                key !== null && mode === "expanded" && onToggleBackPanel
-                  ? () => onToggleBackPanel(key)
-                  : undefined
+                // A removed board is restored by the same gesture; an intact
+                // back keeps its own show/hide toggle.
+                canToggleBoard && (isRemoved || key === null)
+                  ? () => onToggleBoard(boardKey)
+                  : key !== null && mode === "expanded" && onToggleBackPanel
+                    ? () => onToggleBackPanel(key)
+                    : undefined
               }
               isGhosted={isGhosted}
             />

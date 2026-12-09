@@ -1,0 +1,109 @@
+{
+  "bounds": [
+    0.336,
+    2.5,
+    0.336
+  ],
+  "panels": [
+    {
+      "key": "vertical-side|1.8|250|30",
+      "badge": "S1",
+      "role": "vertical-side",
+      "orientation": "vertical-yz",
+      "width": 1.8,
+      "height": 250,
+      "thickness": 30,
+      "qty": 2
+    },
+    {
+      "key": "vertical-side|33.6|250|1.8",
+      "badge": "S2",
+      "role": "vertical-side",
+      "orientation": "vertical-yz",
+      "width": 33.6,
+      "height": 250,
+      "thickness": 1.8,
+      "qty": 2
+    }
+  ],
+  "operations": [
+    {
+      "type": "rail-cut",
+      "targetRole": "vertical-side",
+      "face": "front",
+      "depth": 0.5,
+      "width": 2.1,
+      "length": 249.96,
+      "through": false,
+      "qty": 4
+    },
+    {
+      "type": "rail-cut",
+      "targetRole": "vertical-side",
+      "face": "back",
+      "depth": 0.5,
+      "width": 2.1,
+      "length": 249.96,
+      "through": false,
+      "qty": 4
+    }
+  ],
+  "boxes": [
+    {
+      "id": "col-front",
+      "role": "side",
+      "pos": [
+        0,
+        1.25,
+        0.309
+      ],
+      "size": [
+        0.3,
+        2.5,
+        0.018
+      ]
+    },
+    {
+      "id": "col-back",
+      "role": "side",
+      "pos": [
+        0,
+        1.25,
+        -0.009
+      ],
+      "size": [
+        0.3,
+        2.5,
+        0.018
+      ]
+    },
+    {
+      "id": "col-left",
+      "role": "side",
+      "pos": [
+        -0.159,
+        1.25,
+        0.15
+      ],
+      "size": [
+        0.018,
+        2.5,
+        0.336
+      ]
+    },
+    {
+      "id": "col-right",
+      "role": "side",
+      "pos": [
+        0.159,
+        1.25,
+        0.15
+      ],
+      "size": [
+        0.018,
+        2.5,
+        0.336
+      ]
+    }
+  ]
+}

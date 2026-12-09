@@ -1,0 +1,192 @@
+{
+  "bounds": [
+    1.4,
+    0.75,
+    0.7
+  ],
+  "panels": [
+    {
+      "key": "horizontal-deck|70|140|2.5",
+      "badge": "H1",
+      "role": "horizontal-deck",
+      "orientation": "horizontal-xz",
+      "width": 70,
+      "height": 140,
+      "thickness": 2.5,
+      "qty": 1
+    },
+    {
+      "key": "vertical-side|1.8|7|126.4",
+      "badge": "S1",
+      "role": "vertical-side",
+      "orientation": "vertical-yz",
+      "width": 1.8,
+      "height": 7,
+      "thickness": 126.4,
+      "qty": 1
+    },
+    {
+      "key": "vertical-side|70|65.5|1.8",
+      "badge": "S2",
+      "role": "vertical-side",
+      "orientation": "vertical-yz",
+      "width": 70,
+      "height": 65.5,
+      "thickness": 1.8,
+      "qty": 2
+    },
+    {
+      "key": "back-panel|126.4|32.8|1.8",
+      "badge": "B1",
+      "role": "back-panel",
+      "orientation": "vertical-xy",
+      "width": 126.4,
+      "height": 32.8,
+      "thickness": 1.8,
+      "qty": 1
+    }
+  ],
+  "operations": [
+    {
+      "type": "rail-cut",
+      "targetRole": "horizontal-deck",
+      "face": "front",
+      "depth": 0.5,
+      "width": 2.1,
+      "length": 69.96,
+      "through": false,
+      "qty": 1
+    },
+    {
+      "type": "rail-cut",
+      "targetRole": "horizontal-deck",
+      "face": "back",
+      "depth": 0.5,
+      "width": 2.1,
+      "length": 69.96,
+      "through": false,
+      "qty": 1
+    },
+    {
+      "type": "rail-cut",
+      "targetRole": "vertical-side",
+      "face": "front",
+      "depth": 0.5,
+      "width": 2.1,
+      "length": 6.96,
+      "through": false,
+      "qty": 1
+    },
+    {
+      "type": "rail-cut",
+      "targetRole": "vertical-side",
+      "face": "back",
+      "depth": 0.5,
+      "width": 2.1,
+      "length": 6.96,
+      "through": false,
+      "qty": 1
+    },
+    {
+      "type": "rail-cut",
+      "targetRole": "vertical-side",
+      "face": "front",
+      "depth": 0.5,
+      "width": 2.1,
+      "length": 65.46,
+      "through": false,
+      "qty": 2
+    },
+    {
+      "type": "rail-cut",
+      "targetRole": "vertical-side",
+      "face": "back",
+      "depth": 0.5,
+      "width": 2.1,
+      "length": 65.46,
+      "through": false,
+      "qty": 2
+    },
+    {
+      "type": "groove",
+      "targetRole": "back-panel",
+      "depth": 0.8,
+      "width": 1.8,
+      "length": 126.4,
+      "through": false,
+      "qty": 1
+    }
+  ],
+  "boxes": [
+    {
+      "id": "desk-top",
+      "role": "deck",
+      "pos": [
+        0,
+        0.7375,
+        0.35
+      ],
+      "size": [
+        1.4,
+        0.025,
+        0.7
+      ]
+    },
+    {
+      "id": "desk-apron",
+      "role": "side",
+      "pos": [
+        0,
+        0.69,
+        0.009
+      ],
+      "size": [
+        1.264,
+        0.07,
+        0.018
+      ]
+    },
+    {
+      "id": "desk-leg-l",
+      "role": "side",
+      "pos": [
+        -0.641,
+        0.3275,
+        0.35
+      ],
+      "size": [
+        0.018,
+        0.655,
+        0.7
+      ]
+    },
+    {
+      "id": "desk-leg-r",
+      "role": "side",
+      "pos": [
+        0.641,
+        0.3275,
+        0.35
+      ],
+      "size": [
+        0.018,
+        0.655,
+        0.7
+      ]
+    },
+    {
+      "id": "desk-modesty",
+      "role": "back",
+      "pos": [
+        0,
+        0.4913,
+        0.009
+      ],
+      "size": [
+        1.264,
+        0.3275,
+        0.018
+      ]
+    }
+  ]
+}

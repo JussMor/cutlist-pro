@@ -1,0 +1,196 @@
+/**
+ * tests/cutlist.test.ts
+ * Safety net for the unified-builder work: the 3D boxes, the cut list and the
+ * list preview of each fixture must stay exactly as recorded.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  computeDespiece,
+  computeDespieceFromBoxes,
+  type DespieceResult,
+} from "@/lib/studio/despiece";
+import {
+  isValidStudioTitle,
+  normalizeStudioTitle,
+} from "@/lib/studio/document";
+import {
+  COLUMN_DEFAULTS,
+  DESK_DEFAULTS,
+  DOOR_DEFAULTS,
+  columnToBoxes,
+  deskToBoxes,
+  doorToBoxes,
+} from "@/lib/studio/furnitureGeometry";
+import {
+  assemblyBounds,
+  buildAssembly,
+  withoutRemovedBoards,
+  type Box3D,
+} from "@/lib/studio/geometry";
+import { buildStudioPreview } from "@/lib/studio/preview";
+
+import { GRID_FIXTURES } from "./fixtures";
+import { expectGolden } from "./golden";
+
+// A tenth of a millimeter: stable against float noise, tight enough to catch drift.
+const round = (v: number) => Math.round(v * 10_000) / 10_000;
+const triple = (v: [number, number, number]) => v.map(round);
+
+function describeBoxes(boxes: Box3D[]) {
+  return boxes.map((b) => ({
+    id: b.id,
+    role: b.role,
+    pos: triple(b.pos),
+    size: triple(b.size),
+    ...(b.rotation ? { rotation: triple(b.rotation) } : {}),
+  }));
+}
+
+function describeAssembly(boxes: Box3D[], despiece: DespieceResult) {
+  return {
+    bounds: boxes.length > 0 ? triple(assemblyBounds(boxes).size) : null,
+    panels: despiece.panels,
+    operations: despiece.operations,
+    boxes: describeBoxes(boxes),
+  };
+}
+
+for (const doc of GRID_FIXTURES) {
+  test(`grid: ${doc.id}`, () => {
+    const built = (state: "closed" | "open") => withoutRemovedBoards(doc, buildAssembly(doc, state));
+    expectGolden(`grid-${doc.id}`, {
+      closed: describeAssembly(built("closed"), computeDespiece(doc)),
+      openBoxes: describeBoxes(built("open")),
+      preview: buildStudioPreview(doc),
+    });
+  });
+}
+
+// The three legacy generators. Recorded as they behave today, known defects
+// included, so their removal is a deliberate, visible change.
+const LEGACY: Record<string, Box3D[]> = {
+  "desk-default": deskToBoxes(DESK_DEFAULTS),
+  "desk-apron-modesty": deskToBoxes({
+    ...DESK_DEFAULTS,
+    apron: true,
+    modesty: true,
+    legInset: 5,
+  }),
+  "desk-square-legs": deskToBoxes({ ...DESK_DEFAULTS, legType: "square", legThickness: 50 }),
+  "door-default": doorToBoxes(DOOR_DEFAULTS),
+  "door-casing": doorToBoxes({ ...DOOR_DEFAULTS, tapaMarco: true, midRails: 1 }),
+  "column-default": columnToBoxes(COLUMN_DEFAULTS),
+  "column-plinth-cap-shelves": columnToBoxes({
+    ...COLUMN_DEFAULTS,
+    plinth: true,
+    cap: true,
+    frontContent: "shelves",
+  }),
+};
+
+for (const [name, boxes] of Object.entries(LEGACY)) {
+  test(`legacy: ${name}`, () => {
+    expectGolden(`legacy-${name}`, describeAssembly(boxes, computeDespieceFromBoxes(boxes)));
+  });
+}
+
+const fixture = (id: string) => {
+  const found = GRID_FIXTURES.find((d) => d.id === id);
+  assert.ok(found, `missing fixture ${id}`);
+  return found;
+};
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+const lo = (b: Box3D, axis: 0 | 1 | 2) => b.pos[axis] - b.size[axis] / 2;
+const hi = (b: Box3D, axis: 0 | 1 | 2) => b.pos[axis] + b.size[axis] / 2;
+const CARCASS = new Set(["side", "deck", "back"]);
+
+/** Outer extent of the carcass boards whose key starts with `prefix`. */
+function extent(boxes: Box3D[], prefix: string) {
+  const own = boxes.filter((b) => b.key?.startsWith(prefix) && CARCASS.has(b.role));
+  assert.ok(own.length > 0, `no carcass boards for ${prefix}`);
+  const size = ([0, 1, 2] as const).map(
+    (a) => Math.max(...own.map((b) => hi(b, a))) - Math.min(...own.map((b) => lo(b, a))),
+  );
+  return { size, back: Math.max(...own.map((b) => hi(b, 2))), boards: own.length };
+}
+
+test("every board has a unique key", () => {
+  for (const doc of GRID_FIXTURES) {
+    const boxes = buildAssembly(doc);
+    const keys = boxes.map((b) => b.key);
+    assert.ok(keys.every((k) => typeof k === "string" && k.length > 0), `${doc.id}: board without key`);
+    assert.equal(new Set(keys).size, keys.length, `${doc.id}: duplicate key`);
+    assert.equal(new Set(boxes.map((b) => b.id)).size, boxes.length, `${doc.id}: duplicate id`);
+  }
+});
+
+test("independent block: exact own size, flush with the back", () => {
+  const doc = fixture("own-size-blocks");
+  const boxes = buildAssembly(doc);
+  const D = doc.globals.depth / 100;
+
+  // a2: own depth only. Height is exact, width fills the slot, 5 carcass boards.
+  const a2 = extent(boxes, "A/a2/");
+  assert.equal(a2.boards, 5);
+  assert.ok(near(a2.size[1], 0.4), `a2 height ${a2.size[1]}`);
+  assert.ok(near(a2.size[2], 0.3), `a2 depth ${a2.size[2]}`);
+  assert.ok(near(a2.back, D), "a2 sits flush with the back");
+
+  // a3: own width, centered.
+  const a3 = extent(boxes, "A/a3/");
+  assert.ok(near(a3.size[0], 0.4), `a3 width ${a3.size[0]}`);
+  assert.ok(near(a3.size[1], 0.3), `a3 height ${a3.size[1]}`);
+  assert.ok(near(a3.size[2], D), "a3 keeps the global depth");
+
+  // b2: deeper than the piece, so it sticks out at the front.
+  const b2 = extent(boxes, "B/b2/");
+  assert.ok(near(b2.size[0], 0.3) && near(b2.size[2], 0.6), `b2 size ${b2.size}`);
+  assert.ok(near(b2.back, D));
+});
+
+test("independent blocks never overlap another carcass board", () => {
+  for (const id of ["own-size-blocks", "own-size-neighbors"]) {
+    const boxes = buildAssembly(fixture(id)).filter((b) => CARCASS.has(b.role));
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const overlap = ([0, 1, 2] as const).every(
+          (a) => Math.min(hi(boxes[i], a), hi(boxes[j], a)) - Math.max(lo(boxes[i], a), lo(boxes[j], a)) > 1e-6,
+        );
+        assert.ok(!overlap, `${id}: ${boxes[i].id} overlaps ${boxes[j].id}`);
+      }
+    }
+  }
+});
+
+test("a document without own sizes is untouched by the block rules", () => {
+  const base = fixture("wardrobe-fronts");
+  const same = { ...base, columns: base.columns.map((c) => ({ ...c, cells: c.cells.map((x) => ({ ...x, align: "right" as const })) })) };
+  assert.deepEqual(describeBoxes(buildAssembly(same)), describeBoxes(buildAssembly(base)));
+});
+
+test("removed boards: only the named boards disappear", () => {
+  const doc = fixture("removed-boards");
+  const all = buildAssembly(doc);
+  const kept = withoutRemovedBoards(doc, all);
+  const gone = all.filter((b) => !kept.includes(b)).map((b) => b.key).sort();
+  assert.deepEqual(gone, ["A/a1/shelf/1", "A/a2/back/0", "deck/A/a2~_"]);
+
+  const untouched = { ...doc, globals: { ...doc.globals, removedBoards: [] } };
+  const qty = (d: typeof doc) => computeDespiece(d).panels.reduce((n, p) => n + p.qty, 0);
+  assert.equal(qty(untouched) - qty(doc), 3);
+  // Every surviving board is exactly where it was.
+  assert.deepEqual(
+    describeBoxes(kept),
+    describeBoxes(buildAssembly(untouched).filter((b) => !gone.includes(b.key ?? ""))),
+  );
+});
+
+test("project names: placeholders are rejected", () => {
+  for (const bad of ["", "   ", "untitled", " Untitled ", "SIN TÍTULO", null, 42]) {
+    assert.equal(isValidStudioTitle(bad), false, `expected invalid: ${String(bad)}`);
+  }
+  assert.equal(isValidStudioTitle("Closet principal"), true);
+  assert.equal(normalizeStudioTitle("  Closet   principal "), "Closet principal");
+});

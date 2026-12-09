@@ -2,9 +2,20 @@
 
 **Purpose:** Recommend one way to replace the Cabinet, Desk, Door, and Column modes with a single block-based builder that keeps the 2D grid, the generated 3D view, and the automatic cut list.
 
-**EX:** Extend the existing grid into the only builder. Four primitives cover every piece: Block, Fill, Front, and Span. All new fields are optional, so every saved document keeps loading. Desk, door, and column become starter presets that insert ordinary blocks.
+**EX:** Extend the existing grid into the only builder. Four primitives cover every piece: Block, Fill, Front, and Span. Each block can carry its own width, height, and depth, and any single piece can be removed. All new fields are optional, so every saved document keeps loading. Desk, door, and column become starter presets that insert ordinary blocks.
 
 Companion documents: `docs/research/unified-builder-research.md` [1] and `docs/research/unified-builder-plan.svg`.
+
+## 0. Priority and user feedback
+
+The product priority is creative freedom: people build as much "mobiliario creativo" as they can imagine, and the grid stays as easy as it is today [1, Sec. 6].
+
+| # | User request | Answer in this plan | Phase |
+|---|---|---|---|
+| F1 | Own width, height, and depth per block | Independent blocks (Sections 2, 5, 6) | 1 |
+| F2 | Remove one added piece without touching the rest | "Dejar hueco" for a block and "Quitar pieza" for a single board (Sections 3, 5, 6) | 1 |
+
+Production holds 16 projects. All 16 are grid cabinets and none uses the Desk, Door, or Column mode [1, Sec. 7].
 
 ## 1. Recommendation
 
@@ -24,12 +35,16 @@ Remove `furnitureMode`, the three config objects, the three panes, and the mode 
 
 | Primitive | LEGO analogy | Stored as | Status |
 |---|---|---|---|
-| **Block** ("Bloque") | A brick with removable walls | `StudioCell` in `columns[].cells[]`, plus optional `faces` and the existing `active` | `faces` is new |
+| **Block** ("Bloque") | A brick with its own size and removable walls | `StudioCell` in `columns[].cells[]`, plus optional `width`, `depth`, `align`, `faces`, and the existing `active` | Own size and `faces` are new |
 | **Fill** ("Interior") | What sits inside the brick | `interior`, counts, `subgrid` | Exists |
 | **Front** ("Frente") | A tile clipped to the front | `front`, plus the new value `"panel"` and optional `frontSpec` | Mostly exists |
 | **Span** ("Tablero corrido") | A plate laid across several bricks | `doc.spans[]` with kind `top`, `plinth`, or `trim` | New |
 
-The grid itself (columns left to right, cells bottom to top) stays as is. `manualPanels` stays as the escape hatch for a board the grid cannot express.
+The grid itself (columns left to right, cells bottom to top) stays as is. `manualPanels` ("Pieza extra") stays as the escape hatch for a board the grid cannot express. Half of the production projects already use it [1, Sec. 7].
+
+**Independent block.** A block with its own width or depth behaves like a separate LEGO brick: a complete box with its own sides, top, bottom, and back at its own size. Blocks without an own size keep sharing boards exactly as today.
+
+**Remove a piece.** Any generated board can be taken out by itself. The 3D view and the cut list both drop it, and nothing else moves.
 
 ## 3. Interaction model
 
@@ -42,9 +57,13 @@ The order of taps on a phone. The desktop layout shows the same controls beside 
    1. **Caja:** three shortcuts ("Completa", "Sin caja", "Hueco") and five face toggles.
    2. **Interior:** the existing choices, plus "Dividir" for the subgrid.
    3. **Frente:** the existing choices, plus "Fijo".
-   4. **Medidas:** width and height steppers.
+   4. **Medidas:** three big-number tiles, Width, Height, and Depth, shown as soon as a block is selected. Width and Depth carry a chain button. Chain closed: the tile edits the shared value (column width, depth of the piece). Chain open: the value belongs to this block only. A position row (left, center, right) appears only when the block is narrower than its place.
+   5. **Eliminar:** two buttons. "Dejar hueco" keeps the space and empties it. "Eliminar" removes the block and lets the blocks above drop.
 5. **Tap an edge.** An edge between two blocks toggles the shared board. The top edge of the piece offers "Tablero superior". The bottom edge offers "Zocalo". The outline of a front offers "Marco".
 6. **Look at the 3D view.** It regenerates after every tap. Phones keep the "Ver en 3D" switch.
+   - **Remove one board:** open "Piezas" in the inspector and tap the board, or long-press it in the exploded 3D view. The same tap puts it back. The 3D layers menu lists every removed board under "Piezas quitadas".
+
+**Design rule for every control:** minimal and dynamic. A control appears only when it applies, and a number is edited by tapping it. The product owner named this the most important feature of the app (Dec. 9, 2026).
 7. **Open the cut list.** Unchanged. It always derives from the same document.
 
 Tap counts from a blank canvas (**Inference**, counted from this flow): a plain desk takes 6 taps, a loose door takes 4. A starter takes 1.
@@ -58,7 +77,7 @@ Rules that keep it simple:
 
 ## 4. Desk, door, and column as compositions
 
-Widths below are outer sizes. `geometry.ts` places side boards on column boundaries, so the migration subtracts one board thickness when it writes `column.width` [4].
+Widths below are outer sizes. `geometry.ts` places side boards on column boundaries, so each starter subtracts one board thickness when it writes `column.width` [4].
 
 ### Desk (140 × 70 × 75 cm)
 
@@ -126,6 +145,10 @@ export interface FrontSpec {
 
 export interface StudioCell {
   // existing fields, including active and subgrid, stay untouched
+  /** Own size in cm. Omitted = column width / global depth. Setting either makes the block independent. */
+  width?: number;                       // at most the column width
+  depth?: number;
+  align?: "left" | "center" | "right";  // where a narrower block sits in its column. Default "left".
   faces?: CellFaces;
   frontSpec?: FrontSpec;
 }
@@ -145,12 +168,12 @@ export interface StudioDocument {
   // existing fields stay
   schemaVersion?: 2;
   spans?: StudioSpan[];
-  legacy?: {            // written once by the migration, removed in Phase 4
-    furnitureMode: StudioFurnitureMode;
-    deskConfig?: DeskConfig; doorConfig?: DoorConfig; columnConfig?: ColumnConfig;
-    columns?: StudioColumn[];
-    residual?: string[];
-  };
+}
+
+export interface StudioGlobals {
+  // existing fields stay
+  /** Boards removed one by one. Keys use column and cell ids, so they survive reordering. */
+  removedBoards?: string[];             // Box3D.key, e.g. "${columnId}/${cellId}/${role}/${n}"
 }
 ```
 
@@ -189,37 +212,36 @@ New geometry:
 - A `plinth` span raises the piece and emits a kick board. Version one requires it to cover every column.
 - A `trim` span emits two legs and one head on the front plane, doubled when `sides` is 2.
 - `frontSpec.thickness` and a span's `thickness` are written into `Box3D.size`. The cut list already reads thickness from the box [5].
+- **Independent block.** A block with `width` or `depth` is built as its own box: two sides, top, bottom, and back at the block's size. It sits back-flush and follows `align` inside its column. Its neighbors close themselves with their own boards, so a board is doubled where two boxes meet, as in real modular furniture.
+- **Removed boards.** After generation, boxes whose key is in `removedBoards` are filtered out. The 3D view and the cut list read the same filtered list.
+
+As built in Phase 1 [4]:
+
+- For every shared-board rule an independent block counts as a void. The deck that closes a neighbor sits fully inside that neighbor, so the block keeps its exact height.
+- The block's place reaches the outer face of the piece, or the inner face of a neighbor's side board. An own width is clamped to that place.
+- Merged decks, grouped columns, and shared doors skip an independent block.
+- Every board carries a stable `key` built from column and cell ids. `removedBoards` stores those keys.
 
 Changes in `lib/studio/despiece.ts` [5]: one new role, `fixed-panel`, with badge "P", flat in the x-y plane, and no machining operations. Trim boards and fixed fronts use it. This gives those boards the correct width, height, and thickness, which the legacy modes get wrong today [1, Sec. 4].
 
 The UI writes both faces when the user taps a shared edge. The stored rule stays an OR, which matches the approved `active` rule [2].
 
-## 7. Migration of saved documents
+## 7. Saved documents
 
-Facts that shape the migration:
+Facts:
 
 - Documents are JSON in one D1 column. No SQL schema change is needed [6].
-- Every saved document carries `furnitureMode` and all three configs [7]. Only `furnitureMode` says which design is live.
-- A desk, door, or column document can also hold cabinet columns that the user no longer sees [7].
+- Production holds no desk, door, or column project [1, Sec. 7]. No conversion of legacy designs is required.
+- Every saved document still carries `furnitureMode` and the three config objects, because the store writes them on each save [7].
 
 Design:
 
-1. Add `lib/studio/migrate.ts` with a pure function `migrateStudioDocument(doc)`. It is idempotent and keyed on `schemaVersion`.
+1. Add `lib/studio/migrate.ts` with a pure, idempotent function `migrateStudioDocument(doc)`, keyed on `schemaVersion`.
 2. Call it in `load` in `store/studioStore.ts` and in the preview builder. Saving writes version 2. No bulk rewrite is required.
-3. For `furnitureMode` of `cabinet` or missing: set `schemaVersion: 2` and drop the three configs. Nothing else changes.
-4. For `desk`, `door`, or `column`: build columns and spans from the live config (Section 4). Store the old mode, the configs, and any hidden cabinet columns in `doc.legacy`.
-5. Anything the grid cannot express becomes rows in `manualPanels`, and its name is listed in `legacy.residual`. Known cases: square desk legs, and column shelves or drawers on the left, right, or back face.
-6. When `legacy.columns` is not empty, show a one-time action: "Guardar el mueble anterior como proyecto nuevo".
+3. The function sets `schemaVersion: 2` and drops `furnitureMode` and the three configs. Columns, cells, and "Pieza extra" rows pass through untouched.
+4. Safety guard: a document whose `furnitureMode` is `desk`, `door`, or `column` is left unconverted and opens read-only with a notice. The count is re-run on the day Phase 3 ships. If it is still zero, the guard is removed in Phase 4.
 
-Parity check, with no LLM involved:
-
-- A script feeds each legacy config through the old generator and through `buildAssembly(migrate(doc))`, then compares the two cut lists row by row.
-- The four defective legacy rows [1, Sec. 4] are expected differences. Each one needs a yes or no from the workshop before Phase 2 ships.
-- A one-line D1 query counts documents per mode before any code is written:
-
-```sql
-SELECT json_extract(document, '$.furnitureMode') AS mode, COUNT(*) FROM studio_documents GROUP BY mode;
-```
+The desk, door, and column starters (Section 4) are written fresh as presets. They do not need to reproduce the legacy generators, whose cut-list rows are wrong today [1, Sec. 4].
 
 ## 8. What gets deleted
 
@@ -231,7 +253,7 @@ SELECT json_extract(document, '$.furnitureMode') AS mode, COUNT(*) FROM studio_d
 | Mode state and setters | `furnitureMode`, `deskConfig`, `doorConfig`, `columnConfig` in `store/studioStore.ts` | 3 |
 | `overrideBoxes` prop | `components/studio/viewer/Viewer3D.tsx`, `Scene.tsx` | 3 |
 | Legacy generators | `deskToBoxes`, `doorToBoxes`, `columnToBoxes` in `lib/studio/furnitureGeometry.ts` | 4 |
-| Legacy fields and snapshot | `furnitureMode`, three configs, and `legacy` on `StudioDocument` | 4 |
+| Legacy fields | `furnitureMode` and the three configs on `StudioDocument` | 4 |
 
 The config types move into `migrate.ts` as read-only legacy types.
 
@@ -241,26 +263,57 @@ Durations are my estimates for one developer and are **assumptions**.
 
 | Phase | Scope | Exit test |
 |---|---|---|
-| **0. Safety net** (2-3 days) | Add a test runner. Snapshot the cut list of sample cabinet documents. Run the D1 mode count. Get the workshop decision on the four defective legacy rows. | Snapshots pass on the current code. |
-| **1. Model and geometry** (about 1 week) | `faces`, `front: "panel"`, `frontSpec`, `spans`, `cellFaces()`, the new geometry rules, the `fixed-panel` role. No UI change. | Every snapshot from Phase 0 is byte-identical. |
-| **2. Migration** (3-4 days) | `migrate.ts`, `schemaVersion`, `legacy` snapshot, parity script, preview builder on the unified model. | Parity script reports only the approved differences. |
-| **3. One builder UI** (about 1 week) | "Caja" row, edge taps, span sheets, starter presets, 1 cm hit areas. Remove the selector and the three panes. | A desk, a door, and a column cladding can each be built on a phone from blank and from a starter. |
-| **4. Cleanup** (2 days) | Delete the legacy generators and fields. Optional scripted backfill of old rows. Remove `legacy` after one release. | `grep furnitureMode` returns only `migrate.ts`. |
-| **5. Later, optional** | Plan-view corners through a `turn` flag on a column, shown as an unfolded facade. Fit-to-total-width. Tap a 3D board to select its block. Unsupported-board warning. | Scoped separately. |
+| **0. Safety net** | Test runner (`npm test`). Golden cut lists for sample grid documents and for the three legacy generators. Production mode count. | Golden files pass on the current code. **Done.** |
+| **1. Free blocks** | The two user requests. Own `width`, `depth`, and `align` per block. "Dejar hueco" next to "Eliminar". `removedBoards` with the "Piezas" list and "Piezas quitadas". Three measure tiles in the inspector. | Golden files are byte-identical. New golden files cover independent blocks and removed boards. Both requests work on a phone. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
+| **2. Faces, fixed front, spans** (about 1 week) | `faces`, `front: "panel"`, `frontSpec`, `spans`, `cellFaces()`, the `fixed-panel` role. "Caja" row and edge taps in the inspector. | Golden files are byte-identical. A desk, a door, and a column cladding can each be built from blank. |
+| **3. One builder** (3-4 days) | Starter presets. Remove the mode selector and the three panes. `migrate.ts` and `schemaVersion`. Preview builder on the unified model. | Each starter builds in one tap. `furnitureMode` is no longer written. |
+| **4. Cleanup** (1-2 days) | Delete the legacy generators and fields. Remove the read-only guard after a zero count. | `grep furnitureMode` returns only `migrate.ts`. |
+| **5. Later, optional** | Plan-view corners through a `turn` flag on a column, shown as an unfolded facade. Fit-to-total-width. Unsupported-board warning. | Scoped separately. |
 
-Phases 1 and 2 ship without any visible change. Phase 3 is the only user-facing switch.
+Every phase is shippable by itself. Phase 1 delivers the user's two requests before any mode is removed.
+
+## 9a. What you can build
+
+"Today" means the current release. Counts are distinct furniture families.
+
+| # | Piece | Needs | Available |
+|---|---|---|---|
+| 1 | Closet, wardrobe | Columns, shelves, rail, doors | Today |
+| 2 | Chest of drawers, nightstand | Drawer blocks | Today |
+| 3 | Bookcase, open shelving | Shelf blocks | Today |
+| 4 | Kitchen base and wall run (front view) | Columns, doors, drawers | Today |
+| 5 | Stepped or L, U, T, O silhouettes (front view) | Voids (`active: false`) | Today |
+| 6 | Asymmetric niches, half shelves | Subgrid | Today |
+| 7 | Stepped storage: deep base with a shallow hutch | Own depth per block | Phase 1 |
+| 8 | Staircase shelving, pyramid display | Own width and depth per block | Phase 1 |
+| 9 | TV unit with floating side boxes | Own size, voids | Phase 1 |
+| 10 | Vanity or sideboard with one protruding module | Own depth | Phase 1 |
+| 11 | Any piece with one board taken out (open back, missing shelf, pass-through) | "Quitar pieza" | Phase 1 |
+| 12 | Desk, table, bench | Faces off, top span | Phase 2 |
+| 13 | Desk with a drawer pedestal | Top span over two columns | Phase 2 |
+| 14 | Door with casing | "Sin caja", front, trim span | Phase 2 |
+| 15 | Column or pillar cladding | Fixed panel, faces | Phase 2 |
+| 16 | Counter or bar with overhanging top | Top span with overhang | Phase 2 |
+| 17 | Headboard, wall panel, room divider | Fixed panels, "Sin caja" | Phase 2 |
+| 18 | Bed base with drawers | Top span, drawer blocks, plinth | Phase 2 |
+| 19 | Kitchen island with plinth and worktop | Plinth and top spans | Phase 2 |
+| 20 | Corner (L-shaped plan) runs | `turn` flag | Phase 5 |
+
+Six families exist today. Phase 1 adds five and Phase 2 adds eight. **Inference:** the count is a planning estimate from the primitives, and it was not validated with built examples.
+
+Outside every phase: curved boards, angled cuts, and non-rectangular boards. The cut list and the sheet optimizer assume rectangles.
 
 ## 10. Risks
 
 | Risk | Mitigation |
 |---|---|
 | A geometry change alters the cut list of existing cabinets. | Phase 0 snapshots gate every later phase. |
-| Fixing the defective legacy rows changes saved totals and prices. | Decide per row in Phase 0. Show a one-time notice on affected projects. |
-| Some legacy designs do not fit the grid. | Residual boards go to `manualPanels`, so the cut list keeps them. The 3D view does not draw manual panels today. The D1 count shows how many projects are affected. |
+| Doubled boards between independent blocks raise the board count. | Show the count change in the inspector when a block becomes independent. "Restablecer" undoes it. |
+| A desk, door, or column project is saved before Phase 3 ships. | The read-only guard keeps it intact. The count is re-run on ship day. |
+| A removed board leaves the piece structurally unsound. | The app does not judge structure today. The "Piezas quitadas" list keeps every removal visible and reversible. |
 | The inspector grows and slows the common case. | Shortcuts first, faces second. Starters cover desk, door, and column in one tap. |
 | Shared-edge toggles confuse users. | The tap acts on the edge and writes both blocks. |
 | Mixed thicknesses in one piece reach the sheet optimizer. | Verify how the optimizer groups by thickness before Phase 1. This was not checked. |
-| Other uncommitted work in this worktree touches the same files (`DesignPane.tsx`, `CutlistPane.tsx`, `preview.ts`, the projects view). | Start Phase 1 after that work lands. Phase 1 touches only `lib/studio/`. |
 | Users expect plan-view L and U runs from "L or U shapes." | State the scope in the release note. Phase 5 covers it. |
 
 ## 11. Rejected alternatives
@@ -275,9 +328,9 @@ Phases 1 and 2 ship without any visible change. Phase 3 is the only user-facing 
 - **Assumption:** Spanish labels above are placeholders for the product owner to confirm.
 - **Inference:** tap counts and phase durations are estimates and were not measured.
 - **Inference:** the user's reference app was not available. The plan matches its described layout: lettered 2D columns on the left, generated 3D on the right, facade thumbnails in the project grid.
-- No LLM feature is proposed. Presets, migration, validation, and parity checks are plain functions and scripts.
+- No LLM feature is proposed. Presets, migration, validation, and golden-file tests are plain functions and scripts.
 
-**Tooling note:** the parity script and the snapshot tests run as `npm` scripts with zero LLM tokens. A Claude Code `PostToolUse` hook can run them after each edit to `lib/studio/`, and the same command fits a CI job.
+**Tooling note:** the golden-file tests run as `npm test` with zero LLM tokens. A Claude Code `PostToolUse` hook can run them after each edit to `lib/studio/`, and the same command fits a CI job.
 
 ## References
 

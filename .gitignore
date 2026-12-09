@@ -7,3 +7,4 @@ dist
 .env.local
 .dev.vars
 .DS_Store
+.test-build

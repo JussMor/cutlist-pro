@@ -28,6 +28,7 @@ import {
   setGlobals as setGlobalsMut,
   setSubGrid as setSubGridMut,
   toggleCellActive as toggleCellActiveMut,
+  toggleRemovedBoard as toggleRemovedBoardMut,
   toggleMergedDeck as toggleMergedDeckMut,
   toggleNoCarcass as toggleNoCarcassMut,
   toggleSpanningFront as toggleSpanningFrontMut,
@@ -92,6 +93,8 @@ interface StudioState {
   deleteManualPanel: (id: string) => void;
   updateBandingOverride: (panelKey: string, banding: { top: boolean; bottom: boolean; left: boolean; right: boolean }) => void;
   toggleCellActive: (cellId: string) => void;
+  /** Remove one generated board (Box3D.key), or put it back. */
+  toggleRemovedBoard: (key: string) => void;
   setSubGrid: (cellId: string, cols: number, rows: number) => void;
   toggleSubGridCell: (cellId: string, row: number, col: number) => void;
   toggleMergedDeck: (leftColId: string, rightColId: string, mi: number, j: number) => void;
@@ -206,6 +209,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set((s) => ({ doc: updateBandingOverrideMut(s.doc, panelKey, banding) })),
   toggleCellActive: (cellId) =>
     set((s) => ({ doc: toggleCellActiveMut(s.doc, cellId) })),
+  toggleRemovedBoard: (key) =>
+    set((s) => ({ doc: toggleRemovedBoardMut(s.doc, key) })),
   setSubGrid: (cellId, cols, rows) =>
     set((s) => ({ doc: setSubGridMut(s.doc, cellId, cols, rows) })),
   toggleSubGridCell: (cellId, row, col) =>

@@ -1,0 +1,747 @@
+{
+  "closed": {
+    "bounds": [
+      1.515,
+      0.9,
+      0.45
+    ],
+    "panels": [
+      {
+        "key": "vertical-side|45|90|1.5",
+        "badge": "S1",
+        "role": "vertical-side",
+        "orientation": "vertical-yz",
+        "width": 45,
+        "height": 90,
+        "thickness": 1.5,
+        "qty": 2
+      },
+      {
+        "key": "vertical-side|40|60|1.5",
+        "badge": "S2",
+        "role": "vertical-side",
+        "orientation": "vertical-yz",
+        "width": 40,
+        "height": 60,
+        "thickness": 1.5,
+        "qty": 2
+      },
+      {
+        "key": "horizontal-deck|40|47.7|1.5",
+        "badge": "H1",
+        "role": "horizontal-deck",
+        "orientation": "horizontal-xz",
+        "width": 40,
+        "height": 47.7,
+        "thickness": 1.5,
+        "qty": 2
+      },
+      {
+        "key": "back-panel|47.7|57|1.5",
+        "badge": "B1",
+        "role": "back-panel",
+        "orientation": "vertical-xy",
+        "width": 47.7,
+        "height": 57,
+        "thickness": 1.5,
+        "qty": 1
+      },
+      {
+        "key": "vertical-side|25|60|1.5",
+        "badge": "S3",
+        "role": "vertical-side",
+        "orientation": "vertical-yz",
+        "width": 25,
+        "height": 60,
+        "thickness": 1.5,
+        "qty": 2
+      },
+      {
+        "key": "horizontal-deck|25|46.3|1.5",
+        "badge": "H2",
+        "role": "horizontal-deck",
+        "orientation": "horizontal-xz",
+        "width": 25,
+        "height": 46.3,
+        "thickness": 1.5,
+        "qty": 2
+      },
+      {
+        "key": "back-panel|46.3|57|1.5",
+        "badge": "B2",
+        "role": "back-panel",
+        "orientation": "vertical-xy",
+        "width": 46.3,
+        "height": 57,
+        "thickness": 1.5,
+        "qty": 1
+      },
+      {
+        "key": "horizontal-deck|23|46.3|1.5",
+        "badge": "H3",
+        "role": "horizontal-deck",
+        "orientation": "horizontal-xz",
+        "width": 23,
+        "height": 46.3,
+        "thickness": 1.5,
+        "qty": 1
+      },
+      {
+        "key": "horizontal-deck|45|48.5|1.5",
+        "badge": "H4",
+        "role": "horizontal-deck",
+        "orientation": "horizontal-xz",
+        "width": 45,
+        "height": 48.5,
+        "thickness": 1.5,
+        "qty": 2
+      },
+      {
+        "key": "back-panel|48.5|87|1.5",
+        "badge": "B3",
+        "role": "back-panel",
+        "orientation": "vertical-xy",
+        "width": 48.5,
+        "height": 87,
+        "thickness": 1.5,
+        "qty": 1
+      }
+    ],
+    "operations": [
+      {
+        "type": "rail-cut",
+        "targetRole": "vertical-side",
+        "face": "front",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 89.96,
+        "through": false,
+        "qty": 2
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "vertical-side",
+        "face": "back",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 89.96,
+        "through": false,
+        "qty": 2
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "vertical-side",
+        "face": "front",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 59.96,
+        "through": false,
+        "qty": 4
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "vertical-side",
+        "face": "back",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 59.96,
+        "through": false,
+        "qty": 4
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "horizontal-deck",
+        "face": "front",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 39.96,
+        "through": false,
+        "qty": 2
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "horizontal-deck",
+        "face": "back",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 39.96,
+        "through": false,
+        "qty": 2
+      },
+      {
+        "type": "groove",
+        "targetRole": "back-panel",
+        "depth": 0.8,
+        "width": 1.5,
+        "length": 47.7,
+        "through": false,
+        "qty": 1
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "horizontal-deck",
+        "face": "front",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 24.96,
+        "through": false,
+        "qty": 2
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "horizontal-deck",
+        "face": "back",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 24.96,
+        "through": false,
+        "qty": 2
+      },
+      {
+        "type": "groove",
+        "targetRole": "back-panel",
+        "depth": 0.8,
+        "width": 1.5,
+        "length": 46.3,
+        "through": false,
+        "qty": 1
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "horizontal-deck",
+        "face": "front",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 22.96,
+        "through": false,
+        "qty": 1
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "horizontal-deck",
+        "face": "back",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 22.96,
+        "through": false,
+        "qty": 1
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "horizontal-deck",
+        "face": "front",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 44.96,
+        "through": false,
+        "qty": 2
+      },
+      {
+        "type": "rail-cut",
+        "targetRole": "horizontal-deck",
+        "face": "back",
+        "depth": 0.5,
+        "width": 2.1,
+        "length": 44.96,
+        "through": false,
+        "qty": 2
+      },
+      {
+        "type": "groove",
+        "targetRole": "back-panel",
+        "depth": 0.8,
+        "width": 1.5,
+        "length": 48.5,
+        "through": false,
+        "qty": 1
+      }
+    ],
+    "boxes": [
+      {
+        "id": "side-2-m0-s4",
+        "role": "side",
+        "pos": [
+          1,
+          0.45,
+          0.225
+        ],
+        "size": [
+          0.015,
+          0.9,
+          0.45
+        ]
+      },
+      {
+        "id": "side-3-m0-s2",
+        "role": "side",
+        "pos": [
+          1.5,
+          0.45,
+          0.225
+        ],
+        "size": [
+          0.015,
+          0.9,
+          0.45
+        ]
+      },
+      {
+        "id": "side-blk-0-0-l",
+        "role": "side",
+        "pos": [
+          0,
+          0.3,
+          0.25
+        ],
+        "size": [
+          0.015,
+          0.6,
+          0.4
+        ]
+      },
+      {
+        "id": "side-blk-0-0-r",
+        "role": "side",
+        "pos": [
+          0.4925,
+          0.3,
+          0.25
+        ],
+        "size": [
+          0.015,
+          0.6,
+          0.4
+        ]
+      },
+      {
+        "id": "deck-blk-0-0-0",
+        "role": "deck",
+        "pos": [
+          0.2462,
+          0.0075,
+          0.25
+        ],
+        "size": [
+          0.4775,
+          0.015,
+          0.4
+        ]
+      },
+      {
+        "id": "deck-blk-0-0-1",
+        "role": "deck",
+        "pos": [
+          0.2462,
+          0.5925,
+          0.25
+        ],
+        "size": [
+          0.4775,
+          0.015,
+          0.4
+        ]
+      },
+      {
+        "id": "back-0-0",
+        "role": "back",
+        "pos": [
+          0.2462,
+          0.3,
+          0.4425
+        ],
+        "size": [
+          0.4775,
+          0.57,
+          0.015
+        ]
+      },
+      {
+        "id": "side-blk-1-0-l",
+        "role": "side",
+        "pos": [
+          0.5075,
+          0.3,
+          0.325
+        ],
+        "size": [
+          0.015,
+          0.6,
+          0.25
+        ]
+      },
+      {
+        "id": "side-blk-1-0-r",
+        "role": "side",
+        "pos": [
+          0.985,
+          0.3,
+          0.325
+        ],
+        "size": [
+          0.015,
+          0.6,
+          0.25
+        ]
+      },
+      {
+        "id": "deck-blk-1-0-0",
+        "role": "deck",
+        "pos": [
+          0.7463,
+          0.0075,
+          0.325
+        ],
+        "size": [
+          0.4625,
+          0.015,
+          0.25
+        ]
+      },
+      {
+        "id": "deck-blk-1-0-1",
+        "role": "deck",
+        "pos": [
+          0.7463,
+          0.5925,
+          0.325
+        ],
+        "size": [
+          0.4625,
+          0.015,
+          0.25
+        ]
+      },
+      {
+        "id": "back-1-0",
+        "role": "back",
+        "pos": [
+          0.7463,
+          0.3,
+          0.4425
+        ],
+        "size": [
+          0.4625,
+          0.57,
+          0.015
+        ]
+      },
+      {
+        "id": "shelf-1-0-1",
+        "role": "shelf",
+        "pos": [
+          0.7463,
+          0.3,
+          0.325
+        ],
+        "size": [
+          0.4625,
+          0.015,
+          0.23
+        ]
+      },
+      {
+        "id": "deck-2-m0-0",
+        "role": "deck",
+        "pos": [
+          1.25,
+          0.0075,
+          0.225
+        ],
+        "size": [
+          0.485,
+          0.015,
+          0.45
+        ]
+      },
+      {
+        "id": "deck-2-m0-1",
+        "role": "deck",
+        "pos": [
+          1.25,
+          0.8925,
+          0.225
+        ],
+        "size": [
+          0.485,
+          0.015,
+          0.45
+        ]
+      },
+      {
+        "id": "back-2-0",
+        "role": "back",
+        "pos": [
+          1.25,
+          0.45,
+          0.4425
+        ],
+        "size": [
+          0.485,
+          0.87,
+          0.015
+        ]
+      }
+    ]
+  },
+  "openBoxes": [
+    {
+      "id": "side-2-m0-s4",
+      "role": "side",
+      "pos": [
+        1,
+        0.45,
+        0.225
+      ],
+      "size": [
+        0.015,
+        0.9,
+        0.45
+      ]
+    },
+    {
+      "id": "side-3-m0-s2",
+      "role": "side",
+      "pos": [
+        1.5,
+        0.45,
+        0.225
+      ],
+      "size": [
+        0.015,
+        0.9,
+        0.45
+      ]
+    },
+    {
+      "id": "side-blk-0-0-l",
+      "role": "side",
+      "pos": [
+        0,
+        0.3,
+        0.25
+      ],
+      "size": [
+        0.015,
+        0.6,
+        0.4
+      ]
+    },
+    {
+      "id": "side-blk-0-0-r",
+      "role": "side",
+      "pos": [
+        0.4925,
+        0.3,
+        0.25
+      ],
+      "size": [
+        0.015,
+        0.6,
+        0.4
+      ]
+    },
+    {
+      "id": "deck-blk-0-0-0",
+      "role": "deck",
+      "pos": [
+        0.2462,
+        0.0075,
+        0.25
+      ],
+      "size": [
+        0.4775,
+        0.015,
+        0.4
+      ]
+    },
+    {
+      "id": "deck-blk-0-0-1",
+      "role": "deck",
+      "pos": [
+        0.2462,
+        0.5925,
+        0.25
+      ],
+      "size": [
+        0.4775,
+        0.015,
+        0.4
+      ]
+    },
+    {
+      "id": "back-0-0",
+      "role": "back",
+      "pos": [
+        0.2462,
+        0.3,
+        0.4425
+      ],
+      "size": [
+        0.4775,
+        0.57,
+        0.015
+      ]
+    },
+    {
+      "id": "side-blk-1-0-l",
+      "role": "side",
+      "pos": [
+        0.5075,
+        0.3,
+        0.325
+      ],
+      "size": [
+        0.015,
+        0.6,
+        0.25
+      ]
+    },
+    {
+      "id": "side-blk-1-0-r",
+      "role": "side",
+      "pos": [
+        0.985,
+        0.3,
+        0.325
+      ],
+      "size": [
+        0.015,
+        0.6,
+        0.25
+      ]
+    },
+    {
+      "id": "deck-blk-1-0-0",
+      "role": "deck",
+      "pos": [
+        0.7463,
+        0.0075,
+        0.325
+      ],
+      "size": [
+        0.4625,
+        0.015,
+        0.25
+      ]
+    },
+    {
+      "id": "deck-blk-1-0-1",
+      "role": "deck",
+      "pos": [
+        0.7463,
+        0.5925,
+        0.325
+      ],
+      "size": [
+        0.4625,
+        0.015,
+        0.25
+      ]
+    },
+    {
+      "id": "back-1-0",
+      "role": "back",
+      "pos": [
+        0.7463,
+        0.3,
+        0.4425
+      ],
+      "size": [
+        0.4625,
+        0.57,
+        0.015
+      ]
+    },
+    {
+      "id": "shelf-1-0-1",
+      "role": "shelf",
+      "pos": [
+        0.7463,
+        0.3,
+        0.325
+      ],
+      "size": [
+        0.4625,
+        0.015,
+        0.23
+      ]
+    },
+    {
+      "id": "deck-2-m0-0",
+      "role": "deck",
+      "pos": [
+        1.25,
+        0.0075,
+        0.225
+      ],
+      "size": [
+        0.485,
+        0.015,
+        0.45
+      ]
+    },
+    {
+      "id": "deck-2-m0-1",
+      "role": "deck",
+      "pos": [
+        1.25,
+        0.8925,
+        0.225
+      ],
+      "size": [
+        0.485,
+        0.015,
+        0.45
+      ]
+    },
+    {
+      "id": "back-2-0",
+      "role": "back",
+      "pos": [
+        1.25,
+        0.45,
+        0.4425
+      ],
+      "size": [
+        0.485,
+        0.87,
+        0.015
+      ]
+    }
+  ],
+  "preview": {
+    "kind": "cabinet",
+    "columns": [
+      {
+        "w": 50,
+        "cells": [
+          {
+            "h": 60
+          }
+        ]
+      },
+      {
+        "w": 50,
+        "cells": [
+          {
+            "h": 60,
+            "i": "shelf",
+            "n": 1
+          },
+          {
+            "h": 30,
+            "v": true
+          }
+        ]
+      },
+      {
+        "w": 50,
+        "cells": [
+          {
+            "h": 90
+          }
+        ]
+      }
+    ]
+  }
+}
