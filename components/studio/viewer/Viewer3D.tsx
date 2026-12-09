@@ -7,7 +7,7 @@ import { useCallback, useMemo } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MAX_MODULE_HEIGHT_CM } from "@/lib/studio/document";
 import type { StudioColumn } from "@/lib/studio/document";
-import { boardLabel, buildAssembly, type Box3D } from "@/lib/studio/geometry";
+import { boardLabel, buildAssembly } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
@@ -34,7 +34,7 @@ const Scene = dynamic(() => import("./Scene"), {
   ),
 });
 
-export function Viewer3D({ overrideBoxes }: { overrideBoxes?: Box3D[] } = {}) {
+export function Viewer3D() {
   const doc = useStudioStore((s) => s.doc);
   const mode = useStudioStore((s) => s.renderMode);
   const colorMode = useStudioStore((s) => s.colorMode);
@@ -125,18 +125,16 @@ export function Viewer3D({ overrideBoxes }: { overrideBoxes?: Box3D[] } = {}) {
         doc={doc}
         mode={mode}
         colorMode={colorMode}
-        onToggleBackPanel={mode === "expanded" && !overrideBoxes ? toggleBackPanel : undefined}
-        onToggleBoard={mode === "expanded" && !overrideBoxes ? toggleRemovedBoard : undefined}
-        overrideBoxes={overrideBoxes}
+        onToggleBackPanel={mode === "expanded" ? toggleBackPanel : undefined}
+        onToggleBoard={mode === "expanded" ? toggleRemovedBoard : undefined}
       />
 
       {/* View toggles float over the 3D pane, next to what they change. */}
       <ViewToolbar
-        showRender={!overrideBoxes}
         className="absolute top-3 right-3 z-10"
       />
 
-      {mode === "expanded" && !overrideBoxes && (
+      {mode === "expanded" && (
         <div className="pointer-events-auto absolute top-[68px] right-3 z-10 flex flex-col gap-1.5">
           {/* Back panels visibility menu */}
           <Popover>

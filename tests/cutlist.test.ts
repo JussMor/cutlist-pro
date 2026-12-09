@@ -29,7 +29,9 @@ import {
   withoutRemovedBoards,
   type Box3D,
 } from "@/lib/studio/geometry";
+import { convertLegacy, legacyModeOf, migrateStudioDocument } from "@/lib/studio/migrate";
 import { buildStudioPreview } from "@/lib/studio/preview";
+import { applyStarter } from "@/lib/studio/starters";
 
 import { GRID_FIXTURES } from "./fixtures";
 import { expectGolden } from "./golden";
@@ -244,6 +246,91 @@ test("faces: with every face on, nothing changes", () => {
   const allOn = { left: true, right: true, top: true, bottom: true, back: true };
   const same = { ...base, spans: [], columns: base.columns.map((c) => ({ ...c, cells: c.cells.map((x) => ({ ...x, faces: allOn })) })) };
   assert.deepEqual(describeBoxes(buildAssembly(same)), describeBoxes(buildAssembly(base)));
+});
+
+// ── Phase 3: starters and migration ─────────────────────────────────────────
+const blank = () => ({ ...fixture("empty"), globals: { depth: 45, thickness: 18, overhang: 0 } });
+const cut = (d: Parameters<typeof computeDespiece>[0]) =>
+  computeDespiece(d).panels.map((p) => `${p.role} ${p.width}x${p.height}x${p.thickness} q${p.qty}`);
+
+test("starters: desk, door and column are one tap and plain blocks", () => {
+  const desk = applyStarter(blank(), "desk");
+  assert.deepEqual(triple(assemblyBounds(buildAssembly(desk)).size), [1.4, 0.75, 0.7]);
+  assert.deepEqual(cut(desk), ["vertical-side 70x72.5x1.8 q2", "fixed-panel 70x140x2.5 q1"]);
+
+  // An 82.5 x 203 cm leaf, 40 mm thick, minus the 3 mm reveal.
+  assert.deepEqual(cut(applyStarter(blank(), "door")), ["door 82.2x202.7x4 q1"]);
+
+  // Cladding around a 30 x 30 cm pillar: clear space inside is exactly 30 cm wide.
+  const column = applyStarter(blank(), "column");
+  const sides = buildAssembly(column).filter((b) => b.role === "side");
+  assert.equal(sides.length, 2);
+  assert.ok(near(Math.max(...sides.map((b) => lo(b, 0))) - Math.min(...sides.map((b) => hi(b, 0))), 0.3));
+  assert.deepEqual(cut(column), [
+    "vertical-side 31.8x250x1.8 q2",
+    "back-panel 30x250x1.8 q1",
+    "fixed-panel 29.7x249.7x1.8 q1",
+  ]);
+
+  for (const d of [desk, column]) {
+    assert.equal(d.schemaVersion, 2);
+    assert.equal(d.furnitureMode, undefined);
+    assert.equal(d.columns.length, 1);
+  }
+});
+
+test("migration: a cabinet only loses the mode fields, and it is idempotent", () => {
+  const stored = {
+    ...fixture("wardrobe-fronts"),
+    furnitureMode: "cabinet" as const,
+    deskConfig: DESK_DEFAULTS,
+    doorConfig: DOOR_DEFAULTS,
+    columnConfig: COLUMN_DEFAULTS,
+  };
+  const once = migrateStudioDocument(stored);
+  assert.equal(once.schemaVersion, 2);
+  for (const key of ["furnitureMode", "deskConfig", "doorConfig", "columnConfig"]) {
+    assert.ok(!(key in once), `${key} is dropped`);
+  }
+  assert.deepEqual(once.columns, stored.columns);
+  assert.deepEqual(computeDespiece(once), computeDespiece(fixture("wardrobe-fronts")));
+  assert.equal(migrateStudioDocument(once), once, "second run returns the same object");
+});
+
+test("migration: an old desk, door or column project is left as stored until converted", () => {
+  const stored = {
+    ...fixture("wardrobe-fronts"),
+    furnitureMode: "desk" as const,
+    deskConfig: { ...DESK_DEFAULTS, width: 160, depth: 60, height: 72 },
+    doorConfig: DOOR_DEFAULTS,
+    columnConfig: COLUMN_DEFAULTS,
+  };
+  assert.equal(legacyModeOf(stored), "desk");
+  assert.equal(migrateStudioDocument(stored), stored, "untouched");
+  assert.equal(buildStudioPreview(stored).kind, "desk", "list thumbnail still shows the desk");
+
+  const converted = convertLegacy(stored);
+  assert.equal(legacyModeOf(converted), null);
+  assert.equal(converted.furnitureMode, undefined);
+  assert.equal(converted.id, stored.id);
+  assert.deepEqual(triple(assemblyBounds(buildAssembly(converted)).size), [1.6, 0.72, 0.6]);
+
+  const door = convertLegacy({ ...stored, furnitureMode: "door", doorConfig: { ...DOOR_DEFAULTS, tapaMarco: true } });
+  assert.deepEqual(cut(door), [
+    "door 82.2x202.7x4 q1",
+    "fixed-panel 7x203x1.2 q4",
+    "fixed-panel 96.5x7x1.2 q2",
+  ]);
+});
+
+test("thumbnail preview: switched-off boards and the top are carried", () => {
+  const preview = buildStudioPreview(applyStarter(blank(), "desk"));
+  assert.equal(preview.kind, "cabinet");
+  if (preview.kind !== "cabinet") return;
+  assert.equal(preview.top, 2.5);
+  assert.equal(preview.columns[0].cells[0].x, "tbk");
+  // A plain cabinet preview is unchanged (the golden files check this too).
+  assert.ok(!("top" in buildStudioPreview(fixture("wardrobe-fronts"))));
 });
 
 test("project names: placeholders are rejected", () => {

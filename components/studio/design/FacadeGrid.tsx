@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowUpDown, Link, Unlink } from "lucide-react";
+import { ArrowUpDown, DoorClosed, Link, RectangleVertical, Table2, Unlink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { cellFront, MAX_MODULE_HEIGHT_CM } from "@/lib/studio/document";
-import type { StudioCell, StudioColumn } from "@/lib/studio/document";
+import type { CellFace, StudioCell, StudioColumn } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
+import type { StarterKind } from "@/lib/studio/starters";
 import { useStudioStore } from "@/store/studioStore";
 
 import { AddAffordance } from "./AddAffordance";
@@ -85,6 +86,18 @@ function computeCellTopOffsets(
   return result;
 }
 
+/** True when the user switched this board off on the block (see StudioCell.faces). */
+const faceOff = (cell: StudioCell | undefined, face: CellFace) =>
+  cell?.active !== false && cell?.faces?.[face] === false;
+const sideOff = (col: StudioColumn, face: "left" | "right") =>
+  col.cells.length > 0 && col.cells.every((cell) => cell.active === false || faceOff(cell, face));
+
+const STARTERS: { kind: StarterKind; label: string; Icon: typeof Link }[] = [
+  { kind: "desk", label: "Escritorio", Icon: Table2 },
+  { kind: "door", label: "Puerta", Icon: DoorClosed },
+  { kind: "column", label: "Columna", Icon: RectangleVertical },
+];
+
 export function FacadeGrid() {
   const doc = useStudioStore((s) => s.doc);
   const selection = useStudioStore((s) => s.selection);
@@ -93,6 +106,7 @@ export function FacadeGrid() {
   const addColumn = useStudioStore((s) => s.addColumn);
   const addCell = useStudioStore((s) => s.addCellToColumn);
   const clearSelection = useStudioStore((s) => s.clearSelection);
+  const applyStarter = useStudioStore((s) => s.applyStarter);
   const toggleMergedDeck = useStudioStore((s) => s.toggleMergedDeck);
   const toggleOpenJoint = useStudioStore((s) => s.toggleOpenJoint);
   const toggleSpanningFront = useStudioStore((s) => s.toggleSpanningFront);
@@ -104,6 +118,7 @@ export function FacadeGrid() {
   const spanningFronts = doc.globals.spanningFronts ?? [];
   const mergedDecks = doc.globals.mergedDecks ?? [];
   const openJoints = doc.globals.openJoints ?? [];
+  const hasTopSpan = (doc.spans ?? []).some((s) => s.kind === "top");
 
   if (doc.columns.length === 0) {
     return (
@@ -122,6 +137,24 @@ export function FacadeGrid() {
           Empieza con una columna. Luego agrega secciones encima o columnas a
           los lados.
         </p>
+        {/* One-tap starting points. They insert ordinary blocks. */}
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Empezar con">
+          {STARTERS.map(({ kind, label, Icon }) => (
+            <button
+              key={kind}
+              type="button"
+              data-testid={`starter-${kind}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                applyStarter(kind);
+              }}
+              className="flex h-11 items-center gap-2 rounded-full bg-[#242221] px-4 text-sm font-medium text-[#e7e4df] transition-colors hover:bg-[#2f2d2b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
+            >
+              <Icon className="size-4 text-[#ffb800]" />
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
     );
   }
@@ -184,6 +217,10 @@ export function FacadeGrid() {
         const ownsLeft = !prevCol || h > columnHeight(prevCol);
         const ownsRight = !nextCol || h >= columnHeight(nextCol);
         const upright = `${UPRIGHT_PX}px solid ${pal.frame}`;
+        // A board the user switched off on every block of the joint is not drawn.
+        const noUpright = `${UPRIGHT_PX}px solid transparent`;
+        const leftOff = sideOff(col, "left") && (!prevCol || sideOff(prevCol, "right"));
+        const rightOff = sideOff(col, "right") && (!nextCol || sideOff(nextCol, "left"));
 
         return (
           <div key={col.id} className="relative flex flex-col items-center gap-2">
@@ -198,12 +235,17 @@ export function FacadeGrid() {
               className="relative flex flex-col-reverse"
               style={{
                 paddingInline: COLUMN_PAD_PX,
-                borderLeft: ownsLeft ? upright : undefined,
-                borderRight: ownsRight ? upright : undefined,
+                borderLeft: ownsLeft ? (leftOff ? noUpright : upright) : undefined,
+                borderRight: ownsRight ? (rightOff ? noUpright : upright) : undefined,
               }}
             >
               {/* Floor deck (first child = bottom in a reversed column) */}
-              <div style={{ height: DECK_PX, background: pal.frame }} />
+              <div
+                style={{
+                  height: DECK_PX,
+                  background: faceOff(col.cells[0], "bottom") ? "transparent" : pal.frame,
+                }}
+              />
               {(() => {
                 const elements: React.ReactNode[] = [];
                 let cumH = 0;
@@ -274,6 +316,10 @@ export function FacadeGrid() {
                       selected={selSet.has(cell.id)}
                       onSelect={toggleSelect}
                       hideFront={spanHideSet.has(cell.id)}
+                      deckAbove={
+                        !faceOff(cell, "top") ||
+                        (col.cells[idx + 1] ? !faceOff(col.cells[idx + 1], "bottom") : hasTopSpan)
+                      }
                       onToggleSubGridCell={toggleSubGridCell}
                       widthPx={widthPx}
                       pxPerCm={scale}

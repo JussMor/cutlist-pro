@@ -31,7 +31,11 @@ function describe(preview: StudioPreview | undefined): string {
 
 function cabinetShapes(
   columns: { w: number; cells: PreviewCell[] }[],
+  topSpan = 0,
 ): { shapes: Shape[]; width: number; height: number } {
+  // A board switched off in every cell of a column (see PreviewCell.x).
+  const allOff = (i: number, face: string) =>
+    !columns[i] || columns[i].cells.every((c) => c.v || c.x?.includes(face));
   const heights = columns.map((c) => c.cells.reduce((sum, cell) => sum + cell.h, 0));
   const width = columns.reduce((sum, c) => sum + c.w, 0);
   const height = Math.max(...heights, 1);
@@ -52,16 +56,19 @@ function cabinetShapes(
   let x = 0;
   columns.forEach((col, i) => {
     const left = Math.max(heights[i], i > 0 ? heights[i - 1] : 0);
-    rect(x - t / 2, 0, t, left);
-    if (i === columns.length - 1) rect(x + col.w - t / 2, 0, t, heights[i]);
+    if (!(allOff(i, "l") && (i === 0 || allOff(i - 1, "r")))) rect(x - t / 2, 0, t, left);
+    if (i === columns.length - 1 && !allOff(i, "r")) rect(x + col.w - t / 2, 0, t, heights[i]);
 
     const x0 = x + t / 2 + g;
     const innerW = col.w - t - 2 * g;
     let y = 0;
-    rect(x0, 0, innerW, d); // floor deck
-    col.cells.forEach((cell) => {
+    if (!col.cells[0]?.x?.includes("b")) rect(x0, 0, innerW, d); // floor deck
+    col.cells.forEach((cell, ci) => {
       const top = y + cell.h;
-      rect(x0, top - d, innerW, d); // deck above this cell
+      const above = col.cells[ci + 1];
+      // The deck above stays while either block wants it; a top span replaces the last one.
+      const deckOff = cell.x?.includes("t") && (!above || above.x?.includes("b"));
+      if (!deckOff && !(topSpan > 0 && !above)) rect(x0, top - d, innerW, d);
       const cy0 = y + d + g;
       const ch = cell.h - d - 2 * g - (y === 0 ? 0 : 0);
       if (!cell.v && ch > 0) {
@@ -78,7 +85,7 @@ function cabinetShapes(
             rect(x0, cy0, innerW, ch);
             if (cell.f === "left") dot(x0 + innerW - r * 2.4, cy0 + ch * 0.5, r);
             else if (cell.f === "right") dot(x0 + r * 2.4, cy0 + ch * 0.5, r);
-            else dot(x0 + innerW / 2, cy0 + r * 2.4, r);
+            else if (cell.f !== "panel") dot(x0 + innerW / 2, cy0 + r * 2.4, r);
           }
         } else if (cell.i === "drawer") {
           const n = Math.min(cell.n ?? 1, 8);
@@ -92,12 +99,15 @@ function cabinetShapes(
           }
         } else {
           // Open compartment: thin outline, plus a hint of what is inside.
+          // A block that lost part of its box is not outlined.
           const sw = d * 0.45;
-          rect(x0 + sw / 2, cy0 + sw / 2, innerW - sw, ch - sw, {
-            fill: "none",
-            stroke: "currentColor",
-            strokeWidth: sw,
-          });
+          if (!cell.x) {
+            rect(x0 + sw / 2, cy0 + sw / 2, innerW - sw, ch - sw, {
+              fill: "none",
+              stroke: "currentColor",
+              strokeWidth: sw,
+            });
+          }
           const n = Math.min(cell.n ?? 1, 6);
           if (cell.i === "shelf") {
             for (let k = 1; k <= n; k += 1) {
@@ -116,6 +126,8 @@ function cabinetShapes(
     });
     x += col.w;
   });
+  // Board laid over the whole piece (desk top, counter).
+  if (topSpan > 0) rect(-t / 2, height - Math.max(topSpan, d), width + t, Math.max(topSpan, d));
   return { shapes, width, height };
 }
 
@@ -186,7 +198,7 @@ export function ProjectThumbnail({
   }
 
   const { shapes, width, height } =
-    preview.kind === "cabinet" ? cabinetShapes(preview.columns) : singleShapes(preview);
+    preview.kind === "cabinet" ? cabinetShapes(preview.columns, preview.top) : singleShapes(preview);
   const scale = FIT / Math.max(width, height, 1);
   const tx = (VIEW - width * scale) / 2;
   const ty = (VIEW + height * scale) / 2;

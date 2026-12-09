@@ -155,7 +155,6 @@ export default function Scene({
   colorMode,
   onToggleBackPanel,
   onToggleBoard,
-  overrideBoxes,
 }: {
   doc: StudioDocument;
   mode: RenderMode;
@@ -163,7 +162,6 @@ export default function Scene({
   onToggleBackPanel?: (key: string) => void;
   /** Long-press on any board in the exploded view removes it or puts it back. */
   onToggleBoard?: (key: string) => void;
-  overrideBoxes?: Box3D[];
 }) {
   const hiddenSet = useMemo(
     () => new Set(doc.globals.hiddenBackPanels ?? []),
@@ -176,7 +174,6 @@ export default function Scene({
   );
 
   const boxes = useMemo(() => {
-    if (overrideBoxes) return overrideBoxes.map(mirrorForView);
     // Expanded shows the cabinet disassembled with the doors flat (closed), so
     // it builds closed geometry and then explodes it; only "open" swings doors.
     const all = buildAssembly(doc, mode === "open" ? "open" : "closed");
@@ -184,7 +181,7 @@ export default function Scene({
     // they can be put back; the assembled views show the piece as built.
     const laid = mode === "expanded" ? expandAssembly(all) : withoutRemovedBoards(doc, all);
     return laid.map(mirrorForView);
-  }, [doc, mode, overrideBoxes]);
+  }, [doc, mode]);
 
   const labeledBoxes = useMemo(() => {
     if (mode !== "expanded") return [];

@@ -254,7 +254,7 @@
 <polygon points="804,879 795,873 795,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>
 <rect x="810" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#f4b450" stroke-width="1.5"/>
 <text x="824" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">3</tspan><tspan dx="7">One builder</tspan></text>
-<text x="1028" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">3-4 days</text>
+<text x="1028" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">built</text>
 <text x="824" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">one-tap starters,</text>
 <text x="824" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">modes removed</text>
 <polygon points="1056,879 1047,873 1047,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>

@@ -14,7 +14,6 @@ import { isValidStudioTitle } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
-import { FurnitureModeSelector } from "./FurnitureModeSelector";
 import { StudioTabs } from "./StudioTabs";
 
 export function StudioTopNav() {
@@ -237,7 +236,6 @@ export function StudioTopNav() {
         <div className="flex items-center justify-between gap-2">
           <StudioTabs />
           {statusNode}
-          {activeTab === "design" && <FurnitureModeSelector />}
         </div>
       </div>
 
@@ -254,7 +252,6 @@ export function StudioTopNav() {
           {moreMenu}
         </div>
         <StudioTabs />
-        {activeTab === "design" && <FurnitureModeSelector />}
         <div className="ml-auto flex items-center gap-2">
           {statusNode}
           {saveButton}

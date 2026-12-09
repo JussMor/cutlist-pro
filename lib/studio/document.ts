@@ -207,6 +207,10 @@ export interface StudioDocument {
   manualPanels: ManualPanel[];
   bandingOverrides?: BandingMap; // keyed by StudioPanel.key — user overrides for auto panels
   spans?: StudioSpan[];
+  /** 2 = one builder (blocks, faces, spans). Missing = saved before it; see migrate.ts. */
+  schemaVersion?: 2;
+  // The four fields below belong to the old Desk / Door / Column modes. They
+  // are only read by migrate.ts and are never written again.
   furnitureMode?: StudioFurnitureMode;
   deskConfig?: DeskConfig;
   doorConfig?: DoorConfig;
@@ -225,7 +229,7 @@ export const DEFAULT_GLOBALS: StudioGlobals = {
 };
 
 let counter = 0;
-function genId(prefix: string): string {
+export function genId(prefix: string): string {
   counter += 1;
   return `${prefix}-${Date.now().toString(36)}-${counter}`;
 }
@@ -270,6 +274,7 @@ export function createStudioDocument(title = ""): StudioDocument {
     columns: [],
     globals: { ...DEFAULT_GLOBALS },
     manualPanels: [],
+    schemaVersion: 2,
     createdAt: now,
     updatedAt: now,
   };

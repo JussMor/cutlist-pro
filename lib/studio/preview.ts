@@ -7,12 +7,14 @@
  * rendered as SVG by components/studio/projects/ProjectThumbnail.tsx.
  */
 import {
+  CELL_FACES,
   cellFront,
   cellInterior,
   type CellFront,
   type CellInterior,
   type StudioDocument,
 } from "./document";
+import { legacyModeOf } from "./migrate";
 
 export interface PreviewCell {
   /** Height in cm. */
@@ -25,6 +27,8 @@ export interface PreviewCell {
   n?: number;
   /** True when the cell is a hole (active === false). */
   v?: true;
+  /** Carcass boards switched off: any of l, r, t, b, k (back). */
+  x?: string;
 }
 
 export interface PreviewColumn {
@@ -35,7 +39,14 @@ export interface PreviewColumn {
 }
 
 export type StudioPreview =
-  | { kind: "cabinet"; columns: PreviewColumn[] }
+  | {
+      kind: "cabinet";
+      columns: PreviewColumn[];
+      /** Top board over the piece: thickness in cm. */
+      top?: number;
+      /** Plinth height in cm. */
+      plinth?: number;
+    }
   | {
       kind: "desk";
       w: number;
@@ -59,7 +70,8 @@ const num = (value: unknown, fallback: number) =>
 /** Never throws: a malformed document yields an empty cabinet preview. */
 export function buildStudioPreview(doc: StudioDocument): StudioPreview {
   try {
-    const mode = doc.furnitureMode ?? "cabinet";
+    // Only a project still saved in an old mode is drawn from its config.
+    const mode = legacyModeOf(doc) ?? "cabinet";
 
     if (mode === "desk" && doc.deskConfig) {
       const d = doc.deskConfig;
@@ -106,10 +118,20 @@ export function buildStudioPreview(doc: StudioDocument): StudioPreview {
         if (interior === "shelf") out.n = Math.max(1, cell.shelfCount ?? 1);
         if (interior === "divider") out.n = Math.max(1, cell.dividerCount ?? 1);
         if (cell.active === false) out.v = true;
+        // Only boards the user switched off on this block (cell.faces).
+        const off = CELL_FACES.filter((f) => cell.faces?.[f] === false)
+          .map((f) => (f === "back" ? "k" : f[0]))
+          .join("");
+        if (off && cell.active !== false) out.x = off;
         return out;
       }),
     }));
-    return { kind: "cabinet", columns };
+    const preview: StudioPreview = { kind: "cabinet", columns };
+    const top = (doc.spans ?? []).find((s) => s.kind === "top");
+    const plinth = (doc.spans ?? []).find((s) => s.kind === "plinth");
+    if (top) preview.top = num(top.thickness, num(doc.globals?.thickness, 18)) / 10;
+    if (plinth) preview.plinth = num(plinth.height, 10);
+    return preview;
   } catch {
     return { kind: "cabinet", columns: [] };
   }

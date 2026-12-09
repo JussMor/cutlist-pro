@@ -47,6 +47,7 @@ export function GridCell({
   selected,
   onSelect,
   hideFront,
+  deckAbove = true,
   onToggleSubGridCell,
   widthPx,
   pxPerCm,
@@ -56,6 +57,8 @@ export function GridCell({
   selected: boolean;
   onSelect: (id: string, additive: boolean) => void;
   hideFront?: boolean;
+  /** False when the board above this block is switched off. */
+  deckAbove?: boolean;
   onToggleSubGridCell?: (cellId: string, row: number, col: number) => void;
   widthPx: number;
   pxPerCm: number;
@@ -70,6 +73,10 @@ export function GridCell({
   const showFront = !isVoid && !cell.subgrid && !hideFront && front !== "none";
   const showInterior = !isVoid && !cell.subgrid;
   // A block with its own size: outline its real footprint inside the column.
+  // A block that lost a board of its box is not outlined as a closed box.
+  const openBox = (["left", "right", "top", "bottom"] as const).some(
+    (f) => cell.faces?.[f] === false,
+  );
   const own = isIndependentCell(cell);
   const ownFrac =
     own && cell.width != null && widthPx > 0
@@ -104,7 +111,7 @@ export function GridCell({
         // The top edge of every cell is the deck above it.
         borderTop: isVoid
           ? `${DECK_PX}px dashed #4a4744`
-          : `${DECK_PX}px solid ${pal.frame}`,
+          : `${DECK_PX}px solid ${deckAbove ? pal.frame : "transparent"}`,
       }}
       className={cn(
         "relative block shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
@@ -241,7 +248,7 @@ export function GridCell({
             </div>
           )}
 
-          {interior !== "drawer" && (
+          {interior !== "drawer" && !openBox && (
             // Open compartment: a thin outline, like a box seen from the front.
             <div
               className="absolute inset-x-0 inset-y-1.5 border-[1.5px]"

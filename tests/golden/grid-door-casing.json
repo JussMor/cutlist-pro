@@ -266,7 +266,8 @@
         "cells": [
           {
             "h": 203,
-            "f": "left"
+            "f": "left",
+            "x": "lrtbk"
           }
         ]
       }

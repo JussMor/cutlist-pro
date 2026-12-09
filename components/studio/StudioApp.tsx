@@ -3,11 +3,13 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
+import { legacyModeOf } from "@/lib/studio/migrate";
 import { getActiveStudioDocId, useStudioStore } from "@/store/studioStore";
 
 import { StudioTopNav } from "./StudioTopNav";
 import { CutlistPane } from "./cutlist/CutlistPane";
 import { DesignPane } from "./design/DesignPane";
+import { LegacyNotice } from "./design/LegacyNotice";
 
 const PROJECTS_ROUTE = "/studio/projects";
 
@@ -15,6 +17,7 @@ export function StudioApp({ documentId }: { documentId?: string }) {
   const router = useRouter();
   const activeTab = useStudioStore((s) => s.activeTab);
   const load = useStudioStore((s) => s.load);
+  const legacyMode = useStudioStore((s) => legacyModeOf(s.doc));
 
   useEffect(() => {
     if (documentId) {
@@ -54,7 +57,14 @@ export function StudioApp({ documentId }: { documentId?: string }) {
     <div className="flex h-screen flex-col bg-[#121110] text-[#e7e4df]">
       <StudioTopNav />
       <div className="min-h-0 flex-1">
-        {activeTab === "design" ? <DesignPane /> : <CutlistPane />}
+        {/* A design made with the old Desk / Door / Column mode: offer to rebuild it. */}
+        {legacyMode ? (
+          <LegacyNotice mode={legacyMode} />
+        ) : activeTab === "design" ? (
+          <DesignPane />
+        ) : (
+          <CutlistPane />
+        )}
       </div>
     </div>
   );

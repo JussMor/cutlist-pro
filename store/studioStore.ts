@@ -7,14 +7,8 @@ import {
   saveStudioDoc,
   type StudioDocRecord,
 } from "@/lib/api/client";
-import {
-  DESK_DEFAULTS,
-  DOOR_DEFAULTS,
-  COLUMN_DEFAULTS,
-  type DeskConfig,
-  type DoorConfig,
-  type ColumnConfig,
-} from "@/lib/studio/furnitureGeometry";
+import { convertLegacy, migrateStudioDocument } from "@/lib/studio/migrate";
+import { applyStarter as applyStarterMut, type StarterKind } from "@/lib/studio/starters";
 import {
   addCell as addCellMut,
   addColumn as addColumnMut,
@@ -47,7 +41,6 @@ import {
   type SpanKind,
   type StudioSpan,
   type ManualPanel,
-  type StudioFurnitureMode,
   type StudioColumn,
   type StudioDocument,
   type StudioGlobals,
@@ -56,16 +49,13 @@ import {
 export type StudioTab = "design" | "cutlist";
 export type RenderMode = "closed" | "open" | "expanded";
 export type ColorMode = "colored" | "uncolored";
-export type FurnitureMode = StudioFurnitureMode;
 
-export type { DeskConfig, DoorConfig, ColumnConfig };
 
 interface StudioState {
   doc: StudioDocument;
   activeTab: StudioTab;
   renderMode: RenderMode;
   colorMode: ColorMode;
-  furnitureMode: FurnitureMode;
   selection: string[]; // selected cell ids
   saving: boolean;
   publishedAt?: number;
@@ -73,15 +63,12 @@ interface StudioState {
   setActiveTab: (tab: StudioTab) => void;
   setRenderMode: (mode: RenderMode) => void;
   setColorMode: (mode: ColorMode) => void;
-  setFurnitureMode: (mode: FurnitureMode) => void;
+  /** Fill the empty piece with a one-tap starting point. */
+  applyStarter: (kind: StarterKind) => void;
+  /** Rebuild an old Desk / Door / Column design from blocks (see migrate.ts). */
+  convertLegacy: () => void;
   setTitle: (title: string) => void;
 
-  deskConfig: DeskConfig;
-  doorConfig: DoorConfig;
-  columnConfig: ColumnConfig;
-  setDeskConfig: (cfg: DeskConfig) => void;
-  setDoorConfig: (cfg: DoorConfig) => void;
-  setColumnConfig: (cfg: ColumnConfig) => void;
 
   setSelection: (ids: string[]) => void;
   toggleSelect: (id: string, additive: boolean) => void;
@@ -161,20 +148,15 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   activeTab: "design",
   renderMode: "open",
   colorMode: "colored",
-  furnitureMode: "cabinet",
   selection: [],
   saving: false,
-  deskConfig: DESK_DEFAULTS,
-  doorConfig: DOOR_DEFAULTS,
-  columnConfig: COLUMN_DEFAULTS,
 
   setActiveTab: (activeTab) => set({ activeTab }),
   setRenderMode: (renderMode) => set({ renderMode }),
   setColorMode: (colorMode) => set({ colorMode }),
-  setFurnitureMode: (furnitureMode) => set({ furnitureMode }),
-  setDeskConfig: (deskConfig) => set({ deskConfig }),
-  setDoorConfig: (doorConfig) => set({ doorConfig }),
-  setColumnConfig: (columnConfig) => set({ columnConfig }),
+  applyStarter: (kind) =>
+    set((s) => ({ doc: applyStarterMut(s.doc, kind), selection: [] })),
+  convertLegacy: () => set((s) => ({ doc: convertLegacy(s.doc), selection: [] })),
   setTitle: (title) =>
     set((s) => ({ doc: { ...s.doc, title, updatedAt: Date.now() } })),
 
@@ -244,10 +226,6 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       clearActiveStudioDocId();
       return {
         doc: createStudioDocument(title),
-        furnitureMode: "cabinet",
-        deskConfig: DESK_DEFAULTS,
-        doorConfig: DOOR_DEFAULTS,
-        columnConfig: COLUMN_DEFAULTS,
         selection: [],
         publishedAt: undefined,
       };
@@ -260,13 +238,12 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       if (getActiveStudioDocId() === id) clearActiveStudioDocId();
       return false;
     }
-    const doc = { ...record.document, manualPanels: record.document.manualPanels ?? [] };
+    const doc = migrateStudioDocument({
+      ...record.document,
+      manualPanels: record.document.manualPanels ?? [],
+    });
     set({
       doc,
-      furnitureMode: doc.furnitureMode ?? "cabinet",
-      deskConfig: doc.deskConfig ?? DESK_DEFAULTS,
-      doorConfig: doc.doorConfig ?? DOOR_DEFAULTS,
-      columnConfig: doc.columnConfig ?? COLUMN_DEFAULTS,
       publishedAt: record.publishedAt,
       selection: [],
     });
@@ -309,10 +286,6 @@ function toRecord(state: StudioState): StudioDocRecord {
   const document: StudioDocument = {
     ...state.doc,
     title: normalizeStudioTitle(state.doc.title),
-    furnitureMode: state.furnitureMode,
-    deskConfig: state.deskConfig,
-    doorConfig: state.doorConfig,
-    columnConfig: state.columnConfig,
     updatedAt: now,
   };
   return {

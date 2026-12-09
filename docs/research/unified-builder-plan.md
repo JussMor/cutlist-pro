@@ -266,11 +266,22 @@ Durations are my estimates for one developer and are **assumptions**.
 | **0. Safety net** | Test runner (`npm test`). Golden cut lists for sample grid documents and for the three legacy generators. Production mode count. | Golden files pass on the current code. **Done.** |
 | **1. Free blocks** | The two user requests. Own `width`, `depth`, and `align` per block. "Dejar hueco" next to "Eliminar". `removedBoards` with the "Piezas" list and "Piezas quitadas". Three measure tiles in the inspector. | Golden files are byte-identical. New golden files cover independent blocks and removed boards. Both requests work on a phone. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
 | **2. Faces, fixed front, spans** | `faces`, `front: "panel"`, `frontSpec.thickness`, `spans`, `cellFaces()`, the `fixed-panel` role. Five "Caja" chips in the block inspector. "+ Tapa", "+ Zócalo", "+ Marco" chips for the whole piece. | Golden files are byte-identical. A desk, a door, and a column cladding can each be built from blank. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
-| **3. One builder** (3-4 days) | Starter presets. Remove the mode selector and the three panes. `migrate.ts` and `schemaVersion`. Preview builder on the unified model. | Each starter builds in one tap. `furnitureMode` is no longer written. |
+| **3. One builder** | Three starter chips on the empty canvas ("Escritorio", "Puerta", "Columna"). Mode selector and the three panes removed. `migrate.ts` and `schemaVersion`. Thumbnails and the 2D drawing show switched-off boards. | Each starter builds in one tap. `furnitureMode` is no longer written. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
 | **4. Cleanup** (1-2 days) | Delete the legacy generators and fields. Remove the read-only guard after a zero count. | `grep furnitureMode` returns only `migrate.ts`. |
 | **5. Later, optional** | Plan-view corners through a `turn` flag on a column, shown as an unfolded facade. Fit-to-total-width. Unsupported-board warning. | Scoped separately. |
 
 Every phase is shippable by itself. Phase 1 delivers the user's two requests before any mode is removed.
+
+### Phase 3 as built: differences from Sections 4 and 7
+
+- A legacy desk, door, or column project opens on a notice with one button, "Convertir a bloques". Section 7 planned a read-only view.
+- The conversion carries the main sizes. It drops the desk apron, modesty panel, square legs, and leg inset; the door style, rails, and gaps; the column shelves, drawers, and partial sides.
+- The stored legacy project changes only when the user saves after converting.
+- The project list still draws an unconverted legacy project from its old config.
+- Starters appear only on an empty canvas. They are three: desk, door, column. A cabinet starts from the "+" button.
+- `lib/studio/furnitureGeometry.ts` stays until Phase 4. Its types are read by `migrate.ts` and its generators by the legacy golden tests.
+- The 2D drawing hides a side only when every block of that column has it switched off.
+- The production count of legacy projects is re-run on the day of the deploy.
 
 ### Phase 2 as built: differences from Sections 5 and 6
 
