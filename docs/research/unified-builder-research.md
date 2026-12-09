@@ -174,7 +174,7 @@ Direct manipulation adds a fourth point. Users act on the visible object and see
 
 **Inference:** G2 follows the split operation in Section 2 [7]. G3 follows the direct-manipulation definition [27].
 
-**Status, Dec. 9, 2026:** G1, G2, and G3 are deployed to production. The plan document lists them under "Control fixes after phase 5". The depth options A and B are built and tested locally as "Phase 6" in the plan document, with one difference: a side of the piece carries the depth, not a single column.
+**Status, Dec. 9, 2026:** G1, G2, and G3 are deployed to production. The plan document lists them under "Control fixes after phase 5". The depth options A and B are deployed as "Phase 6" in the plan document, with one difference: a side of the piece carries the depth, not a single column.
 
 ### 8.4 Not verified in this round
 

@@ -319,7 +319,7 @@ Decisions and limits:
 
 ### Phase 6 as built: the top view (Dec. 9, 2026)
 
-The owner reported that shapes work in width and height and have no equal tool in depth. Section 8 of the research document holds the findings. This phase is options A and B of that section. **Built and tested locally. Not committed or deployed.**
+The owner reported that shapes work in width and height and have no equal tool in depth. Section 8 of the research document holds the findings. This phase is options A and B of that section. **Deployed to production, Dec. 9, 2026** (commit `76061ea`, frontend version `42eb91dc`).
 
 What the user sees:
 
