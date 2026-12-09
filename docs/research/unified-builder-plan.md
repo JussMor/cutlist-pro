@@ -301,7 +301,7 @@ Support check (`lib/studio/checks.ts`):
 
 ### Control fixes after phase 5 (Dec. 9, 2026)
 
-The owner tested phases 1 to 5 and raised three control problems. The findings and sources are in Section 8 of the research document. **Built and tested locally. Not committed or deployed.**
+The owner tested phases 1 to 5 and raised three control problems. The findings and sources are in Section 8 of the research document. **Deployed to production, Dec. 9, 2026.**
 
 | Point | Before | Now |
 |---|---|---|
