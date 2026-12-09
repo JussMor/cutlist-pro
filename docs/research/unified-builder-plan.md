@@ -317,6 +317,36 @@ Decisions and limits:
 - The model did not change. No saved project is affected, and the cut-list tests are unchanged.
 - The depth work (top view, "Recta", "L", "U") is not started.
 
+### Phase 6 as built: the top view (Dec. 9, 2026)
+
+The owner reported that shapes work in width and height and have no equal tool in depth. Section 8 of the research document holds the findings. This phase is options A and B of that section. **Built and tested locally. Not committed or deployed.**
+
+What the user sees:
+
+- A "Planta" strip under the front view: the piece seen from above. Each side is a rectangle with its length and depth. The thick edge is the side the fronts are on.
+- Three chips: "Recta", "L", "U". One tap sets the shape.
+- A tap on a side opens two tiles: "Largo" and "Fondo".
+- The strip steps aside while a block is selected.
+
+Decisions:
+
+- **A side, not a column, carries a depth** (`StudioColumn.depth`, read through `runDepthCm()`). The first side uses the depth of the piece. A later side follows the piece until it gets its own depth. A depth per column inside one straight side is not built; a block's own Depth tile covers that case.
+- **Shape presets place corners at the ends** (`setPlanShape()`). L turns before the last column. U turns after the first and before the last. A piece with too few columns gets a copy of its end column as the new side, 60 cm long. Going back to "Recta" keeps every column.
+- **The first side of a U is made longer by the depth of the middle side.** The end of a side stands behind the side that follows, so that part is out of view.
+- **Tops meet at a corner.** After a corner the top board is longer by one board thickness, less twice the overhang, so the two tops butt edge to edge. This changes the cut list of a piece with a corner and a top: the golden file `grid-corner-l` was re-recorded on purpose (61.8 → 63.6 cm).
+- The plan of a U is drawn a quarter turn round, so its middle side is at the top.
+- The corner button between two columns stays in the front view.
+
+Also in this change: the "Con carcasa / Sin carcasa" option is removed at the owner's request. A column saved without its box keeps working and shows one button, "Volver a poner carcasa".
+
+Limits:
+
+- Every corner is still an inside corner that turns the same way. A return on the left of an L is not built.
+- An L or U top is two or three rectangles. The joint always runs along the front edge of the side before the corner.
+- A desk gets a leg board on each side of every corner.
+- The "Total" tile is hidden on a piece with a corner. "Largo" of each side replaces it.
+- Project thumbnails still draw a piece with a corner unfolded.
+
 ### Phase 4 as built: differences from Sections 7 and 8
 
 - The notice and its "Convertir a bloques" button are removed. A project saved in an old mode is rebuilt from blocks when it opens. Section 7 planned to drop the guard with no replacement.

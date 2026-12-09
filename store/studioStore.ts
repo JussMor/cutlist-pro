@@ -25,6 +25,9 @@ import {
   toggleRemovedBoard as toggleRemovedBoardMut,
   setCellsFace as setCellsFaceMut,
   toggleSpan as toggleSpanMut,
+  setPlanShape as setPlanShapeMut,
+  setRunDepth as setRunDepthMut,
+  setRunWidth as setRunWidthMut,
   updateSpan as updateSpanMut,
   toggleMergedDeck as toggleMergedDeckMut,
   toggleNoCarcass as toggleNoCarcassMut,
@@ -40,6 +43,7 @@ import {
   MAX_MODULE_HEIGHT_CM,
   type CellFace,
   type CellPatch,
+  type PlanShape,
   type SpanKind,
   type StudioSpan,
   type ManualPanel,
@@ -61,6 +65,8 @@ interface StudioState {
   selection: string[]; // selected cell ids
   /** The whole-piece board (top, plinth, frame) whose sizes are open. */
   activeSpan: SpanKind | null;
+  /** The side of the piece (see columnRuns) whose sizes are open. */
+  activeRun: number | null;
   saving: boolean;
   publishedAt?: number;
 
@@ -76,6 +82,10 @@ interface StudioState {
   toggleSelect: (id: string, additive: boolean) => void;
   clearSelection: () => void;
   selectSpan: (kind: SpanKind | null) => void;
+  selectRun: (index: number | null) => void;
+  setPlanShape: (shape: PlanShape) => void;
+  setRunDepth: (index: number, depth: number) => void;
+  setRunWidth: (index: number, width: number) => void;
 
   addColumn: (atIndex?: number) => void;
   addCellToColumn: (columnId: string, atIndex?: number) => void;
@@ -156,27 +166,37 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   renderMode: "open",
   colorMode: "colored",
   selection: [],
-  activeSpan: null,
+  activeSpan: null, activeRun: null,
   saving: false,
 
   setActiveTab: (activeTab) => set({ activeTab }),
   setRenderMode: (renderMode) => set({ renderMode }),
   setColorMode: (colorMode) => set({ colorMode }),
   applyStarter: (kind) =>
-    set((s) => ({ doc: applyStarterMut(s.doc, kind), selection: [], activeSpan: null })),
+    set((s) => ({ doc: applyStarterMut(s.doc, kind), selection: [], activeSpan: null, activeRun: null })),
   setTitle: (title) =>
     set((s) => ({ doc: { ...s.doc, title, updatedAt: Date.now() } })),
 
-  setSelection: (selection) => set({ selection, activeSpan: null }),
+  setSelection: (selection) => set({ selection, activeSpan: null, activeRun: null }),
   toggleSelect: (id, additive) =>
     set((s) => {
-      if (!additive) return { selection: [id], activeSpan: null };
+      if (!additive) return { selection: [id], activeSpan: null, activeRun: null };
       return s.selection.includes(id)
-        ? { selection: s.selection.filter((x) => x !== id), activeSpan: null }
-        : { selection: [...s.selection, id], activeSpan: null };
+        ? { selection: s.selection.filter((x) => x !== id), activeSpan: null, activeRun: null }
+        : { selection: [...s.selection, id], activeSpan: null, activeRun: null };
     }),
-  clearSelection: () => set({ selection: [], activeSpan: null }),
-  selectSpan: (activeSpan) => set({ activeSpan, selection: [] }),
+  clearSelection: () => set({ selection: [], activeSpan: null, activeRun: null }),
+  selectSpan: (activeSpan) => set({ activeSpan, activeRun: null, selection: [] }),
+  selectRun: (activeRun) => set({ activeRun, activeSpan: null, selection: [] }),
+  setPlanShape: (shape) =>
+    set((s) => ({
+      doc: setPlanShapeMut(s.doc, shape),
+      activeRun: null,
+      activeSpan: null,
+      selection: [],
+    })),
+  setRunDepth: (index, depth) => set((s) => ({ doc: setRunDepthMut(s.doc, index, depth) })),
+  setRunWidth: (index, width) => set((s) => ({ doc: setRunWidthMut(s.doc, index, width) })),
 
   addColumn: (atIndex) => set((s) => ({ doc: addColumnMut(s.doc, atIndex) })),
   addCellToColumn: (columnId, atIndex) =>
@@ -238,7 +258,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       return {
         doc: createStudioDocument(title),
         selection: [],
-        activeSpan: null,
+        activeSpan: null, activeRun: null,
         publishedAt: undefined,
       };
     }),
@@ -258,7 +278,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       doc,
       publishedAt: record.publishedAt,
       selection: [],
-      activeSpan: null,
+      activeSpan: null, activeRun: null,
     });
     setActiveStudioDocId(doc.id);
     return true;

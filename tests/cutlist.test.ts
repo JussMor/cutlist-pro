@@ -9,9 +9,16 @@ import test from "node:test";
 import { computeDespiece, type DespieceResult } from "@/lib/studio/despiece";
 import { findUnsupportedBoards } from "@/lib/studio/checks";
 import {
+  columnRuns,
   hasTurns,
   isValidStudioTitle,
   normalizeStudioTitle,
+  planShape,
+  runDepthCm,
+  runWidthCm,
+  setPlanShape,
+  setRunDepth,
+  setRunWidth,
   setTotalWidth,
   toggleColumnTurn,
   totalWidthCm,
@@ -21,6 +28,7 @@ import {
   assemblyBounds,
   buildAssembly,
   planAssembly,
+  planFootprints,
   withoutRemovedBoards,
   type Box3D,
 } from "@/lib/studio/geometry";
@@ -340,10 +348,12 @@ const planBox = (b: Box3D): Box3D =>
 test("corner: each run is a complete carcass, so the cut list is the two runs added", () => {
   const corner = fixture("corner-l");
   const [a, b] = corner.columns;
-  const alone = (col: typeof a) => cutCounts({ ...corner, columns: [{ ...col, turn: undefined }] });
+  // The top boards are compared apart: after a corner the top is longer.
+  const bare = { ...corner, spans: [] };
+  const alone = (col: typeof a) => cutCounts({ ...bare, columns: [{ ...col, turn: undefined }] });
   const sum = new Map(alone(a));
   for (const [k, n] of alone(b)) sum.set(k, (sum.get(k) ?? 0) + n);
-  assert.deepEqual([...cutCounts(corner)].sort(), [...sum].sort());
+  assert.deepEqual([...cutCounts(bare)].sort(), [...sum].sort());
 
   // Straight, the same two columns share one side board: one side less.
   const straight = toggleColumnTurn(corner, "B");
@@ -464,4 +474,133 @@ test("project names: placeholders are rejected", () => {
   }
   assert.equal(isValidStudioTitle("Closet principal"), true);
   assert.equal(normalizeStudioTitle("  Closet   principal "), "Closet principal");
+});
+
+// ── Plan view: tops that meet, a depth per side, straight / L / U ──────────
+
+const tops = (d: StudioDocument) => planAssembly(d, buildAssembly(d)).filter((b) => b.role === "top");
+
+test("corner: the two top boards meet edge to edge, with or without an overhang", () => {
+  for (const overhang of [0, 5, 30]) {
+    const base = fixture("corner-l");
+    const corner = { ...base, spans: [{ id: "top", kind: "top" as const, thickness: 25, overhang }] };
+    const [first, second] = tops(corner);
+    assert.equal(first.meta?.run ?? 0, 0);
+    assert.equal(second.meta?.run, 1);
+    // The second top ends exactly where the front edge of the first one is.
+    assert.ok(near(hi(planBox(second), 2), lo(first, 2)), `overhang ${overhang}`);
+    // Straight, the same column would carry a top one board shorter (overhang 0).
+    if (overhang === 0) {
+      const aloneB = { ...corner, columns: [{ ...corner.columns[1], turn: undefined }] };
+      const [straightTop] = buildAssembly(aloneB).filter((b) => b.role === "top");
+      assert.ok(near(second.size[0], straightTop.size[0] + 0.018));
+    }
+  }
+});
+
+test("depth per side: the side after a corner can be shallower than the piece", () => {
+  const corner = fixture("corner-l");
+  const shallow = setRunDepth(corner, 1, 40);
+  const runs = columnRuns(shallow);
+  assert.equal(runDepthCm(shallow, 0, runs[0]), 60);
+  assert.equal(runDepthCm(shallow, 1, runs[1]), 40);
+  assert.equal(shallow.globals.depth, 60);
+  assert.equal(shallow.columns[0].depth, undefined, "the first side has no depth of its own");
+
+  // Its boards are cut at 40 deep; the first side is untouched.
+  const bare = { ...shallow, spans: [] };
+  const aloneAt = (col: StudioDocument["columns"][number], depth: number) =>
+    cutCounts({ ...bare, globals: { ...bare.globals, depth }, columns: [{ ...col, turn: undefined }] });
+  const sum = new Map(aloneAt(bare.columns[0], 60));
+  for (const [k, n] of aloneAt(bare.columns[1], 40)) sum.set(k, (sum.get(k) ?? 0) + n);
+  assert.deepEqual([...cutCounts(bare)].sort(), [...sum].sort());
+
+  // In plan its back still stands on the line of the end of the first side.
+  const plan = planAssembly(shallow, buildAssembly(shallow));
+  const backs = plan.filter((b) => b.meta?.run === 1 && b.role === "back").map(planBox);
+  assert.ok(backs.length > 0 && backs.every((b) => hi(b, 0) <= 0.909 + 1e-6));
+  const carcass = plan.filter((b) => CARCASS.has(b.role));
+  assert.deepEqual(triple(assemblyBounds(carcass).size), [0.918, 0.775, 1.236]);
+  assert.equal(findUnsupportedBoards(shallow).length, 0);
+
+  // The depth of the first side is the depth of the piece.
+  const deeper = setRunDepth(shallow, 0, 70);
+  assert.equal(deeper.globals.depth, 70);
+  assert.equal(runDepthCm(deeper, 1, columnRuns(deeper)[1]), 40, "a side with its own depth keeps it");
+  assert.equal(runDepthCm(setRunDepth(corner, 0, 70), 1, columnRuns(corner)[1]), 70, "a side without its own depth follows the piece");
+  assert.equal(setRunDepth(corner, 1, 2).columns[1].depth, 5, "never thinner than 5 cm");
+  assert.equal(setRunDepth(corner, 7, 40), corner, "no such side");
+});
+
+test("length per side: fits the columns of that side only", () => {
+  const corner = fixture("corner-l");
+  assert.deepEqual(columnRuns(corner).map((run) => runWidthCm(corner, run)), [91.8, 61.8]);
+  const longer = setRunWidth(corner, 1, 80);
+  assert.deepEqual(columnRuns(longer).map((run) => runWidthCm(longer, run)), [91.8, 80]);
+  assert.equal(longer.columns[0], corner.columns[0]);
+  assert.equal(setRunWidth(corner, 1, 61.8), corner, "unchanged length returns the same document");
+});
+
+test("plan footprints: an L seen from above", () => {
+  const [main, ret] = planFootprints(fixture("corner-l"));
+  const r = (f: typeof main) => [f.x0, f.x1, f.z0, f.z1].map(round);
+  assert.deepEqual(r(main), [-0.009, 0.909, 0, 0.6]);
+  // 60 deep behind the line x = 0.909; one board clear of the fronts of the main side.
+  assert.deepEqual(r(ret), [0.309, 0.909, -0.636, -0.018]);
+  assert.deepEqual(main.front.map((pt) => round(pt[1])), [0, 0]);
+  assert.deepEqual(ret.front.map((pt) => round(pt[0])), [0.309, 0.309]);
+  assert.equal(planFootprints(fixture("empty")).length, 1);
+});
+
+test("plan shape: straight, L and U from one tap", () => {
+  const desk = applyStarter(fixture("empty"), "desk");
+  assert.equal(planShape(desk), "straight");
+  assert.equal(setPlanShape(desk, "straight"), desk);
+
+  // L: the desk gets a return, a copy of its column, turned at the corner.
+  const l = setPlanShape(desk, "l");
+  assert.equal(planShape(l), "l");
+  assert.equal(l.columns.length, 2);
+  assert.deepEqual(l.columns[0], desk.columns[0]);
+  assert.equal(l.columns[1].turn, true);
+  assert.equal(l.columns[1].width, 60);
+  assert.notEqual(l.columns[1].cells[0].id, desk.columns[0].cells[0].id);
+  assert.deepEqual(l.columns[1].cells[0].faces, desk.columns[0].cells[0].faces);
+  assert.equal(tops(l).length, 2);
+  assert.equal(findUnsupportedBoards(l).length, 0);
+
+  // U: the L keeps its two sides; the third goes in front, on the other end.
+  const u = setPlanShape(l, "u");
+  assert.equal(planShape(u), "u");
+  assert.equal(u.columns.length, 3);
+  assert.deepEqual(u.columns.map((c) => c.turn === true), [false, true, true]);
+  assert.equal(u.columns[1].id, desk.columns[0].id, "the desk is the middle side");
+  // The first side ends behind the desk (70 deep), so 60 of it stays in view.
+  assert.equal(u.columns[0].width, 130);
+  const [arm, mid, far] = planFootprints(u);
+  assert.ok(arm.x0 < mid.x0 - 0.5, "the first side reaches in front of the middle one");
+  assert.ok(far.x0 < mid.x0 - 0.5, "and so does the third");
+  assert.equal(planFootprints(u).length, 3);
+  assert.equal(findUnsupportedBoards(u).length, 0);
+  const ids = buildAssembly(u).map((b) => b.id);
+  assert.equal(new Set(ids).size, ids.length);
+
+  // Back to straight keeps every column; L again adds none.
+  const flat = setPlanShape(u, "straight");
+  assert.equal(planShape(flat), "straight");
+  assert.equal(flat.columns.length, 3);
+  assert.ok(flat.columns.every((c) => c.turn === undefined));
+  const again = setPlanShape(flat, "l");
+  assert.equal(again.columns.length, 3);
+  assert.deepEqual(again.columns.map((c) => c.turn === true), [false, false, true]);
+
+  // U straight from one column: a side before and a side after.
+  const direct = setPlanShape(desk, "u");
+  assert.equal(direct.columns.length, 3);
+  assert.equal(direct.columns[1].id, desk.columns[0].id);
+
+  // A corner anywhere else is none of the three.
+  const odd = toggleColumnTurn(flat, flat.columns[1].id);
+  assert.equal(planShape(odd), null);
+  assert.equal(setPlanShape(fixture("empty"), "l").columns.length, 0);
 });

@@ -576,27 +576,20 @@ export function SelectionInspector() {
           </>
         )}
 
-        {/* No-carcass — only drawers, no surrounding box — available for a single selected column */}
-        {noCarcassEligible && (
+        {/* The "sin carcasa" option is gone. A column saved without its box
+            keeps working and can get the box back; that is all. */}
+        {noCarcassEligible && isNoCarcass && (
           <>
-            <label className="text-[#8f8a85]">Carcass</label>
+            <label className="text-[#8f8a85]">Carcasa</label>
             <button
               type="button"
-              title={
-                isNoCarcass
-                  ? "Restaurar carcasa — agregar piso, techo, costados y fondo"
-                  : "Sin carcasa — solo cajones sin caja contenedora"
-              }
+              title="Agregar piso, techo, costados y fondo a esta columna"
+              data-testid="block-restore-carcass"
               onClick={() => toggleNoCarcass(noCarcassEligible.id)}
-              className={cn(
-                "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors",
-                isNoCarcass
-                  ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
-                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
-              )}
+              className="flex items-center justify-center gap-1.5 rounded-md border border-[#ffb800] bg-[#ffb800]/15 py-1.5 text-xs text-[#ffb800] transition-colors"
             >
               <Layers className="size-3.5" />
-              {isNoCarcass ? "Sin carcasa" : "Con carcasa"}
+              Volver a poner carcasa
             </button>
           </>
         )}

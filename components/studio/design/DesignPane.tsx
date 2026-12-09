@@ -3,11 +3,13 @@
 import { Box, ChevronLeft } from "lucide-react";
 import { useState } from "react";
 
+import { columnRuns } from "@/lib/studio/document";
 import { useStudioStore } from "@/store/studioStore";
 
 import { Viewer3D } from "../viewer/Viewer3D";
 import { FacadeGrid } from "./FacadeGrid";
 import { GlobalControlsBar } from "./GlobalControlsBar";
+import { PlanStrip, RunInspector } from "./PlanStrip";
 import { SelectionInspector } from "./SelectionInspector";
 import { SpanInspector } from "./SpanInspector";
 import { SupportWarning } from "./SupportWarning";
@@ -17,12 +19,18 @@ export function DesignPane() {
   const activeSpan = useStudioStore((s) =>
     s.activeSpan && (s.doc.spans ?? []).some((x) => x.kind === s.activeSpan) ? s.activeSpan : null,
   );
+  const activeRun = useStudioStore((s) =>
+    s.activeRun != null && s.activeRun < columnRuns(s.doc).length ? s.activeRun : null,
+  );
   const [mobileView, setMobileView] = useState<"2d" | "3d">("2d");
-  // One set of controls at a time: the block, the open board, or the piece.
+  // One set of controls at a time: the block, the open board, the open side
+  // of the plan, or the piece.
   const controls = hasSelection ? (
     <SelectionInspector />
   ) : activeSpan ? (
     <SpanInspector kind={activeSpan} />
+  ) : activeRun != null ? (
+    <RunInspector index={activeRun} />
   ) : (
     <GlobalControlsBar />
   );
@@ -36,6 +44,7 @@ export function DesignPane() {
             <div className="min-h-0 flex-1 overflow-auto">
               <FacadeGrid />
             </div>
+            {!hasSelection && <PlanStrip />}
             <div className="m-2 space-y-2 rounded-3xl bg-[#1f1d1c] p-2">
               <SupportWarning />
               {controls}
@@ -74,6 +83,7 @@ export function DesignPane() {
           <div className="min-h-0 flex-1 overflow-auto">
             <FacadeGrid />
           </div>
+          {!hasSelection && <PlanStrip />}
           <div className="m-2 space-y-2 rounded-3xl bg-[#1f1d1c] p-2">
             <SupportWarning />
             {controls}

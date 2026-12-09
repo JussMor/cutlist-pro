@@ -173,6 +173,11 @@ export interface StudioColumn {
    * stays unfolded. Ignored on the first column.
    */
   turn?: boolean;
+  /**
+   * Depth in centimeters of the side of a corner this column belongs to. Set
+   * on every column of that side. The first side always uses globals.depth.
+   */
+  depth?: number;
 }
 
 export interface StudioGlobals {
@@ -405,6 +410,120 @@ export function setTotalWidth(doc: StudioDocument, total: number): StudioDocumen
     used += width;
     return { ...col, width };
   });
+  return touch({ ...doc, columns });
+}
+
+/** Depth in cm of one side of the piece (see columnRuns). */
+export function runDepthCm(
+  doc: Pick<StudioDocument, "globals">,
+  runIndex: number,
+  run: StudioColumn[],
+): number {
+  if (runIndex === 0) return doc.globals.depth;
+  return run.find((col) => col.depth != null)?.depth ?? doc.globals.depth;
+}
+
+/** Outer length in cm of one side: its columns plus one board thickness. */
+export function runWidthCm(doc: Pick<StudioDocument, "globals">, run: StudioColumn[]): number {
+  return round1(run.reduce((acc, col) => acc + col.width, 0) + doc.globals.thickness / 10);
+}
+
+const MIN_DEPTH_CM = 5;
+
+/** Set the depth of one side. The first side carries the depth of the piece. */
+export function setRunDepth(doc: StudioDocument, runIndex: number, depth: number): StudioDocument {
+  const runs = columnRuns(doc);
+  const run = runs[runIndex];
+  if (!run || !Number.isFinite(depth)) return doc;
+  const value = Math.max(MIN_DEPTH_CM, round1(depth));
+  if (runIndex === 0) {
+    if (doc.globals.depth === value) return doc;
+    // Sides that follow the piece keep following it; the others keep their own.
+    return touch({ ...doc, globals: { ...doc.globals, depth: value } });
+  }
+  const ids = new Set(run.map((col) => col.id));
+  const columns = doc.columns.map((col) => (ids.has(col.id) ? { ...col, depth: value } : col));
+  return touch({ ...doc, columns });
+}
+
+/** Fit one side to an outer length, the way setTotalWidth fits a straight piece. */
+export function setRunWidth(doc: StudioDocument, runIndex: number, total: number): StudioDocument {
+  const run = columnRuns(doc)[runIndex];
+  if (!run) return doc;
+  const fitted = setTotalWidth({ ...doc, columns: run }, total);
+  if (fitted.columns === run) return doc;
+  const width = new Map(fitted.columns.map((col) => [col.id, col.width]));
+  const columns = doc.columns.map((col) =>
+    width.has(col.id) ? { ...col, width: width.get(col.id)! } : col,
+  );
+  return touch({ ...doc, columns });
+}
+
+export type PlanShape = "straight" | "l" | "u";
+const RETURN_WIDTH_CM = 60;
+
+/** The shape of the piece seen from above, or null for any other layout. */
+export function planShape(doc: Pick<StudioDocument, "columns">): PlanShape | null {
+  const turns = doc.columns.flatMap((col, i) => (col.turn && i > 0 ? [i] : []));
+  const last = doc.columns.length - 1;
+  if (turns.length === 0) return "straight";
+  if (turns.length === 1 && turns[0] === last) return "l";
+  if (turns.length === 2 && turns[0] === 1 && turns[1] === last) return "u";
+  return null;
+}
+
+/**
+ * A copy of a column to start a new side: same blocks, new ids. `blind` is the
+ * length in cm this side loses to the corner it ends in (see setPlanShape).
+ */
+function returnColumn(source: StudioColumn, blind = 0): StudioColumn {
+  return {
+    id: genId("col"),
+    width: round1(Math.min(source.width, RETURN_WIDTH_CM) + blind),
+    noCarcass: source.noCarcass,
+    cells: source.cells.map((cell) => ({
+      ...cell,
+      id: genId("cell"),
+      subgrid: cell.subgrid && {
+        ...cell.subgrid,
+        cells: cell.subgrid.cells.map((sc) => ({ ...sc, id: genId("sg") })),
+      },
+    })),
+  };
+}
+
+/**
+ * Straight, L or U seen from above. The corners go to the ends of the piece:
+ * an L turns before its last column, a U after its first and before its last.
+ * A piece with too few columns gets a copy of its end column as the new side.
+ * Going back to straight keeps every column.
+ */
+export function setPlanShape(doc: StudioDocument, shape: PlanShape): StudioDocument {
+  if (doc.columns.length === 0 || planShape(doc) === shape) return doc;
+  let columns = doc.columns.map((col) => {
+    const straight: StudioColumn = { ...col };
+    delete straight.turn;
+    return straight;
+  });
+  if (shape === "l" && columns.length < 2) {
+    columns = [...columns, returnColumn(columns[columns.length - 1])];
+  }
+  if (shape === "u") {
+    // The piece so far stays in the middle or on the right; new sides go around it.
+    if (columns.length < 2) columns = [...columns, returnColumn(columns[columns.length - 1])];
+    // The end of a side stands behind the side that follows it, so the first
+    // side is made longer by that depth: the part left in view is a return.
+    if (columns.length < 3) {
+      const blind = columns[0].depth ?? doc.globals.depth;
+      columns = [returnColumn(columns[0], blind), ...columns];
+    }
+  }
+  const last = columns.length - 1;
+  columns = columns.map((col, i) =>
+    (shape === "l" && i === last) || (shape === "u" && (i === 1 || i === last))
+      ? { ...col, turn: true }
+      : col,
+  );
   return touch({ ...doc, columns });
 }
 

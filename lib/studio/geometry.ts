@@ -16,7 +16,15 @@
  * construction where tall carcasses are built as two bolted units.
  */
 import { ROLE_COLORS } from "./colors";
-import { SPAN_DEFAULTS, cellFaces, cellFront, cellInterior, columnRuns, isIndependentCell } from "./document";
+import {
+  SPAN_DEFAULTS,
+  cellFaces,
+  cellFront,
+  cellInterior,
+  columnRuns,
+  isIndependentCell,
+  runDepthCm,
+} from "./document";
 import type { CellFaces, CellFront, StudioCell, StudioColumn, StudioDocument } from "./document";
 
 export type BoxRole =
@@ -744,7 +752,11 @@ export function buildAssembly(
   const out: Box3D[] = [];
   let firstColumn = 0;
   runs.forEach((columns, r) => {
-    for (const b of buildRun({ ...doc, columns }, state)) {
+    // Every side is built at its own depth. After a corner, the top board
+    // starts where the top of the side before ends.
+    const depth = runDepthCm(doc, r, columns);
+    const side = { ...doc, columns, globals: { ...doc.globals, depth } };
+    for (const b of buildRun(side, state, r > 0)) {
       const meta = { ...b.meta, run: r };
       if (meta.column != null) meta.column += firstColumn;
       if (meta.columnRight != null) meta.columnRight += firstColumn;
@@ -769,28 +781,70 @@ export function buildAssembly(
  * corners make a U. Boards keep their size; the turn is carried in `yaw`.
  */
 export function planAssembly(doc: StudioDocument, boxes: Box3D[]): Box3D[] {
-  const runs = columnRuns(doc);
-  if (runs.length <= 1) return boxes;
-  const t = mm(doc.globals.thickness);
-  const D = Math.max(0.05, cm(doc.globals.depth));
-  const offsets = runOffsets(doc, runs);
-  // q quarter turns about the vertical axis: (x, z) -> (z, -x) per turn.
-  const rot = (q: number, x: number, z: number): [number, number] =>
-    q % 4 === 0 ? [x, z] : q % 4 === 1 ? [z, -x] : q % 4 === 2 ? [-x, -z] : [-z, x];
-  const origins: [number, number][] = [[0, 0]];
-  for (let r = 0; r + 1 < runs.length; r += 1) {
-    const W = runs[r].reduce((acc, col) => acc + Math.max(0.05, cm(col.width)), 0);
-    const [dx, dz] = rot(r, W + t / 2 - D, -1.5 * t);
-    origins.push([origins[r][0] + dx, origins[r][1] + dz]);
-  }
+  const plan = planLayout(doc);
+  if (plan.runs.length <= 1) return boxes;
   return boxes.map((b) => {
     const r = b.meta?.run ?? 0;
     if (r === 0) return b;
-    const [x, z] = rot(r, b.pos[0] - offsets[r], b.pos[2]);
+    const [x, z] = quarterTurns(r, b.pos[0] - plan.offsets[r], b.pos[2]);
     return {
       ...b,
-      pos: [origins[r][0] + x, b.pos[1], origins[r][1] + z],
+      pos: [plan.origins[r][0] + x, b.pos[1], plan.origins[r][1] + z],
       yaw: (r * Math.PI) / 2,
+    };
+  });
+}
+
+/** q quarter turns about the vertical axis: (x, z) -> (z, -x) per turn. */
+const quarterTurns = (q: number, x: number, z: number): [number, number] =>
+  q % 4 === 0 ? [x, z] : q % 4 === 1 ? [z, -x] : q % 4 === 2 ? [-x, -z] : [-z, x];
+
+/** Where every side of the piece sits in plan view, in meters. */
+function planLayout(doc: StudioDocument) {
+  const runs = columnRuns(doc);
+  const t = mm(doc.globals.thickness);
+  const widths = runs.map((run) => run.reduce((acc, col) => acc + Math.max(0.05, cm(col.width)), 0));
+  const depths = runs.map((run, r) => Math.max(0.05, cm(runDepthCm(doc, r, run))));
+  const origins: [number, number][] = [[0, 0]];
+  for (let r = 0; r + 1 < runs.length; r += 1) {
+    // The back of the next side lines up with the end of this one.
+    const [dx, dz] = quarterTurns(r, widths[r] + t / 2 - depths[r + 1], -1.5 * t);
+    origins.push([origins[r][0] + dx, origins[r][1] + dz]);
+  }
+  return { runs, t, widths, depths, origins, offsets: runOffsets(doc, runs) };
+}
+
+export interface PlanFootprint {
+  run: number;
+  /** Outer rectangle seen from above, in meters. z grows toward the back. */
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  /** The edge the fronts are on. */
+  front: [[number, number], [number, number]];
+}
+
+/** The outline of every side of the piece seen from above. */
+export function planFootprints(doc: StudioDocument): PlanFootprint[] {
+  const plan = planLayout(doc);
+  return plan.runs.map((_, r) => {
+    const at = (x: number, z: number): [number, number] => {
+      const [px, pz] = quarterTurns(r, x, z);
+      return [plan.origins[r][0] + px, plan.origins[r][1] + pz];
+    };
+    const xa = -plan.t / 2;
+    const xb = plan.widths[r] + plan.t / 2;
+    const front: [[number, number], [number, number]] = [at(xa, 0), at(xb, 0)];
+    const back = [at(xa, plan.depths[r]), at(xb, plan.depths[r])];
+    const pts = [...front, ...back];
+    return {
+      run: r,
+      x0: Math.min(...pts.map((pt) => pt[0])),
+      x1: Math.max(...pts.map((pt) => pt[0])),
+      z0: Math.min(...pts.map((pt) => pt[1])),
+      z1: Math.max(...pts.map((pt) => pt[1])),
+      front,
     };
   });
 }
@@ -798,6 +852,7 @@ export function planAssembly(doc: StudioDocument, boxes: Box3D[]): Box3D[] {
 function buildRun(
   doc: StudioDocument,
   state: AssemblyState = "closed",
+  afterCorner = false,
 ): Box3D[] {
   const t = mm(doc.globals.thickness);
   const D = Math.max(0.05, cm(doc.globals.depth));
@@ -1273,7 +1328,7 @@ function buildRun(
     }
   }
 
-  return applySpans(doc, boxes, xs, t, D);
+  return applySpans(doc, boxes, xs, t, D, afterCorner);
 }
 
 /** Roles a top board may shorten: upright boards that would otherwise poke through it. */
@@ -1289,6 +1344,7 @@ function applySpans(
   xs: number[],
   t: number,
   D: number,
+  afterCorner: boolean,
 ): Box3D[] {
   const spans = doc.spans ?? [];
   if (spans.length === 0 || doc.columns.length === 0) return input;
@@ -1316,6 +1372,9 @@ function applySpans(
     const T = Math.max(0.003, mm(span.thickness ?? doc.globals.thickness));
     const o = Math.max(0, mm(span.overhang ?? 0));
     const cut = H - T;
+    // After a corner the side stands one board clear of the fronts before it.
+    // Its top closes that gap, so the two tops meet edge to edge.
+    const join = afterCorner ? t - 2 * o : 0;
     boxes = boxes.flatMap((b) => {
       if (b.pos[0] < x0 - 1e-6 || b.pos[0] > x1 + 1e-6) return [b];
       // The top replaces the top deck of every column it covers.
@@ -1333,8 +1392,8 @@ function applySpans(
       id: `span-top-${span.id}`,
       key: `span/${span.id}/top`,
       role: "top",
-      pos: [(x0 + x1) / 2, H - T / 2, (D - o) / 2],
-      size: [x1 - x0 + 2 * o, T, D + o],
+      pos: [(x0 + x1) / 2 - join / 2, H - T / 2, (D - o) / 2],
+      size: [x1 - x0 + 2 * o + join, T, D + o],
       color: ROLE_COLORS.top,
     });
   }
