@@ -6,30 +6,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  computeDespiece,
-  computeDespieceFromBoxes,
-  type DespieceResult,
-} from "@/lib/studio/despiece";
+import { computeDespiece, type DespieceResult } from "@/lib/studio/despiece";
 import {
   isValidStudioTitle,
   normalizeStudioTitle,
 } from "@/lib/studio/document";
-import {
-  COLUMN_DEFAULTS,
-  DESK_DEFAULTS,
-  DOOR_DEFAULTS,
-  columnToBoxes,
-  deskToBoxes,
-  doorToBoxes,
-} from "@/lib/studio/furnitureGeometry";
 import {
   assemblyBounds,
   buildAssembly,
   withoutRemovedBoards,
   type Box3D,
 } from "@/lib/studio/geometry";
-import { convertLegacy, legacyModeOf, migrateStudioDocument } from "@/lib/studio/migrate";
+import { migrateStudioDocument } from "@/lib/studio/migrate";
 import { buildStudioPreview } from "@/lib/studio/preview";
 import { applyStarter } from "@/lib/studio/starters";
 
@@ -67,34 +55,6 @@ for (const doc of GRID_FIXTURES) {
       openBoxes: describeBoxes(built("open")),
       preview: buildStudioPreview(doc),
     });
-  });
-}
-
-// The three legacy generators. Recorded as they behave today, known defects
-// included, so their removal is a deliberate, visible change.
-const LEGACY: Record<string, Box3D[]> = {
-  "desk-default": deskToBoxes(DESK_DEFAULTS),
-  "desk-apron-modesty": deskToBoxes({
-    ...DESK_DEFAULTS,
-    apron: true,
-    modesty: true,
-    legInset: 5,
-  }),
-  "desk-square-legs": deskToBoxes({ ...DESK_DEFAULTS, legType: "square", legThickness: 50 }),
-  "door-default": doorToBoxes(DOOR_DEFAULTS),
-  "door-casing": doorToBoxes({ ...DOOR_DEFAULTS, tapaMarco: true, midRails: 1 }),
-  "column-default": columnToBoxes(COLUMN_DEFAULTS),
-  "column-plinth-cap-shelves": columnToBoxes({
-    ...COLUMN_DEFAULTS,
-    plinth: true,
-    cap: true,
-    frontContent: "shelves",
-  }),
-};
-
-for (const [name, boxes] of Object.entries(LEGACY)) {
-  test(`legacy: ${name}`, () => {
-    expectGolden(`legacy-${name}`, describeAssembly(boxes, computeDespieceFromBoxes(boxes)));
   });
 }
 
@@ -274,59 +234,78 @@ test("starters: desk, door and column are one tap and plain blocks", () => {
 
   for (const d of [desk, column]) {
     assert.equal(d.schemaVersion, 2);
-    assert.equal(d.furnitureMode, undefined);
+    assert.ok(!("furnitureMode" in d));
     assert.equal(d.columns.length, 1);
   }
 });
 
-test("migration: a cabinet only loses the mode fields, and it is idempotent", () => {
+// What the old modes stored next to the cabinet columns (see migrate.ts).
+const OLD_DESK = { width: 160, depth: 60, height: 72, topThickness: 25, legThickness: 18, apron: true };
+const OLD_DOOR = {
+  width: 82.5, height: 203, thickness: 40, style: "shaker",
+  tapaMarco: true, tapaMarcoSides: 2 as const, tapaMarcoWidth: 7, tapaMarcoThickness: 12,
+};
+const OLD_COLUMN = {
+  colWidth: 30, colDepth: 30, height: 250, claddingThickness: 18,
+  plinth: true, plinthHeight: 10, cap: true,
+};
+const OLD_KEYS = ["furnitureMode", "deskConfig", "doorConfig", "columnConfig"];
+
+test("migration: a cabinet only loses the mode fields, and a second run changes nothing", () => {
   const stored = {
     ...fixture("wardrobe-fronts"),
     furnitureMode: "cabinet" as const,
-    deskConfig: DESK_DEFAULTS,
-    doorConfig: DOOR_DEFAULTS,
-    columnConfig: COLUMN_DEFAULTS,
+    deskConfig: OLD_DESK,
+    doorConfig: OLD_DOOR,
+    columnConfig: OLD_COLUMN,
   };
   const once = migrateStudioDocument(stored);
   assert.equal(once.schemaVersion, 2);
-  for (const key of ["furnitureMode", "deskConfig", "doorConfig", "columnConfig"]) {
-    assert.ok(!(key in once), `${key} is dropped`);
-  }
+  for (const key of OLD_KEYS) assert.ok(!(key in once), `${key} is dropped`);
   assert.deepEqual(once.columns, stored.columns);
   assert.deepEqual(computeDespiece(once), computeDespiece(fixture("wardrobe-fronts")));
   assert.equal(migrateStudioDocument(once), once, "second run returns the same object");
 });
 
-test("migration: an old desk, door or column project is left as stored until converted", () => {
+test("migration: an old desk, door or column project is rebuilt from blocks", () => {
   const stored = {
     ...fixture("wardrobe-fronts"),
-    furnitureMode: "desk" as const,
-    deskConfig: { ...DESK_DEFAULTS, width: 160, depth: 60, height: 72 },
-    doorConfig: DOOR_DEFAULTS,
-    columnConfig: COLUMN_DEFAULTS,
+    deskConfig: OLD_DESK,
+    doorConfig: OLD_DOOR,
+    columnConfig: OLD_COLUMN,
   };
-  assert.equal(legacyModeOf(stored), "desk");
-  assert.equal(migrateStudioDocument(stored), stored, "untouched");
-  assert.equal(buildStudioPreview(stored).kind, "desk", "list thumbnail still shows the desk");
 
-  const converted = convertLegacy(stored);
-  assert.equal(legacyModeOf(converted), null);
-  assert.equal(converted.furnitureMode, undefined);
-  assert.equal(converted.id, stored.id);
-  assert.deepEqual(triple(assemblyBounds(buildAssembly(converted)).size), [1.6, 0.72, 0.6]);
+  const desk = migrateStudioDocument({ ...stored, furnitureMode: "desk" });
+  assert.equal(desk.id, stored.id);
+  assert.equal(desk.title, stored.title);
+  assert.equal(desk.schemaVersion, 2);
+  for (const key of OLD_KEYS) assert.ok(!(key in desk), `${key} is dropped`);
+  assert.deepEqual(triple(assemblyBounds(buildAssembly(desk)).size), [1.6, 0.72, 0.6]);
+  assert.equal(migrateStudioDocument(desk), desk, "second run returns the same object");
 
-  const door = convertLegacy({ ...stored, furnitureMode: "door", doorConfig: { ...DOOR_DEFAULTS, tapaMarco: true } });
-  assert.deepEqual(cut(door), [
+  assert.deepEqual(cut(migrateStudioDocument({ ...stored, furnitureMode: "door" })), [
     "door 82.2x202.7x4 q1",
     "fixed-panel 7x203x1.2 q4",
     "fixed-panel 96.5x7x1.2 q2",
   ]);
+
+  const column = migrateStudioDocument({ ...stored, furnitureMode: "column" });
+  assert.deepEqual((column.spans ?? []).map((s) => s.kind).sort(), ["plinth", "top"]);
+  assert.equal(column.columns[0].cells[0].front, "panel");
+
+  // A mode with no stored config falls back to the starter sizes.
+  const bare = migrateStudioDocument({ ...fixture("empty"), furnitureMode: "desk" });
+  assert.deepEqual(cut(bare), ["vertical-side 70x72.5x1.8 q2", "fixed-panel 70x140x2.5 q1"]);
+
+  // The project list draws the rebuilt blocks.
+  const preview = buildStudioPreview({ ...stored, furnitureMode: "desk" });
+  assert.equal(preview.top, 2.5);
+  assert.equal(preview.columns.length, 1);
 });
 
 test("thumbnail preview: switched-off boards and the top are carried", () => {
   const preview = buildStudioPreview(applyStarter(blank(), "desk"));
   assert.equal(preview.kind, "cabinet");
-  if (preview.kind !== "cabinet") return;
   assert.equal(preview.top, 2.5);
   assert.equal(preview.columns[0].cells[0].x, "tbk");
   // A plain cabinet preview is unchanged (the golden files check this too).

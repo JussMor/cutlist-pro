@@ -267,10 +267,18 @@ Durations are my estimates for one developer and are **assumptions**.
 | **1. Free blocks** | The two user requests. Own `width`, `depth`, and `align` per block. "Dejar hueco" next to "Eliminar". `removedBoards` with the "Piezas" list and "Piezas quitadas". Three measure tiles in the inspector. | Golden files are byte-identical. New golden files cover independent blocks and removed boards. Both requests work on a phone. **Deployed to production, Dec. 9, 2026.** |
 | **2. Faces, fixed front, spans** | `faces`, `front: "panel"`, `frontSpec.thickness`, `spans`, `cellFaces()`, the `fixed-panel` role. Five "Caja" chips in the block inspector. "+ Tapa", "+ Zócalo", "+ Marco" chips for the whole piece. | Golden files are byte-identical. A desk, a door, and a column cladding can each be built from blank. **Deployed to production, Dec. 9, 2026.** |
 | **3. One builder** | Three starter chips on the empty canvas ("Escritorio", "Puerta", "Columna"). Mode selector and the three panes removed. `migrate.ts` and `schemaVersion`. Thumbnails and the 2D drawing show switched-off boards. | Each starter builds in one tap. `furnitureMode` is no longer written. **Deployed to production, Dec. 9, 2026.** |
-| **4. Cleanup** (1-2 days) | Delete the legacy generators and fields. Remove the read-only guard after a zero count. | `grep furnitureMode` returns only `migrate.ts`. |
+| **4. Cleanup** | `lib/studio/furnitureGeometry.ts`, the legacy fields, the old-project notice, and the legacy thumbnail shapes are deleted. Legacy reading lives in `migrate.ts` only. | `grep furnitureMode` over the app code returns only `migrate.ts`. **Built and tested locally, Dec. 9, 2026. Not committed or deployed.** |
 | **5. Later, optional** | Plan-view corners through a `turn` flag on a column, shown as an unfolded facade. Fit-to-total-width. Unsupported-board warning. | Scoped separately. |
 
 Every phase is shippable by itself. Phase 1 delivers the user's two requests before any mode is removed.
+
+### Phase 4 as built: differences from Sections 7 and 8
+
+- The notice and its "Convertir a bloques" button are removed. A project saved in an old mode is rebuilt from blocks when it opens. Section 7 planned to drop the guard with no replacement.
+- The rebuild carries the main sizes only, as listed under Phase 3. The stored project changes only when the user saves.
+- The project list draws such a project as its rebuilt blocks.
+- The seven golden files of the legacy generators are deleted with the generators. 33 tests remain.
+- `migrate.ts` types only the legacy fields it reads.
 
 ### Phase 3 as built: differences from Sections 4 and 7
 

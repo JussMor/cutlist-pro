@@ -8,11 +8,6 @@
  * The despiece + geometry engines convert to a single working unit.
  */
 
-import type {
-  ColumnConfig,
-  DeskConfig,
-  DoorConfig,
-} from "@/lib/studio/furnitureGeometry";
 
 /**
  * Legacy single-axis cell type. Kept for backward compatibility with saved
@@ -197,8 +192,6 @@ export interface ManualPanel {
 
 export type BandingMap = Record<string, { top: boolean; bottom: boolean; left: boolean; right: boolean }>;
 
-export type StudioFurnitureMode = "cabinet" | "desk" | "door" | "column";
-
 export interface StudioDocument {
   id: string;
   title: string;
@@ -209,12 +202,6 @@ export interface StudioDocument {
   spans?: StudioSpan[];
   /** 2 = one builder (blocks, faces, spans). Missing = saved before it; see migrate.ts. */
   schemaVersion?: 2;
-  // The four fields below belong to the old Desk / Door / Column modes. They
-  // are only read by migrate.ts and are never written again.
-  furnitureMode?: StudioFurnitureMode;
-  deskConfig?: DeskConfig;
-  doorConfig?: DoorConfig;
-  columnConfig?: ColumnConfig;
   createdAt: number;
   updatedAt: number;
 }

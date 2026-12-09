@@ -15,18 +15,8 @@ type Shape = React.ReactElement;
 
 function describe(preview: StudioPreview | undefined): string {
   if (isEmptyPreview(preview) || !preview) return "Proyecto sin diseño todavía";
-  switch (preview.kind) {
-    case "desk":
-      return `Escritorio de ${Math.round(preview.w)} por ${Math.round(preview.h)} cm`;
-    case "door":
-      return `Puerta de ${Math.round(preview.w)} por ${Math.round(preview.h)} cm`;
-    case "column":
-      return `Columna de ${Math.round(preview.w)} por ${Math.round(preview.h)} cm`;
-    default: {
-      const n = preview.columns.length;
-      return `Mueble de ${n} ${n === 1 ? "columna" : "columnas"}`;
-    }
-  }
+  const n = preview.columns.length;
+  return `Mueble de ${n} ${n === 1 ? "columna" : "columnas"}`;
 }
 
 function cabinetShapes(
@@ -131,49 +121,6 @@ function cabinetShapes(
   return { shapes, width, height };
 }
 
-function singleShapes(
-  preview: Exclude<StudioPreview, { kind: "cabinet" }>,
-): { shapes: Shape[]; width: number; height: number } {
-  const { w, h } = preview;
-  const t = Math.max(w, h) * 0.02;
-  const shapes: Shape[] = [];
-  let key = 0;
-  const rect = (x: number, y: number, rw: number, rh: number, extra?: object) =>
-    shapes.push(<rect key={key++} x={x} y={y} width={rw} height={rh} {...extra} />);
-  const outline = { fill: "none", stroke: "currentColor", strokeWidth: t * 0.5 };
-
-  if (preview.kind === "desk") {
-    const top = Math.max(preview.top, t);
-    const inset = Math.min(preview.inset, w * 0.3);
-    rect(0, h - top, w, top); // top
-    rect(inset, 0, t, h - top); // legs
-    rect(w - inset - t, 0, t, h - top);
-    if (preview.apron > 0) {
-      rect(inset + t, h - top - preview.apron, w - 2 * inset - 2 * t, t * 0.6);
-    }
-    if (preview.modesty) {
-      rect(inset + t * 2, h * 0.35, w - 2 * inset - 4 * t, h * 0.4, outline);
-    }
-  } else if (preview.kind === "door") {
-    if (preview.style === "slab") {
-      rect(0, 0, w, h);
-      shapes.push(<circle key={key++} cx={w * 0.86} cy={h * 0.5} r={t * 0.8} fill={INK} />);
-    } else {
-      rect(t * 0.25, t * 0.25, w - t * 0.5, h - t * 0.5, outline);
-      const m = w * 0.16;
-      rect(m, m * 1.2, w - 2 * m, h - m * 2.2, outline);
-      for (let k = 1; k <= Math.min(preview.rails, 4); k += 1) {
-        rect(m, m * 1.2 + ((h - m * 2.2) * k) / (preview.rails + 1), w - 2 * m, t * 0.5);
-      }
-    }
-  } else {
-    rect(t * 0.25, t * 0.25, w - t * 0.5, h - t * 0.5, outline);
-    if (preview.plinth > 0) rect(0, 0, w, Math.max(preview.plinth, t));
-    if (preview.cap > 0) rect(0, h - Math.max(preview.cap, t), w, Math.max(preview.cap, t));
-  }
-  return { shapes, width: w, height: h };
-}
-
 export function ProjectThumbnail({
   preview,
   className,
@@ -198,7 +145,7 @@ export function ProjectThumbnail({
   }
 
   const { shapes, width, height } =
-    preview.kind === "cabinet" ? cabinetShapes(preview.columns, preview.top) : singleShapes(preview);
+    cabinetShapes(preview.columns, preview.top);
   const scale = FIT / Math.max(width, height, 1);
   const tx = (VIEW - width * scale) / 2;
   const ty = (VIEW + height * scale) / 2;

@@ -260,7 +260,7 @@
 <polygon points="1056,879 1047,873 1047,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>
 <rect x="1062" y="834" width="232" height="90" rx="10" fill="#07090d" stroke="#1f2735" stroke-width="1"/>
 <text x="1076" y="860" font-size="15" font-weight="700" fill="#d7dde9"><tspan fill="#f4b450">4</tspan><tspan dx="7">Cleanup</tspan></text>
-<text x="1280" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">2 days</text>
+<text x="1280" y="860" font-size="14" fill="#9aa4b6" font-weight="400" text-anchor="end">built</text>
 <text x="1076" y="886" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">delete legacy generators</text>
 <text x="1076" y="906" font-size="14" fill="#d7dde9" font-weight="400" text-anchor="start">and mode fields</text>
 <polygon points="1308,879 1299,873 1299,885" fill="#9aa4b6" stroke="none" stroke-width="1"/>

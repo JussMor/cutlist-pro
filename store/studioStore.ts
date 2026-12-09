@@ -7,7 +7,7 @@ import {
   saveStudioDoc,
   type StudioDocRecord,
 } from "@/lib/api/client";
-import { convertLegacy, migrateStudioDocument } from "@/lib/studio/migrate";
+import { migrateStudioDocument } from "@/lib/studio/migrate";
 import { applyStarter as applyStarterMut, type StarterKind } from "@/lib/studio/starters";
 import {
   addCell as addCellMut,
@@ -65,8 +65,6 @@ interface StudioState {
   setColorMode: (mode: ColorMode) => void;
   /** Fill the empty piece with a one-tap starting point. */
   applyStarter: (kind: StarterKind) => void;
-  /** Rebuild an old Desk / Door / Column design from blocks (see migrate.ts). */
-  convertLegacy: () => void;
   setTitle: (title: string) => void;
 
 
@@ -156,7 +154,6 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setColorMode: (colorMode) => set({ colorMode }),
   applyStarter: (kind) =>
     set((s) => ({ doc: applyStarterMut(s.doc, kind), selection: [] })),
-  convertLegacy: () => set((s) => ({ doc: convertLegacy(s.doc), selection: [] })),
   setTitle: (title) =>
     set((s) => ({ doc: { ...s.doc, title, updatedAt: Date.now() } })),
 

@@ -12,9 +12,8 @@ import {
   cellInterior,
   type CellFront,
   type CellInterior,
-  type StudioDocument,
 } from "./document";
-import { legacyModeOf } from "./migrate";
+import { migrateStudioDocument, type StoredStudioDocument } from "./migrate";
 
 export interface PreviewCell {
   /** Height in cm. */
@@ -38,26 +37,14 @@ export interface PreviewColumn {
   cells: PreviewCell[];
 }
 
-export type StudioPreview =
-  | {
-      kind: "cabinet";
-      columns: PreviewColumn[];
-      /** Top board over the piece: thickness in cm. */
-      top?: number;
-      /** Plinth height in cm. */
-      plinth?: number;
-    }
-  | {
-      kind: "desk";
-      w: number;
-      h: number;
-      top: number; // top thickness, cm
-      inset: number; // leg inset, cm
-      apron: number; // apron height, cm (0 = none)
-      modesty: boolean;
-    }
-  | { kind: "door"; w: number; h: number; style: string; rails: number }
-  | { kind: "column"; w: number; h: number; plinth: number; cap: number };
+export interface StudioPreview {
+  kind: "cabinet";
+  columns: PreviewColumn[];
+  /** Top board over the piece: thickness in cm. */
+  top?: number;
+  /** Plinth height in cm. */
+  plinth?: number;
+}
 
 const MAX_COLUMNS = 12;
 const MAX_CELLS = 16;
@@ -68,43 +55,10 @@ const num = (value: unknown, fallback: number) =>
     : fallback;
 
 /** Never throws: a malformed document yields an empty cabinet preview. */
-export function buildStudioPreview(doc: StudioDocument): StudioPreview {
+export function buildStudioPreview(stored: StoredStudioDocument): StudioPreview {
   try {
-    // Only a project still saved in an old mode is drawn from its config.
-    const mode = legacyModeOf(doc) ?? "cabinet";
-
-    if (mode === "desk" && doc.deskConfig) {
-      const d = doc.deskConfig;
-      return {
-        kind: "desk",
-        w: num(d.width, 140),
-        h: num(d.height, 75),
-        top: num(d.topThickness, 25) / 10,
-        inset: Math.max(0, d.legInset ?? 0),
-        apron: d.apron ? num(d.apronHeight, 70) / 10 : 0,
-        modesty: Boolean(d.modesty),
-      };
-    }
-    if (mode === "door" && doc.doorConfig) {
-      const d = doc.doorConfig;
-      return {
-        kind: "door",
-        w: num(d.width, 82),
-        h: num(d.height, 203),
-        style: d.style ?? "slab",
-        rails: Math.max(0, d.midRails ?? 0),
-      };
-    }
-    if (mode === "column" && doc.columnConfig) {
-      const c = doc.columnConfig;
-      return {
-        kind: "column",
-        w: num(c.colWidth, 30),
-        h: num(c.height, 250),
-        plinth: c.plinth ? num(c.plinthHeight, 10) : 0,
-        cap: c.cap ? num(c.capHeight, 8) : 0,
-      };
-    }
+    // A project saved in an old Desk / Door / Column mode is drawn as its blocks.
+    const doc = migrateStudioDocument(stored);
 
     const columns = (doc.columns ?? []).slice(0, MAX_COLUMNS).map((col) => ({
       w: num(col.width, 45),
@@ -140,7 +94,6 @@ export function buildStudioPreview(doc: StudioDocument): StudioPreview {
 export function isEmptyPreview(preview: StudioPreview | undefined): boolean {
   return (
     !preview ||
-    (preview.kind === "cabinet" &&
-      preview.columns.every((col) => col.cells.length === 0))
+    preview.columns.every((col) => col.cells.length === 0)
   );
 }
