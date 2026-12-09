@@ -1,10 +1,8 @@
 import {
-  Assembly,
   CutResult,
   OptimizeRequestOptions,
   Panel,
   PricingConfig,
-  Project,
   StockSheet,
 } from "@/lib/domain/types";
 import type { StudioDocument } from "@/lib/studio/document";
@@ -45,31 +43,6 @@ export async function fetchSheets(forceRefresh = false): Promise<StockSheet[]> {
   return data.sheets;
 }
 
-export async function fetchProjects(): Promise<Project[]> {
-  const res = await fetch(`${API_BASE}/api/projects`, { cache: "no-store" });
-  const data = await parse<{ projects: Project[] }>(res);
-  return data.projects;
-}
-
-export async function saveProject(project: Project): Promise<void> {
-  await parse(
-    await fetch(`${API_BASE}/api/projects`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(project),
-    }),
-  );
-}
-
-export async function deleteProject(id: string): Promise<void> {
-  await parse(
-    await fetch(`${API_BASE}/api/projects/${id}`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-    }),
-  );
-}
-
 export async function optimize(
   panels: Panel[],
   sheets: StockSheet[],
@@ -83,33 +56,6 @@ export async function optimize(
   });
   const data = await parse<{ result: CutResult }>(res);
   return data.result;
-}
-
-// ════════════════════════ ASSEMBLIES ════════════════════════
-
-export async function fetchAssemblies(): Promise<Assembly[]> {
-  const res = await fetch(`${API_BASE}/api/assemblies`, { cache: "no-store" });
-  const data = await parse<{ assemblies: Assembly[] }>(res);
-  return data.assemblies;
-}
-
-export async function saveAssembly(assembly: Assembly): Promise<void> {
-  await parse(
-    await fetch(`${API_BASE}/api/assemblies`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(assembly),
-    }),
-  );
-}
-
-export async function deleteAssembly(id: string): Promise<void> {
-  await parse(
-    await fetch(`${API_BASE}/api/assemblies/${id}`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-    }),
-  );
 }
 
 // ════════════════════════ STUDIO DOCUMENTS ════════════════════════

@@ -20,9 +20,7 @@ You are the master orchestrator for the **cutlist-pro** project. Your job is to 
 | ----------------------- | ----------------------------------------------- | ------------------------------------------- |
 | `guillotine-optimizer`  | `.github/skills/guillotine-optimizer/SKILL.md`  | Bin-packing algorithm, kerf, CutResult      |
 | `pricing-quoting`       | `.github/skills/pricing-quoting/SKILL.md`       | Cost formulas, PricingConfig, Zustand store |
-| `furniture-templates`   | `.github/skills/furniture-templates/SKILL.md`   | despiece(), isoLayout(), ParamSchema        |
 | `cloudflare-worker-api` | `.github/skills/cloudflare-worker-api/SKILL.md` | API routes, D1, KV, Odoo, deployment        |
-| `workshop-editor`       | `.github/skills/workshop-editor/SKILL.md`       | WorkshopApp, hooks, sidebar sections        |
 
 ## Workflow
 

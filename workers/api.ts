@@ -1,31 +1,19 @@
 import {
-  Assembly,
-  CutResult,
   OptimizeRequestOptions,
   Panel,
   PricingConfig,
-  Project,
   StockSheet,
-  TemplateCategory,
-  TemplateParams,
 } from "../lib/domain/types";
 import { optimizeGuillotine } from "../lib/optimizer/guillotine";
 import { calculateCost } from "../lib/pricing";
-
 import {
-  deleteAssembly,
-  getAssemblies,
-  upsertAssembly,
-} from "./assemblies-repo";
+  isValidStudioTitle,
+  normalizeStudioTitle,
+} from "../lib/studio/document";
+
 import { Env } from "./env";
 import { json } from "./http";
 import { fetchOdooSheets } from "./odoo";
-import {
-  deleteProject,
-  getProjects,
-  getProjectWorkspace,
-  upsertProject,
-} from "./projects-repo";
 import {
   deleteStudioDoc,
   getStudioDoc,
@@ -52,14 +40,6 @@ export default {
           endpoints: [
             "GET  /api/health",
             "GET  /api/sheets",
-            "GET  /api/projects",
-            "GET  /api/projects/:id",
-            "POST /api/projects",
-            "DELETE /api/projects/:id",
-            "GET  /api/assemblies",
-            "GET  /api/assemblies/:id",
-            "POST /api/assemblies",
-            "DELETE /api/assemblies/:id",
             "GET  /api/studio",
             "GET  /api/studio/:id",
             "POST /api/studio",
@@ -83,97 +63,6 @@ export default {
         return json({ sheets, cached: !forceRefresh });
       }
 
-      if (path === "/api/projects" && method === "GET") {
-        const projects = await getProjects(env);
-        return json({ projects });
-      }
-
-      if (path === "/api/projects" && method === "POST") {
-        const payload = (await req.json()) as Project;
-        await upsertProject(env, payload);
-        return json({ ok: true }, 201);
-      }
-
-      // GET /api/projects/:id
-      if (path.startsWith("/api/projects/") && method === "GET") {
-        const id = path.split("/").pop();
-        if (!id) return json({ error: "Missing project id" }, 400);
-        const row = await env.DB.prepare(
-          "SELECT id, name, template_key, params, cut_result, pricing, created_at, updated_at FROM projects WHERE id = ?",
-        )
-          .bind(id)
-          .first<Record<string, string>>();
-        if (!row) return json({ error: "Project not found" }, 404);
-        return json({
-          project: {
-            id: row.id,
-            name: row.name,
-            templateKey: row.template_key,
-            params: JSON.parse(row.params) as TemplateParams,
-            cutResult: row.cut_result
-              ? (JSON.parse(row.cut_result) as CutResult)
-              : undefined,
-            pricingConfig: JSON.parse(row.pricing) as PricingConfig,
-            workspace: await getProjectWorkspace(env, row.id),
-            createdAt: Number(row.created_at),
-            updatedAt: Number(row.updated_at),
-          },
-        });
-      }
-
-      // DELETE /api/projects/:id
-      if (path.startsWith("/api/projects/") && method === "DELETE") {
-        const id = path.split("/").pop();
-        if (!id) return json({ error: "Missing project id" }, 400);
-        await deleteProject(env, id);
-        return json({ ok: true });
-      }
-
-      // ═══════════════════════════ ASSEMBLIES ENDPOINTS ═══════════════════════════
-
-      if (path === "/api/assemblies" && method === "GET") {
-        const assemblies = await getAssemblies(env);
-        return json({ assemblies });
-      }
-
-      if (path === "/api/assemblies" && method === "POST") {
-        const payload = (await req.json()) as Assembly;
-        await upsertAssembly(env, payload);
-        return json({ ok: true }, 201);
-      }
-
-      // GET /api/assemblies/:id
-      if (path.startsWith("/api/assemblies/") && method === "GET") {
-        const id = path.split("/").pop();
-        if (!id) return json({ error: "Missing assembly id" }, 400);
-        const row = await env.DB.prepare(
-          "SELECT id, name, description, panels, is_custom, category, created_at, updated_at FROM assemblies WHERE id = ?",
-        )
-          .bind(id)
-          .first<Record<string, string>>();
-        if (!row) return json({ error: "Assembly not found" }, 404);
-        return json({
-          assembly: {
-            id: row.id,
-            name: row.name,
-            description: row.description,
-            panels: JSON.parse(row.panels) as Panel[],
-            isCustom: Boolean(row.is_custom),
-            category: row.category as TemplateCategory | undefined,
-            createdAt: Number(row.created_at),
-            updatedAt: Number(row.updated_at),
-          },
-        });
-      }
-
-      // DELETE /api/assemblies/:id
-      if (path.startsWith("/api/assemblies/") && method === "DELETE") {
-        const id = path.split("/").pop();
-        if (!id) return json({ error: "Missing assembly id" }, 400);
-        await deleteAssembly(env, id);
-        return json({ ok: true });
-      }
-
       // ═══════════════════════════ STUDIO DOCUMENTS ═══════════════════════════
 
       if (path === "/api/studio" && method === "GET") {
@@ -183,7 +72,16 @@ export default {
 
       if (path === "/api/studio" && method === "POST") {
         const payload = (await req.json()) as StudioDocRecord;
-        await upsertStudioDoc(env, payload);
+        // A project must be named before it is stored — no "untitled" rows.
+        if (!isValidStudioTitle(payload.title)) {
+          return json({ error: "El proyecto necesita un nombre" }, 400);
+        }
+        const title = normalizeStudioTitle(payload.title);
+        await upsertStudioDoc(env, {
+          ...payload,
+          title,
+          document: { ...payload.document, title },
+        });
         return json({ ok: true }, 201);
       }
 

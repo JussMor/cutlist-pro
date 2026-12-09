@@ -174,11 +174,25 @@ export function createColumn(cells = 1): StudioColumn {
   };
 }
 
-export function createStudioDocument(title = "untitled"): StudioDocument {
+/** Placeholder names that must never be persisted as a project title. */
+const PLACEHOLDER_TITLES = new Set(["untitled", "sin titulo", "sin título"]);
+
+/** Trims and collapses whitespace. Non-strings normalize to "". */
+export function normalizeStudioTitle(title: unknown): string {
+  return typeof title === "string" ? title.trim().replace(/\s+/g, " ") : "";
+}
+
+/** A project can only be saved once it has a real name. */
+export function isValidStudioTitle(title: unknown): boolean {
+  const normalized = normalizeStudioTitle(title);
+  return normalized !== "" && !PLACEHOLDER_TITLES.has(normalized.toLowerCase());
+}
+
+export function createStudioDocument(title = ""): StudioDocument {
   const now = Date.now();
   return {
     id: genId("studio"),
-    title,
+    title: normalizeStudioTitle(title),
     columns: [],
     globals: { ...DEFAULT_GLOBALS },
     manualPanels: [],

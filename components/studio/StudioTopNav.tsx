@@ -21,6 +21,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { isValidStudioTitle } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
 import {
   useStudioStore,
@@ -101,6 +102,7 @@ function ViewToolbar({
 export function StudioTopNav() {
   const router = useRouter();
   const pathname = usePathname();
+  const docId = useStudioStore((s) => s.doc.id);
   const title = useStudioStore((s) => s.doc.title);
   const setTitle = useStudioStore((s) => s.setTitle);
   const activeTab = useStudioStore((s) => s.activeTab);
@@ -110,56 +112,121 @@ export function StudioTopNav() {
   const setColorMode = useStudioStore((s) => s.setColorMode);
   const save = useStudioStore((s) => s.save);
   const publish = useStudioStore((s) => s.publish);
-  const newDocument = useStudioStore((s) => s.newDocument);
   const saving = useStudioStore((s) => s.saving);
 
-  const [status, setStatus] = useState<string | null>(null);
-  const lastSavedTitleRef = useRef(title);
-  const flash = (msg: string) => {
-    setStatus(msg);
+  const titleValid = isValidStudioTitle(title);
+  const [status, setStatus] = useState<{ msg: string; warn: boolean } | null>(
+    null,
+  );
+  const mobileTitleRef = useRef<HTMLInputElement>(null);
+  const desktopTitleRef = useRef<HTMLInputElement>(null);
+  // Title last known to match the server, per document. Switching documents
+  // (load / new) must only move this baseline — it is never a reason to save.
+  const syncedRef = useRef({ docId, title });
+
+  const flash = (msg: string, warn = false) => {
+    setStatus({ msg, warn });
     setTimeout(() => setStatus(null), 2500);
   };
   const syncDocumentRoute = (id: string) => {
     const target = `/studio/${id}`;
     if (pathname !== target) router.replace(target);
   };
+  /** Blocks the save and sends the user to the title field. */
+  const requireTitle = () => {
+    flash("Name the project to save", true);
+    // Only one of the two inputs is laid out (mobile vs desktop).
+    const input = [desktopTitleRef.current, mobileTitleRef.current].find(
+      (el) => el && el.offsetParent !== null,
+    );
+    input?.focus();
+    input?.select();
+  };
   const handleSave = async () => {
+    if (!titleValid) {
+      requireTitle();
+      return;
+    }
     try {
       const id = await save();
+      syncedRef.current = { docId, title };
       syncDocumentRoute(id);
       flash("Saved");
     } catch {
-      flash("Save failed");
+      flash("Save failed", true);
     }
   };
   const handlePublish = async () => {
+    if (!titleValid) {
+      requireTitle();
+      return;
+    }
     try {
       const id = await publish();
+      syncedRef.current = { docId, title };
       syncDocumentRoute(id);
       flash("Published");
     } catch {
-      flash("Publish failed");
+      flash("Publish failed", true);
     }
   };
-  const handleNewDocument = () => {
-    newDocument();
-    router.push("/studio?new=1");
-    flash("New project");
+  const handleTitleBlur = () => {
+    if (titleValid) {
+      if (title !== syncedRef.current.title) void handleSave();
+      return;
+    }
+    // Cleared the name of a saved project: put the saved name back.
+    const synced = syncedRef.current;
+    if (synced.docId === docId && isValidStudioTitle(synced.title)) {
+      setTitle(synced.title);
+    }
   };
 
   useEffect(() => {
-    if (title === lastSavedTitleRef.current) return;
+    if (syncedRef.current.docId !== docId) {
+      syncedRef.current = { docId, title };
+      return;
+    }
+    if (title === syncedRef.current.title || !isValidStudioTitle(title)) return;
     const timeout = setTimeout(() => {
+      const synced = syncedRef.current;
+      if (synced.docId === docId && synced.title === title) return;
       save()
         .then((id) => {
-          lastSavedTitleRef.current = title;
+          syncedRef.current = { docId, title };
           syncDocumentRoute(id);
           flash("Saved");
         })
-        .catch(() => flash("Save failed"));
+        .catch(() => flash("Save failed", true));
     }, 700);
     return () => clearTimeout(timeout);
-  }, [save, title, pathname, router]);
+  }, [docId, save, title, pathname, router]);
+
+  const titleInputProps = {
+    value: title,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+      setTitle(e.target.value),
+    onBlur: handleTitleBlur,
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") e.currentTarget.blur();
+    },
+    placeholder: "Project name",
+    "aria-label": "Project name",
+    "aria-invalid": !titleValid,
+  };
+  const titleInvalidClass =
+    !titleValid && "rounded-sm text-[#f4b450] ring-1 ring-[#f4b450]/50";
+  const statusNode = status && (
+    <span
+      data-testid="studio-status"
+      className={cn(
+        "shrink-0 text-xs",
+        status.warn ? "text-[#f4b450]" : "text-[#84c7a6]",
+      )}
+    >
+      {status.msg}
+    </span>
+  );
 
   const moreMenu = (
     <Popover>
@@ -177,7 +244,8 @@ export function StudioTopNav() {
         </Link>
         <button
           type="button"
-          onClick={handleSave}
+          data-testid="studio-menu-save"
+          onClick={() => void handleSave()}
           className="w-full rounded-md px-3 py-2 text-left text-xs text-[#d7dde9] hover:bg-[#11151d]"
         >
           Save
@@ -189,13 +257,13 @@ export function StudioTopNav() {
         >
           Publish
         </button>
-        <button
-          type="button"
-          onClick={handleNewDocument}
-          className="w-full rounded-md px-3 py-2 text-left text-xs text-[#d7dde9] hover:bg-[#11151d]"
+        <Link
+          href="/studio/projects?new=1"
+          data-testid="studio-menu-new-project"
+          className="block w-full rounded-md px-3 py-2 text-left text-xs text-[#d7dde9] hover:bg-[#11151d]"
         >
           New project
-        </button>
+        </Link>
       </PopoverContent>
     </Popover>
   );
@@ -207,26 +275,22 @@ export function StudioTopNav() {
         {/* Row 1: back · title · menu | save */}
         <div className="flex items-center gap-2 px-3 py-2">
           <Link
-            href="/"
+            href="/studio/projects"
             className="flex size-8 shrink-0 items-center justify-center rounded-full text-[#9aa4b6] hover:bg-[#11151d] hover:text-[#d7dde9]"
             title="Volver"
           >
             <ChevronLeft className="size-4" />
           </Link>
           <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onBlur={() => void handleSave()}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.currentTarget.blur();
-            }}
-            aria-label="Document title"
-            className="min-w-0 flex-1 truncate bg-transparent text-sm font-medium text-[#d7dde9] outline-none placeholder:text-[#7d879a]"
+            {...titleInputProps}
+            ref={mobileTitleRef}
+            data-testid="studio-title-mobile"
+            className={cn(
+              "min-w-0 flex-1 truncate bg-transparent px-1 text-sm font-medium text-[#d7dde9] outline-none placeholder:text-[#7d879a]",
+              titleInvalidClass,
+            )}
           />
-          {status && (
-            <span className="shrink-0 text-xs text-[#84c7a6]">{status}</span>
-          )}
+          {statusNode}
           {moreMenu}
           <Button
             variant="outline"
@@ -262,22 +326,20 @@ export function StudioTopNav() {
         <div className="flex items-center justify-between gap-4 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <Link
-              href="/"
+              href="/studio/projects"
               className="flex size-7 items-center justify-center rounded-full text-[#9aa4b6] hover:bg-[#11151d] hover:text-[#d7dde9]"
               title="Volver"
             >
               <ChevronLeft className="size-4" />
             </Link>
             <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={() => void handleSave()}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                e.currentTarget.blur();
-              }}
-              aria-label="Document title"
-              className="w-44 truncate bg-transparent text-sm font-medium text-[#d7dde9] outline-none placeholder:text-[#7d879a]"
+              {...titleInputProps}
+              ref={desktopTitleRef}
+              data-testid="studio-title"
+              className={cn(
+                "w-44 truncate bg-transparent px-1 text-sm font-medium text-[#d7dde9] outline-none placeholder:text-[#7d879a]",
+                titleInvalidClass,
+              )}
             />
             {moreMenu}
           </div>
@@ -292,9 +354,7 @@ export function StudioTopNav() {
               colorMode={colorMode}
               setColorMode={setColorMode}
             />
-            {status && (
-              <span className="text-xs text-[#84c7a6]">{status}</span>
-            )}
+            {statusNode}
             <Button
               variant="outline"
               onClick={() => void handleSave()}
