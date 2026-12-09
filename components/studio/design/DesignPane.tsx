@@ -9,11 +9,23 @@ import { Viewer3D } from "../viewer/Viewer3D";
 import { FacadeGrid } from "./FacadeGrid";
 import { GlobalControlsBar } from "./GlobalControlsBar";
 import { SelectionInspector } from "./SelectionInspector";
+import { SpanInspector } from "./SpanInspector";
 import { SupportWarning } from "./SupportWarning";
 
 export function DesignPane() {
   const hasSelection   = useStudioStore((s) => s.selection.length > 0);
+  const activeSpan = useStudioStore((s) =>
+    s.activeSpan && (s.doc.spans ?? []).some((x) => x.kind === s.activeSpan) ? s.activeSpan : null,
+  );
   const [mobileView, setMobileView] = useState<"2d" | "3d">("2d");
+  // One set of controls at a time: the block, the open board, or the piece.
+  const controls = hasSelection ? (
+    <SelectionInspector />
+  ) : activeSpan ? (
+    <SpanInspector kind={activeSpan} />
+  ) : (
+    <GlobalControlsBar />
+  );
 
   return (
     <div className="h-full">
@@ -26,7 +38,7 @@ export function DesignPane() {
             </div>
             <div className="m-2 space-y-2 rounded-3xl bg-[#1f1d1c] p-2">
               <SupportWarning />
-              {hasSelection ? <SelectionInspector /> : <GlobalControlsBar />}
+              {controls}
               {/* Toggle to 3D */}
               <button
                 type="button"
@@ -64,7 +76,7 @@ export function DesignPane() {
           </div>
           <div className="m-2 space-y-2 rounded-3xl bg-[#1f1d1c] p-2">
             <SupportWarning />
-            {hasSelection ? <SelectionInspector /> : <GlobalControlsBar />}
+            {controls}
           </div>
         </div>
         <div className="relative m-2 ml-0 min-h-[340px] overflow-hidden rounded-2xl bg-[#161514]">

@@ -105,6 +105,86 @@ A read-only count on the production database returned 16 saved projects [21]:
 - No saved project uses the Desk, Door, or Column mode. Removing those modes loses no saved design.
 - Half of the projects (8 of 16) contain "Pieza extra" rows. **Inference:** people already reach past the grid for boards it cannot express, which supports the creative-freedom priority.
 
+## 8. User feedback, round 2 (Dec. 9, 2026): depth and control placement
+
+The product owner tested the deployed phases 1 to 5 and raised four points [22].
+
+| # | Point (original wording) | Reading |
+|---|---|---|
+| G1 | "cual es la funcion de dejar hueco que hace" | The purpose of "Dejar hueco" is unclear. |
+| G2 | "la de shape que es una matriz creo que podria ser mas facil de usar" | The "Shape" control works and is hard to use. |
+| G3 | "lo de tapa zocalo y marco no me cuadran en como lo ubicaste" | The placement of Tapa, Zócalo, and Marco feels wrong. |
+| G4 | "el escritorio no cumple con las espectativas de figuras complejas desde el 2d ... se puede a lo alto y ancho pero no en profundidad" | Shapes can be built in width and height. Depth has no equal tool. L and U shapes were promised and are hard to reach. |
+
+**Assumption:** G3 is about where the three buttons sit on screen. It could also mean where the boards land on the piece. The owner has to confirm.
+
+### 8.1 What the code does today
+
+Read from the source at commit `8a301b6` [29].
+
+| Topic | Behavior today | Problem |
+|---|---|---|
+| "Dejar hueco" | Removes the block and keeps its space empty. Every other block holds its position. "Rellenar hueco" puts the block back. | It sits next to "Eliminar", which removes the block and closes the space. The two labels do not show the difference. |
+| "Shape" | Two small number fields, columns × rows, from 1 to 9. They split the selected block into an inner grid. A tap on an inner cell in the drawing then empties it. | Two steps in two places. Number fields break the rule of big tiles and no form rows. Nothing explains the second step. |
+| Tapa, Zócalo, Marco | Three chips at the bottom of the control bar. Each adds one board set to the whole piece. Their sizes appear as extra tiles below. | The chips sit far from the place the board appears. The 2D drawing shows the top board only. The plinth and the frame have no 2D drawing. |
+| Depth | One depth for the piece. A selected block has its own Depth tile. A block with its own depth stays flush with the back. | The 2D drawing is a front view. A depth change is invisible in 2D. No top view exists. |
+| Corners (L, U) | A small button between two columns. Each side of the corner is a complete carcass. | The desk starter has one column, so it shows no corner button. An L desk gets two separate tops and two extra side boards at the corner. |
+
+**Finding:** the editor has one drawing, the front view. A front view carries width and height. Depth has no drawing, so depth has no direct control. This is the root of G4.
+
+### 8.2 How other tools handle depth and plan shapes
+
+| Tool | Method | Source |
+|---|---|---|
+| PolyBoard | Plan shape picked from presets: rectangle, L, corner. Each preset resizes by numbers. A free shape is drawn in plan with straight lines, and each line is then typed as front, back, or side. | [23] |
+| form.bar | A corner-shelf configurator. The left leg and the right leg are configured independently. | [24] |
+| Pickawood | A "depth offset" shelf is several elements of different depths, combined or stacked. It is planned as two separate configurations. The page routes the customer to an inquiry form. | [25] |
+| UPLIFT Desk | An L desk is a main side and a return side. The customer picks a width for each and the side of the return. Depths are fixed. | [26] |
+| Tylko | One depth per piece. | [28], unverified |
+
+Three patterns come out of the table:
+
+- **P1. Plan presets.** The shape in plan is a choice (straight, L, corner), sized by a few numbers [23], [26].
+- **P2. Parts with their own depth.** A complex piece is a set of simple parts, each with one depth [24], [25], [26].
+- **P3. Free plan outline.** Only the professional tool offers it, and it needs a second step to type each edge [23].
+
+Direct manipulation adds a fourth point. Users act on the visible object and see the result at once [27]. The same source lists a limit: users can act only on objects that are visible [27]. **Inference:** a board with no drawing (plinth, frame) and a dimension with no drawing (depth) cannot be manipulated directly.
+
+### 8.3 Options
+
+**Depth (G4)**
+
+| Option | What the user sees | Cost |
+|---|---|---|
+| A. "Planta" strip | A small top view under the front view. Each column is a rectangle. Its length is the depth. Tap a rectangle to set its depth with one big tile. The corner button moves here, where a corner is visible. | New 2D component. The model already stores depth per block. A depth per column is one new optional field. |
+| B. Shape chips | "Recta", "L", "U" chips on the Planta strip. One tap builds the columns and corners. Tiles: main width, return length, depth of each side. | Small. It reuses phase 5 corners. The desk starter gains a second column for the return. |
+| C. Free outline | Draw the plan with points and lines, as PolyBoard does [23]. | Large. It breaks the grid model and the minimal-controls rule. |
+
+**Recommendation:** A and B together. A gives depth a drawing. B makes L and U one tap. C is excluded.
+
+**Open design question:** an L-shaped top is two rectangles in the cut list. The joint can run along the main side or along the return. A PolyBoard forum thread reports the same split for L-shaped shelves (search excerpt, unverified).
+
+**Controls (G1 to G3)**
+
+| Point | Proposal |
+|---|---|
+| G1 | Keep both actions. Rename by result: "Vaciar" (the space stays) and "Eliminar" (the space closes). Each button carries a two-box icon of the result. |
+| G2 | Replace the number fields with two split buttons on the selected block: split with a vertical board, split with a shelf line. Each tap adds one division. A tap on an inner cell still empties it. A one-line hint appears after the first split. |
+| G3 | Move the chips onto the drawing. "+ Tapa" sits above the piece, "+ Zócalo" below it, "+ Marco" on its outline. The plinth and the frame get a 2D drawing. A tap on the drawn board opens its size tiles. |
+
+**Inference:** G2 follows the split operation in Section 2 [7]. G3 follows the direct-manipulation definition [27].
+
+**Status, Dec. 9, 2026:** G1, G2, and G3 are built and tested locally. The plan document lists them under "Control fixes after phase 5". The depth options A and B are not started.
+
+### 8.4 Not verified in this round
+
+- The Tylko FAQ returned HTTP 403. The one-depth claim rests on a search-engine excerpt [28].
+- The IKEA kitchen planner was not fetched. No claim here depends on it.
+- The Pickawood page does not state that the online configurator excludes depth offsets. A search-engine excerpt of another Pickawood page says so. The table reports only the inquiry route [25].
+- The form.bar page lists overall height, length, and width. It does not list the dimensions per leg [24].
+- The UPLIFT page does not state whether the top is one board or two [26].
+- No option in Section 8.3 was built or tested with a user.
+
 ## References
 
 [1] BrickLink, "Snap," *Studio Help Center*. [Online]. Available: https://studiohelp.bricklink.com/hc/en-us/articles/5412087360919
@@ -148,3 +228,19 @@ A read-only count on the production database returned 16 saved projects [21]:
 [20] Product owner, user feedback relayed in the working session, Dec. 9, 2026.
 
 [21] "Projects per furniture mode," read-only query on the production D1 database `cutlist-db`, Dec. 9, 2026.
+
+[22] Product owner, feedback on the deployed builder relayed in the working session, Dec. 9, 2026.
+
+[23] Wood Designer Ltd., "Design Furniture with free form shapes," *Wood Designer*. [Online]. Available: https://wooddesigner.org/design-furniture-with-free-form-shapes/
+
+[24] Okinlab GmbH, "Custom-made corner shelves," *form.bar*. [Online]. Available: https://www.form.bar/en-GB/corner-shelves/custom-made-corner-shelves
+
+[25] Pickawood GmbH, "Designing shelves with depth offset at Pickawood," *Pickawood*. [Online]. Available: https://www.pickawood.com/eu/shelving/depth-offset-shelving
+
+[26] UPLIFT Desk, "L-Shaped Custom Laminate Standing Desk, 3-Leg," *UPLIFT Desk*. [Online]. Available: https://www.upliftdesk.com/l-shaped-custom-laminate-standing-desk/
+
+[27] S. Sherugar and R. Budiu, "Direct Manipulation: Definition," *Nielsen Norman Group*, Aug. 21, 2016. [Online]. Available: https://www.nngroup.com/articles/direct-manipulation/
+
+[28] Tylko, "Can I mix and match colours or depths?," *Tylko FAQ*. [Online]. Available: https://tylko.com/faq/articles/popular/can-i-mix-and-match-colours-or-depths (not fetched: HTTP 403; search-engine excerpt only).
+
+[29] "CutList Pro source code," files `lib/studio/document.ts`, `lib/studio/geometry.ts`, `lib/studio/starters.ts`, `components/studio/design/SelectionInspector.tsx`, `components/studio/design/GlobalControlsBar.tsx`, commit `8a301b6`, Dec. 9, 2026.

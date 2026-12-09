@@ -1,16 +1,29 @@
 "use client";
 
-import { ArrowUpDown, CornerDownRight, DoorClosed, Link, RectangleVertical, Table2, Unlink } from "lucide-react";
+import {
+  ArrowUpDown,
+  CornerDownRight,
+  DoorClosed,
+  Frame,
+  Link,
+  PanelBottom,
+  PanelTop,
+  Plus,
+  RectangleVertical,
+  Table2,
+  Unlink,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { cellFront, MAX_MODULE_HEIGHT_CM } from "@/lib/studio/document";
-import type { CellFace, StudioCell, StudioColumn } from "@/lib/studio/document";
+import { cellFront, MAX_MODULE_HEIGHT_CM, SPAN_DEFAULTS, spanOf } from "@/lib/studio/document";
+import type { CellFace, SpanKind, StudioCell, StudioColumn } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
 import type { StarterKind } from "@/lib/studio/starters";
 import { useStudioStore } from "@/store/studioStore";
 
 import { AddAffordance } from "./AddAffordance";
 import { cellPx, DECK_PX, FACADE_PALETTES, GridCell } from "./GridCell";
+import { SPAN_LABELS } from "./SpanInspector";
 
 const LETTERS = "ABCDEFGHIJ";
 
@@ -18,6 +31,10 @@ const UPRIGHT_PX = 4; // side panels
 const COLUMN_PAD_PX = 6; // gap between an upright and the fronts
 const MIN_SCALE = 0.9; // px per cm
 const MAX_SCALE = 3.4;
+const ADD_PX = 32; // the "+" above a column
+const COLUMN_GAP_PX = 8; // gap-2 between the parts of a column
+const FOOTER_PX = 72; // letter and width under a column
+const CHIP_ROW_PX = 48; // a row of whole-piece chips and its gap
 
 const columnHeight = (col: StudioColumn) =>
   col.cells.reduce((sum, cell) => sum + cell.height, 0);
@@ -26,7 +43,7 @@ const columnHeight = (col: StudioColumn) =>
  * Drawing scale (px per cm) that fits the whole piece in the pane, so a small
  * nightstand and a 3 m closet both fill the canvas instead of sitting in a corner.
  */
-function useFitScale(columns: StudioColumn[]) {
+function useFitScale(columns: StudioColumn[], plinthCm: number) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [pane, setPane] = useState({ w: 0, h: 0 });
 
@@ -42,12 +59,13 @@ function useFitScale(columns: StudioColumn[]) {
   }, []);
 
   const totalW = columns.reduce((sum, col) => sum + col.width, 0);
-  const maxH = Math.max(0, ...columns.map(columnHeight));
+  const maxH = Math.max(0, ...columns.map(columnHeight)) + plinthCm;
   let scale = 1.6;
   if (pane.w > 0 && totalW > 0 && maxH > 0) {
-    // Room left after padding, the side "+" buttons, uprights and the footer.
+    // Room left after padding, the side "+" buttons, uprights, the footer and
+    // the two rows of whole-piece chips.
     const availW = pane.w - 150 - columns.length * (UPRIGHT_PX + 2 * COLUMN_PAD_PX);
-    const availH = pane.h - 190;
+    const availH = pane.h - 190 - 2 * CHIP_ROW_PX;
     const fit = Math.min(availW / totalW, availH / maxH);
     scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(fit * 20) / 20));
   }
@@ -98,6 +116,53 @@ const STARTERS: { kind: StarterKind; label: string; Icon: typeof Link }[] = [
   { kind: "column", label: "Columna", Icon: RectangleVertical },
 ];
 
+const SPAN_ICONS: Record<SpanKind, typeof Link> = { top: PanelTop, plinth: PanelBottom, trim: Frame };
+
+/**
+ * A whole-piece board, placed where the board goes: the top above the piece,
+ * the plinth below it. Off: one tap adds the board. On: a tap opens its sizes.
+ */
+function SpanChip({
+  kind,
+  value,
+  open,
+  onClick,
+}: {
+  kind: SpanKind;
+  /** Size shown while the board is on. undefined = the board is off. */
+  value?: string;
+  open: boolean;
+  onClick: () => void;
+}) {
+  const on = value != null;
+  const { label, hint } = SPAN_LABELS[kind];
+  const Icon = on ? SPAN_ICONS[kind] : Plus;
+  return (
+    <button
+      type="button"
+      title={hint}
+      aria-pressed={on}
+      aria-label={on ? `${label}, ${value}. Cambiar medidas` : `Agregar ${label.toLowerCase()}`}
+      data-testid={`span-${kind}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className={cn(
+        "relative flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors before:absolute before:-inset-x-1 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+        on
+          ? "bg-[#ffb800]/15 text-[#ffb800]"
+          : "border border-dashed border-[#4a4744] text-[#a8a39d] hover:border-[#ffb800] hover:text-[#ffb800]",
+        open && "outline-2 outline-offset-2 outline-white",
+      )}
+    >
+      <Icon className="size-4" />
+      {label}
+      {on && <span className="font-normal tabular-nums opacity-80">{value}</span>}
+    </button>
+  );
+}
+
 export function FacadeGrid() {
   const doc = useStudioStore((s) => s.doc);
   const selection = useStudioStore((s) => s.selection);
@@ -112,14 +177,33 @@ export function FacadeGrid() {
   const toggleOpenJoint = useStudioStore((s) => s.toggleOpenJoint);
   const toggleSpanningFront = useStudioStore((s) => s.toggleSpanningFront);
   const toggleSubGridCell = useStudioStore((s) => s.toggleSubGridCell);
+  const toggleSpan = useStudioStore((s) => s.toggleSpan);
+  const selectSpan = useStudioStore((s) => s.selectSpan);
+  const activeSpan = useStudioStore((s) => s.activeSpan);
 
-  const { rootRef, scale } = useFitScale(doc.columns);
+  const top = spanOf(doc, "top");
+  const plinth = spanOf(doc, "plinth");
+  const trim = spanOf(doc, "trim");
+  const plinthCm = plinth ? (plinth.height ?? SPAN_DEFAULTS.plinthHeight) : 0;
+
+  const { rootRef, scale } = useFitScale(doc.columns, plinthCm);
   const pal = FACADE_PALETTES[colorMode];
   const selSet = new Set(selection);
   const spanningFronts = doc.globals.spanningFronts ?? [];
   const mergedDecks = doc.globals.mergedDecks ?? [];
   const openJoints = doc.globals.openJoints ?? [];
-  const hasTopSpan = (doc.spans ?? []).some((s) => s.kind === "top");
+  // The first tap on a chip adds the board. Every tap opens its sizes.
+  const openSpan = (kind: SpanKind) => {
+    if (!spanOf(doc, kind)) toggleSpan(kind);
+    selectSpan(kind);
+  };
+  const topMm = top ? (top.thickness ?? doc.globals.thickness) : 0;
+  const topPx = Math.min(7, Math.max(4, Math.round((topMm / 10) * scale)));
+  const overhangPx = top ? Math.round(((top.overhang ?? 0) / 10) * scale) : 0;
+  const plinthPx = Math.max(10, Math.round(plinthCm * scale));
+  const trimCm = trim ? (trim.height ?? SPAN_DEFAULTS.trimWidth) : 0;
+  const trimPx = Math.max(5, Math.round(trimCm * scale));
+  const openOutline = "outline-2 outline-offset-2 outline-white";
 
   if (doc.columns.length === 0) {
     return (
@@ -166,6 +250,21 @@ export function FacadeGrid() {
       className="flex min-h-full select-none items-center justify-center p-6"
       onClick={clearSelection}
     >
+      <div className="flex flex-col items-center gap-3">
+      <div className="flex items-center gap-2" role="group" aria-label="Encima y alrededor del mueble">
+        <SpanChip
+          kind="top"
+          value={top ? `${topMm} mm` : undefined}
+          open={activeSpan === "top"}
+          onClick={() => openSpan("top")}
+        />
+        <SpanChip
+          kind="trim"
+          value={trim ? `${trimCm} cm` : undefined}
+          open={activeSpan === "trim"}
+          onClick={() => openSpan("trim")}
+        />
+      </div>
       <div className="flex items-end">
       <AddAffordance
         title="Agregar columna al inicio"
@@ -173,6 +272,7 @@ export function FacadeGrid() {
         onClick={() => addColumn(0)}
         className="mr-4 mb-[88px]"
       />
+      <div className="relative flex items-end">
       {doc.columns.map((col, ci) => {
         const mCount = moduleCount(col);
         const isLast = ci === doc.columns.length - 1;
@@ -327,7 +427,7 @@ export function FacadeGrid() {
                       hideFront={spanHideSet.has(cell.id)}
                       deckAbove={
                         !faceOff(cell, "top") ||
-                        (col.cells[idx + 1] ? !faceOff(col.cells[idx + 1], "bottom") : hasTopSpan)
+                        (col.cells[idx + 1] ? !faceOff(col.cells[idx + 1], "bottom") : false)
                       }
                       onToggleSubGridCell={toggleSubGridCell}
                       widthPx={widthPx}
@@ -416,8 +516,31 @@ export function FacadeGrid() {
               })}
             </div>
 
+            {/* ── Plinth: the kick board under the piece ── */}
+            {plinth && (
+              <button
+                type="button"
+                aria-label="Zócalo. Cambiar medidas"
+                data-testid="facade-span-plinth"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  selectSpan("plinth");
+                }}
+                className={cn(
+                  "relative -mt-2 block self-stretch before:absolute before:inset-x-0 before:-bottom-2 before:top-0 focus-visible:outline-2 focus-visible:outline-white",
+                  activeSpan === "plinth" && openOutline,
+                )}
+                style={{
+                  height: plinthPx,
+                  background: `${pal.frame}40`,
+                  borderBottom: `2px solid ${pal.frame}`,
+                  borderInline: `2px solid ${pal.frame}`,
+                }}
+              />
+            )}
+
             {/* ── Column footer ── */}
-            <div className="flex h-[72px] flex-col items-center gap-1 pt-1">
+            <div className="flex flex-col items-center gap-1 pt-1" style={{ height: FOOTER_PX }}>
               <span className="flex size-7 items-center justify-center rounded-full bg-[#4a4744] text-xs font-semibold text-[#f2efea]">
                 {LETTERS[ci] ?? ci + 1}
               </span>
@@ -523,12 +646,62 @@ export function FacadeGrid() {
           </div>
         );
       })}
+      {/* ── Top board: one bar across the piece, on its tallest column ── */}
+      {top && (
+        <button
+          type="button"
+          aria-label="Tapa. Cambiar medidas"
+          data-testid="facade-span-top"
+          onClick={(e) => {
+            e.stopPropagation();
+            selectSpan("top");
+          }}
+          className={cn(
+            "absolute before:absolute before:inset-x-0 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-white",
+            activeSpan === "top" && openOutline,
+          )}
+          style={{
+            top: ADD_PX + COLUMN_GAP_PX - topPx,
+            height: topPx,
+            left: -overhangPx,
+            right: -overhangPx,
+            background: pal.frame,
+          }}
+        />
+      )}
+      {/* ── Frame: two legs and a head around the front ── */}
+      {trim && (
+        <div
+          aria-hidden
+          data-testid="facade-span-trim"
+          className="pointer-events-none absolute"
+          style={{
+            top: ADD_PX + COLUMN_GAP_PX - trimPx,
+            bottom: FOOTER_PX + COLUMN_GAP_PX,
+            left: -trimPx,
+            right: -trimPx,
+            borderTop: `${trimPx}px solid`,
+            borderInline: `${trimPx}px solid`,
+            borderColor: activeSpan === "trim" ? "#ffffffb3" : `${pal.frame}66`,
+          }}
+        />
+      )}
+      </div>
       <AddAffordance
         title="Agregar columna al final"
         testId="facade-add-column-end"
         onClick={() => addColumn(doc.columns.length)}
         className="mb-[88px] ml-4"
       />
+      </div>
+      <div className="flex items-center gap-2" role="group" aria-label="Debajo del mueble">
+        <SpanChip
+          kind="plinth"
+          value={plinth ? `${plinthCm} cm` : undefined}
+          open={activeSpan === "plinth"}
+          onClick={() => openSpan("plinth")}
+        />
+      </div>
       </div>
     </div>
   );

@@ -299,6 +299,24 @@ Support check (`lib/studio/checks.ts`):
 - It reports nothing about strength, sag, or tipping.
 - It is a warning. It never blocks saving or the cut list.
 
+### Control fixes after phase 5 (Dec. 9, 2026)
+
+The owner tested phases 1 to 5 and raised three control problems. The findings and sources are in Section 8 of the research document. **Built and tested locally. Not committed or deployed.**
+
+| Point | Before | Now |
+|---|---|---|
+| Removing a block | "Dejar hueco" and "Eliminar" | "Vaciar" (the space stays) and "Eliminar" (the space closes). Each button draws the result and states it in one line. |
+| Splitting a block | "Shape": two number fields, columns × rows | "Dividir": two counters, "A lo ancho" and "A lo alto", each with − and +. A hint says a tap on a part empties it. |
+| Tapa, Zócalo, Marco | Three chips at the bottom of the control bar | Chips on the drawing: Tapa and Marco above the piece, Zócalo below it. A chip shows its size while on. The top, the plinth, and the frame are drawn in 2D. A tap on a chip or on the drawn board opens its size tiles, with "Quitar" and "Listo". |
+
+Decisions and limits:
+
+- The split counters sit in the block panel. Buttons drawn on the block itself were too small on short blocks.
+- The top board is drawn at the height of the tallest column, as the 3D view builds it.
+- The frame is a drawing only. Its chip is the control.
+- The model did not change. No saved project is affected, and the cut-list tests are unchanged.
+- The depth work (top view, "Recta", "L", "U") is not started.
+
 ### Phase 4 as built: differences from Sections 7 and 8
 
 - The notice and its "Convertir a bloques" button are removed. A project saved in an old mode is rebuilt from blocks when it opens. Section 7 planned to drop the guard with no replacement.

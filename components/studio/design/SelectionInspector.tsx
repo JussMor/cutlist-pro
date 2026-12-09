@@ -6,7 +6,6 @@ import {
   AlignStartVertical,
   ArrowUpDown,
   Columns2,
-  Grid2X2,
   Layers,
   PanelBottomDashed,
   PanelLeft,
@@ -17,14 +16,13 @@ import {
   PanelTopDashed,
   RectangleVertical,
   Square,
-  SquareDashed,
+  Rows2,
   Trash2,
   Undo2,
   Unlink,
   Link,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -47,6 +45,7 @@ import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
 import { MeasureTile } from "./MeasureTile";
+import { StepTile } from "./StepTile";
 
 const INTERIORS: { value: CellInterior; label: string }[] = [
   { value: "empty", label: "Empty" },
@@ -116,6 +115,40 @@ function OwnToggle({
 
 function uniq<T>(arr: T[]): T[] {
   return Array.from(new Set(arr));
+}
+
+/**
+ * What the stack looks like after the action: the block gone with its space
+ * kept (empty), the block back (fill), or the space closed (close).
+ */
+function RemoveGlyph({ kind }: { kind: "empty" | "fill" | "close" }) {
+  const stroke = kind === "close" ? "#ffb4ab" : "#ffb800";
+  return (
+    <svg viewBox="0 0 24 28" className="h-7 w-6 shrink-0" fill="none" aria-hidden>
+      {kind === "close" ? (
+        <>
+          <rect x="3" y="6" width="18" height="8" stroke={stroke} strokeWidth="1.5" />
+          <rect x="3" y="14" width="18" height="8" stroke={stroke} strokeWidth="1.5" />
+        </>
+      ) : (
+        <>
+          <rect x="3" y="2" width="18" height="8" stroke={stroke} strokeWidth="1.5" />
+          <rect
+            x="3"
+            y="10"
+            width="18"
+            height="8"
+            stroke={stroke}
+            strokeWidth="1.5"
+            strokeDasharray={kind === "empty" ? "3 2" : undefined}
+            fill={kind === "fill" ? stroke : "none"}
+            fillOpacity={0.25}
+          />
+          <rect x="3" y="18" width="18" height="8" stroke={stroke} strokeWidth="1.5" />
+        </>
+      )}
+    </svg>
+  );
 }
 
 export function SelectionInspector() {
@@ -570,49 +603,31 @@ export function SelectionInspector() {
 
       </div>
 
-      {/* ── Shape section — subgrid, single active cell only ── */}
+      {/* ── Split the block into parts. A tap on a part in the drawing empties it. ── */}
       {cells.length === 1 && cells[0].active !== false && (
         <div className="mt-3 border-t border-[#2b2928] pt-3">
-          <div className="mb-2 text-[10px] uppercase tracking-wide text-[#8f8a85]">Shape</div>
-          <div className="flex items-center gap-2">
-            {/* Subgrid dimensions */}
-            {(
-              <div className="flex items-center gap-1 text-xs text-[#8f8a85]">
-                <Grid2X2 className="size-3.5 shrink-0" />
-                <Input
-                  type="number"
-                  min={1}
-                  max={9}
-                  title="Columnas subgrid"
-                  placeholder="C"
-                  defaultValue={cells[0].subgrid?.cols ?? 1}
-                  key={`sg-cols-${cells[0].id}`}
-                  className="h-7 w-12 px-1 text-center text-xs"
-                  onChange={(e) => {
-                    const c = Math.max(1, Math.min(9, parseInt(e.target.value, 10) || 1));
-                    const r = cells[0].subgrid?.rows ?? 1;
-                    setSubGrid(cells[0].id, c, r);
-                  }}
-                />
-                <span>×</span>
-                <Input
-                  type="number"
-                  min={1}
-                  max={9}
-                  title="Filas subgrid"
-                  placeholder="F"
-                  defaultValue={cells[0].subgrid?.rows ?? 1}
-                  key={`sg-rows-${cells[0].id}`}
-                  className="h-7 w-12 px-1 text-center text-xs"
-                  onChange={(e) => {
-                    const c = cells[0].subgrid?.cols ?? 1;
-                    const r = Math.max(1, Math.min(9, parseInt(e.target.value, 10) || 1));
-                    setSubGrid(cells[0].id, c, r);
-                  }}
-                />
-              </div>
-            )}
+          <div className="mb-2 text-[13px] text-[#a8a39d]">Dividir</div>
+          <div className="grid grid-cols-2 gap-2">
+            <StepTile
+              label="A lo ancho"
+              icon={<Columns2 className="size-3.5 shrink-0" />}
+              value={cells[0].subgrid?.cols ?? 1}
+              onChange={(c) => setSubGrid(cells[0].id, c, cells[0].subgrid?.rows ?? 1)}
+              testId="block-split-cols"
+            />
+            <StepTile
+              label="A lo alto"
+              icon={<Rows2 className="size-3.5 shrink-0" />}
+              value={cells[0].subgrid?.rows ?? 1}
+              onChange={(r) => setSubGrid(cells[0].id, cells[0].subgrid?.cols ?? 1, r)}
+              testId="block-split-rows"
+            />
           </div>
+          {hasActiveSubgrid && (
+            <p className="mt-2 text-xs leading-5 text-[#a8a39d]" data-testid="block-split-hint">
+              Toca una parte en el dibujo para vaciarla o volver a llenarla.
+            </p>
+          )}
         </div>
       )}
 
@@ -657,33 +672,39 @@ export function SelectionInspector() {
         </details>
       )}
 
-      {/* ── Remove the block: leave its place empty, or close the gap ── */}
+      {/* ── Remove the block. Each button draws what is left afterwards. ── */}
       <div className={cn("mt-3 grid gap-2", single ? "grid-cols-2" : "grid-cols-1")}>
         {single && (
-          <Button
-            variant="outline"
+          <button
+            type="button"
             data-testid="block-void"
             aria-pressed={single.active === false}
-            title={
-              single.active === false
-                ? "Volver a llenar este espacio"
-                : "Quitar el bloque y dejar su espacio vacío. Lo demás no se mueve."
-            }
             onClick={() => toggleCellActive(single.id)}
+            className="flex min-h-14 items-center gap-3 rounded-2xl bg-[#242221] px-3.5 py-2 text-left transition-colors hover:bg-[#2f2d2b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
           >
-            <SquareDashed className="size-3.5" />
-            {single.active === false ? "Rellenar hueco" : "Dejar hueco"}
-          </Button>
+            <RemoveGlyph kind={single.active === false ? "fill" : "empty"} />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-[#e7e4df]">
+                {single.active === false ? "Rellenar" : "Vaciar"}
+              </span>
+              <span className="block text-xs leading-4 text-[#a8a39d]">
+                {single.active === false ? "Vuelve el bloque" : "El espacio queda"}
+              </span>
+            </span>
+          </button>
         )}
-        <Button
-          variant="destructive"
+        <button
+          type="button"
           data-testid="block-delete"
-          title="Eliminar el bloque y cerrar el espacio"
           onClick={remove}
+          className="flex min-h-14 items-center gap-3 rounded-2xl bg-[#3a1512] px-3.5 py-2 text-left transition-colors hover:bg-[#4a1a16] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
         >
-          <Trash2 className="size-3.5" />
-          Eliminar
-        </Button>
+          <RemoveGlyph kind="close" />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-[#ffd9d4]">Eliminar</span>
+            <span className="block text-xs leading-4 text-[#e8a9a2]">El espacio se cierra</span>
+          </span>
+        </button>
       </div>
     </div>
     </div>

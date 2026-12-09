@@ -95,13 +95,28 @@ export function GridCell({
     ? { ...pal, line: pal.knob, front: "transparent" }
     : pal;
 
+  // A split block holds one button per part, and a button cannot sit inside
+  // a button: the block itself is then a div that behaves like one.
+  const split = !isVoid && cell.subgrid != null;
+  const Block = split ? "div" : "button";
+
   return (
-    <button
-      type="button"
+    <Block
+      {...(split
+        ? {
+            role: "button",
+            tabIndex: 0,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+              e.preventDefault();
+              onSelect(cell.id, e.shiftKey || e.metaKey || e.ctrlKey);
+            },
+          }
+        : { type: "button" as const })}
       data-testid="facade-cell"
       aria-pressed={selected}
       aria-label={`${isVoid ? "Hueco" : "Sección"} de ${cell.height} cm`}
-      onClick={(e) => {
+      onClick={(e: React.MouseEvent) => {
         e.stopPropagation();
         onSelect(cell.id, e.shiftKey || e.metaKey || e.ctrlKey);
       }}
@@ -114,7 +129,7 @@ export function GridCell({
           : `${DECK_PX}px solid ${deckAbove ? pal.frame : "transparent"}`,
       }}
       className={cn(
-        "relative block shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+        "relative block shrink-0 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
         selected
           ? "z-10 bg-white/10 outline-2 outline-offset-2 outline-white"
           : "hover:bg-white/[0.05]",
@@ -170,8 +185,9 @@ export function GridCell({
                 key={sc.id}
                 type="button"
                 data-testid="facade-subcell"
-                title={scInactive ? "Activar subceldilla" : "Vaciar subceldilla"}
-                aria-label={scInactive ? "Activar subceldilla" : "Vaciar subceldilla"}
+                title={scInactive ? "Llenar esta parte" : "Vaciar esta parte"}
+                aria-label={scInactive ? "Llenar esta parte" : "Vaciar esta parte"}
+                aria-pressed={!scInactive}
                 onClick={(e) => {
                   e.stopPropagation();
                   // Keep the parent cell selected so the inspector (subgrid /
@@ -296,6 +312,6 @@ export function GridCell({
         </div>
       )}
 
-    </button>
+    </Block>
   );
 }
