@@ -1,18 +1,22 @@
 @import "tailwindcss";
-@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --bg: #07090d;
-  --bg-soft: #0f1218;
-  --panel: #121722;
-  --line: #262d3d;
-  --text: #d7dde9;
-  --muted: #7d879a;
-  --accent: #f4b450;
+  --bg: #121110;
+  --bg-soft: #1c1b1a;
+  --panel: #1f1d1c;
+  --line: #353230;
+  --text: #e7e4df;
+  --muted: #8f8a85;
+  --accent: #ffb800;
+  /* The studio runs inside `.dark`, where shadcn redefines --accent and --muted
+     as dark grays. The hand-written rules below use these two instead. */
+  --brand: #ffb800;
+  --brand-muted: #a8a39d;
   --accent-soft: #3d2b12;
   --ok: #84c7a6;
   --background: oklch(1 0 0);
@@ -55,25 +59,26 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background:
-    radial-gradient(circle at 12% 5%, rgba(60, 68, 92, 0.2), transparent 22%),
-    radial-gradient(circle at 92% 80%, rgba(93, 64, 31, 0.22), transparent 24%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
-  font-family: "Space Grotesk", "Segoe UI", sans-serif;
+  font-family: var(--font-sans), system-ui, "Segoe UI", sans-serif;
   min-height: 100%;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+/* In the base layer so Tailwind text-color utilities on links and buttons win.
+   Unlayered, these rules silently overrode every `text-[...]` on a button. */
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 
-button,
-input,
-select {
-  font: inherit;
-  color: inherit;
+  button,
+  input,
+  select {
+    font: inherit;
+    color: inherit;
+  }
 }
 
 .app-shell {
@@ -85,7 +90,7 @@ select {
 .sidebar {
   border-right: 1px solid var(--line);
   padding: 20px 14px;
-  background: linear-gradient(180deg, #0a0d12 0%, #080a0f 100%);
+  background: linear-gradient(180deg, #151413 0%, #121110 100%);
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -98,17 +103,17 @@ select {
 }
 
 .brand strong {
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .new-project-btn {
   width: 100%;
   padding: 10px 12px;
   margin-bottom: 16px;
-  background: linear-gradient(135deg, rgba(244, 180, 80, 0.15), rgba(244, 180, 80, 0.05));
-  border: 1px solid var(--accent);
+  background: linear-gradient(135deg, rgba(255, 184, 0, 0.15), rgba(255, 184, 0, 0.05));
+  border: 1px solid var(--brand);
   border-radius: 6px;
-  color: var(--accent);
+  color: var(--brand);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -118,9 +123,9 @@ select {
 }
 
 .new-project-btn:hover {
-  background: linear-gradient(135deg, rgba(244, 180, 80, 0.25), rgba(244, 180, 80, 0.15));
+  background: linear-gradient(135deg, rgba(255, 184, 0, 0.25), rgba(255, 184, 0, 0.15));
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(244, 180, 80, 0.15);
+  box-shadow: 0 4px 12px rgba(255, 184, 0, 0.15);
 }
 
 .new-project-btn:active {
@@ -132,7 +137,7 @@ select {
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--brand-muted);
   margin: 18px 0 8px;
 }
 
@@ -161,8 +166,8 @@ select {
 }
 
 .template-btn.active {
-  border-color: var(--accent);
-  background: linear-gradient(180deg, rgba(244, 180, 80, 0.08), rgba(244, 180, 80, 0.03));
+  border-color: var(--brand);
+  background: linear-gradient(180deg, rgba(255, 184, 0, 0.08), rgba(255, 184, 0, 0.03));
 }
 
 .template-btn:hover {
@@ -203,7 +208,7 @@ select {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: var(--muted);
+  color: var(--brand-muted);
   padding: 12px 0 6px 0;
   margin-top: 6px;
   border-top: 1px solid var(--line);
@@ -211,17 +216,17 @@ select {
 }
 
 .assembly-btn {
-  background: rgba(244, 180, 80, 0.04);
-  border-color: rgba(244, 180, 80, 0.2);
+  background: rgba(255, 184, 0, 0.04);
+  border-color: rgba(255, 184, 0, 0.2);
 }
 
 .assembly-btn:hover {
-  border-color: rgba(244, 180, 80, 0.4);
+  border-color: rgba(255, 184, 0, 0.4);
 }
 
 .assembly-btn.active {
-  border-color: var(--accent);
-  background: linear-gradient(180deg, rgba(244, 180, 80, 0.12), rgba(244, 180, 80, 0.05));
+  border-color: var(--brand);
+  background: linear-gradient(180deg, rgba(255, 184, 0, 0.12), rgba(255, 184, 0, 0.05));
 }
 
 .main {
@@ -240,14 +245,14 @@ select {
   font-size: 13px;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--brand-muted);
   padding-bottom: 8px;
   border-bottom: 2px solid transparent;
 }
 
 .tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  color: var(--brand);
+  border-bottom-color: var(--brand);
 }
 
 .content-grid {
@@ -264,7 +269,7 @@ select {
 }
 
 .card {
-  background: linear-gradient(180deg, #0b1019 0%, #090e16 100%);
+  background: linear-gradient(180deg, #1a1918 0%, #121110 100%);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 14px;
@@ -327,7 +332,7 @@ select {
 }
 
 .iso-zoom-btn:hover {
-  border-color: #3d4b66;
+  border-color: #4a4744;
 }
 
 .preview-toolbar {
@@ -342,7 +347,7 @@ select {
   font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--muted);
+  color: var(--brand-muted);
 }
 
 .collapse-toggle {
@@ -357,12 +362,12 @@ select {
   font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--muted);
+  color: var(--brand-muted);
   cursor: pointer;
 }
 
 .collapse-toggle:hover {
-  color: #9aa7c2;
+  color: #a8a39d;
 }
 
 .collapse-icon {
@@ -381,7 +386,7 @@ select {
   display: block;
   font-family: "JetBrains Mono", monospace;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--brand-muted);
   margin-bottom: 4px;
 }
 
@@ -389,7 +394,7 @@ select {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #121828;
+  background: #1f1d1c;
   padding: 8px;
 }
 
@@ -397,7 +402,7 @@ select {
   display: flex;
   justify-content: space-between;
   padding: 8px 0;
-  border-bottom: 1px dashed #242b3d;
+  border-bottom: 1px dashed #2b2928;
 }
 
 .metric:last-child {
@@ -405,12 +410,12 @@ select {
 }
 
 .price {
-  color: var(--accent);
+  color: var(--brand);
   font-weight: 700;
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--brand-muted);
 }
 
 .table {
@@ -422,7 +427,7 @@ select {
 
 .table th,
 .table td {
-  border-bottom: 1px solid #1d2432;
+  border-bottom: 1px solid #242221;
   padding: 6px 4px;
   text-align: left;
 }
@@ -447,7 +452,7 @@ select {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #121828;
+  background: #1f1d1c;
   color: var(--text);
   padding: 7px 8px;
 }
@@ -464,8 +469,8 @@ select {
 }
 
 .preview-hide-toggle {
-  border-color: #2d3f5a;
-  background: #111b2b;
+  border-color: #3d3a38;
+  background: #1c1b1a;
   color: #a8c8ee;
   min-width: 82px;
 }
@@ -486,17 +491,17 @@ select {
 .banding-toggle {
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #101624;
-  color: var(--muted);
+  background: #1a1918;
+  color: var(--brand-muted);
   padding: 6px 8px;
   font-size: 11px;
   text-transform: uppercase;
 }
 
 .banding-toggle.active {
-  border-color: var(--accent);
-  background: rgba(244, 180, 80, 0.14);
-  color: var(--accent);
+  border-color: var(--brand);
+  background: rgba(255, 184, 0, 0.14);
+  color: var(--brand);
 }
 
 .despiece-stack {
@@ -538,14 +543,14 @@ select {
   justify-content: space-between;
   padding: 5px 10px;
   border-radius: 6px;
-  background: #111928;
-  border: 1px solid #1e2739;
+  background: #1c1b1a;
+  border: 1px solid #262423;
   font-size: 12px;
-  color: #9fb3d4;
+  color: #a8a39d;
 }
 
 .module-list-root {
-  color: #6b7a96;
+  color: #8f8a85;
   font-style: italic;
 }
 
@@ -568,16 +573,16 @@ select {
   gap: 4px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: #1e2739;
-  border: 1px solid #2e3a52;
-  color: #9fb3d4;
+  background: #262423;
+  border: 1px solid #3d3a38;
+  color: #a8a39d;
   font-size: 12px;
 }
 
 .module-chip-remove {
   background: none;
   border: none;
-  color: #6b7a96;
+  color: #8f8a85;
   cursor: pointer;
   font-size: 14px;
   line-height: 1;
@@ -593,8 +598,8 @@ select {
   gap: 8px;
   padding: 10px 14px;
   border-radius: 8px;
-  background: #111928;
-  border: 1px solid #2e3a52;
+  background: #1c1b1a;
+  border: 1px solid #3d3a38;
 }
 
 /* ── Role warnings (non-blocking, amber) ── */
@@ -605,12 +610,12 @@ select {
 
 .role-warning {
   font-size: 12px;
-  color: #f0b942;
+  color: #ffb800;
   margin: 0;
 }
 
 .sheet-layouts-block {
-  border-top: 1px solid #1d2432;
+  border-top: 1px solid #242221;
   padding-top: 16px;
 }
 
@@ -628,13 +633,13 @@ select {
   gap: 14px;
   flex-wrap: wrap;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--brand-muted);
 }
 
 .sheet-card {
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #0a0f18;
+  background: #121110;
   padding: 12px;
 }
 
@@ -650,7 +655,7 @@ select {
   width: 100%;
   height: 320px;
   display: block;
-  background: linear-gradient(180deg, #0c121c 0%, #091018 100%);
+  background: linear-gradient(180deg, #151413 0%, #121110 100%);
   border-radius: 8px;
 }
 
@@ -668,17 +673,17 @@ select {
 .mode-chip {
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: #101624;
-  color: #a8b2c4;
+  background: #1a1918;
+  color: #a8a39d;
   padding: 7px 16px;
   font-size: 13px;
   -webkit-tap-highlight-color: transparent;
 }
 
 .mode-chip.active {
-  border-color: var(--accent);
-  background: rgba(244, 180, 80, 0.14);
-  color: var(--accent);
+  border-color: var(--brand);
+  background: rgba(255, 184, 0, 0.14);
+  color: var(--brand);
 }
 
 .stock-list {
@@ -696,13 +701,13 @@ select {
   align-items: start;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #0f141e;
+  background: #161514;
   padding: 10px;
 }
 
 .stock-option.active {
-  border-color: #4d586f;
-  background: #131a27;
+  border-color: #5c5855;
+  background: #1a1918;
 }
 
 .stock-option input {
@@ -761,7 +766,7 @@ select {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--muted);
+  color: var(--brand-muted);
 }
 
 .assembly-form {
@@ -789,8 +794,8 @@ select {
 .assembly-form textarea:focus,
 .assembly-form select:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(244, 180, 80, 0.1);
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px rgba(255, 184, 0, 0.1);
 }
 
 .assembly-list {
@@ -814,8 +819,8 @@ select {
 }
 
 .assembly-item:hover {
-  background: rgba(244, 180, 80, 0.05);
-  border-color: var(--accent);
+  background: rgba(255, 184, 0, 0.05);
+  border-color: var(--brand);
 }
 
 .assembly-info {
@@ -832,12 +837,12 @@ select {
 .assembly-info p {
   margin: 0 0 6px 0;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--brand-muted);
 }
 
 .assembly-info small {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--brand-muted);
   opacity: 0.7;
 }
 
@@ -859,12 +864,12 @@ select {
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: var(--brand);
   color: var(--bg);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #ffb540;
+  background: #ffb800;
   transform: translateY(-2px);
 }
 
@@ -894,7 +899,7 @@ select {
 }
 
 .btn-secondary:hover {
-  background: var(--muted);
+  background: var(--brand-muted);
   transform: translateY(-1px);
 }
 
@@ -917,7 +922,7 @@ select {
 .empty-state {
   text-align: center;
   padding: 20px;
-  color: var(--muted);
+  color: var(--brand-muted);
   font-size: 13px;
 }
 

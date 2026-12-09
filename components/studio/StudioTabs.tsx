@@ -13,17 +13,23 @@ export function StudioTabs() {
   ];
 
   return (
-    <div className="flex items-center gap-1 rounded-full bg-[#11151d] p-1">
+    <div
+      role="group"
+      aria-label="Vista"
+      className="flex h-11 shrink-0 items-center gap-0.5 rounded-full bg-[#242221] p-1"
+    >
       {items.map((it) => (
         <button
           key={it.id}
           type="button"
+          aria-pressed={tab === it.id}
           onClick={() => setTab(it.id)}
+          data-testid={`studio-tab-${it.id}`}
           className={cn(
-            "rounded-full px-4 py-1.5 text-sm transition",
+            "h-9 rounded-full px-4 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]",
             tab === it.id
-              ? "bg-[#e8eaee] font-medium text-[#0b0e14]"
-              : "text-[#9aa4b6] hover:text-[#d7dde9]",
+              ? "bg-[#f2efea] font-medium text-[#161514]"
+              : "text-[#a8a39d] hover:text-[#f2efea]",
           )}
         >
           {it.label}

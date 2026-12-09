@@ -47,37 +47,37 @@ export function MultiSelect({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex h-7 w-full min-w-32 items-center gap-2 rounded-lg border border-[#2f3850] bg-transparent px-2.5 text-xs text-[#d7dde9] shadow-sm transition-all outline-none focus-visible:border-[#f4b450] focus-visible:ring-2 focus-visible:ring-[#f4b450]/40 hover:border-[#3f4a5f]"
+          className="flex h-7 w-full min-w-32 items-center gap-2 rounded-lg border border-[#3d3a38] bg-transparent px-2.5 text-xs text-[#e7e4df] shadow-sm transition-all outline-none focus-visible:border-[#ffb800] focus-visible:ring-2 focus-visible:ring-[#ffb800]/40 hover:border-[#4a4744]"
         >
           <span className="flex-1 text-left truncate">{displayLabel}</span>
           <ChevronDown
             className={cn(
-              "size-3.5 shrink-0 text-[#7d879a] transition-transform",
+              "size-3.5 shrink-0 text-[#8f8a85] transition-transform",
               open && "rotate-180",
             )}
           />
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-auto border-[#2f3850] bg-[#0b1019] p-0"
+        className="w-auto border-[#3d3a38] bg-[#1a1918] p-0"
         align="start"
         side="bottom"
         sideOffset={4}
       >
-        <div className="sticky top-0 p-2 border-b border-[#2f3850] bg-[#0b1019]">
+        <div className="sticky top-0 p-2 border-b border-[#3d3a38] bg-[#1a1918]">
           <input
             type="text"
             placeholder="Buscar..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-7 w-full rounded-md border border-[#2f3850] bg-transparent px-2.5 text-xs text-[#d7dde9] outline-none focus-visible:border-[#f4b450] focus-visible:ring-1 focus-visible:ring-[#f4b450]/30 placeholder:text-[#7d879a]"
+            className="h-7 w-full rounded-md border border-[#3d3a38] bg-transparent px-2.5 text-xs text-[#e7e4df] outline-none focus-visible:border-[#ffb800] focus-visible:ring-1 focus-visible:ring-[#ffb800]/30 placeholder:text-[#8f8a85]"
             autoFocus
           />
         </div>
 
         <div className="max-h-64 overflow-y-auto p-1">
           {filtered.length === 0 ? (
-            <div className="px-2.5 py-4 text-xs text-[#7d879a] text-center">
+            <div className="px-2.5 py-4 text-xs text-[#8f8a85] text-center">
               No hay resultados
             </div>
           ) : (
@@ -86,7 +86,7 @@ export function MultiSelect({
                 <div
                   key={option.id}
                   onClick={() => onToggle(option.id)}
-                  className="flex items-center gap-2 cursor-pointer hover:bg-[#111723] p-2 rounded transition-colors select-none"
+                  className="flex items-center gap-2 cursor-pointer hover:bg-[#242221] p-2 rounded transition-colors select-none"
                 >
                   <Checkbox
                     checked={selectedIds.includes(option.id)}
@@ -97,11 +97,11 @@ export function MultiSelect({
                     className="h-4 w-4 shrink-0"
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="font-medium text-[#d7dde9] text-xs">
+                    <div className="font-medium text-[#e7e4df] text-xs">
                       {option.label}
                     </div>
                     {option.subtitle && (
-                      <div className="text-xs text-[#989faa]">
+                      <div className="text-xs text-[#a39e98]">
                         {option.subtitle}
                       </div>
                     )}

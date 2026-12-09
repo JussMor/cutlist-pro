@@ -11,6 +11,8 @@ import type { Box3D } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
+import { ViewToolbar } from "../ViewToolbar";
+
 const LETTERS = "ABCDEFGHIJ";
 
 function colModuleCount(col: StudioColumn): number {
@@ -26,7 +28,7 @@ function colModuleCount(col: StudioColumn): number {
 const Scene = dynamic(() => import("./Scene"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full w-full items-center justify-center text-xs text-[#7d879a]">
+    <div className="flex h-full w-full items-center justify-center text-xs text-[#8f8a85]">
       Cargando vista 3D…
     </div>
   ),
@@ -115,19 +117,27 @@ export function Viewer3D({ overrideBoxes }: { overrideBoxes?: Box3D[] } = {}) {
         overrideBoxes={overrideBoxes}
       />
 
-      {mode === "expanded" && (
-        <div className="pointer-events-auto absolute right-2 top-2 flex flex-col gap-1.5">
+      {/* View toggles float over the 3D pane, next to what they change. */}
+      <ViewToolbar
+        showRender={!overrideBoxes}
+        className="absolute top-3 right-3 z-10"
+      />
+
+      {mode === "expanded" && !overrideBoxes && (
+        <div className="pointer-events-auto absolute top-[68px] right-3 z-10 flex flex-col gap-1.5">
           {/* Back panels visibility menu */}
           <Popover>
             <PopoverTrigger asChild>
               <button
                 type="button"
                 title="Gestionar piezas visibles"
-                className="relative flex size-8 items-center justify-center rounded-md bg-black/60 text-[#8a93a6] hover:bg-black/80 hover:text-[#d7dde9]"
+                aria-label="Gestionar piezas visibles"
+                data-testid="viewer-layers"
+                className="relative flex size-11 items-center justify-center rounded-full bg-[#242221]/95 text-[#a8a39d] shadow-lg shadow-black/20 backdrop-blur transition-colors hover:text-[#f2efea] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
               >
                 <Layers className="size-4" />
                 {hiddenCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-[#4a7ac5] text-[8px] font-bold text-white">
+                  <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-[#ffb800] text-[9px] font-bold text-[#17120a]">
                     {hiddenCount}
                   </span>
                 )}
@@ -136,32 +146,32 @@ export function Viewer3D({ overrideBoxes }: { overrideBoxes?: Box3D[] } = {}) {
             <PopoverContent
               align="end"
               side="bottom"
-              className="w-56 border-[#1c2330] bg-[#0d1117] p-3"
+              className="w-56 border-[#2b2928] bg-[#171615] p-3"
             >
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#d7dde9]">
+                <span className="text-xs font-semibold text-[#e7e4df]">
                   Fondos
                 </span>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={showAll}
-                    className="text-[10px] text-[#8a93a6] hover:text-[#d7dde9]"
+                    className="text-[10px] text-[#9a958f] hover:text-[#e7e4df]"
                   >
                     ver todos
                   </button>
-                  <span className="text-[#3a4250]">·</span>
+                  <span className="text-[#4a4744]">·</span>
                   <button
                     type="button"
                     onClick={hideAll}
-                    className="text-[10px] text-[#8a93a6] hover:text-[#d7dde9]"
+                    className="text-[10px] text-[#9a958f] hover:text-[#e7e4df]"
                   >
                     ocultar todos
                   </button>
                 </div>
               </div>
               {backPanelItems.length === 0 ? (
-                <p className="py-2 text-center text-[11px] text-[#5a6575]">
+                <p className="py-2 text-center text-[11px] text-[#6b6763]">
                   Sin piezas
                 </p>
               ) : (
@@ -172,13 +182,13 @@ export function Viewer3D({ overrideBoxes }: { overrideBoxes?: Box3D[] } = {}) {
                       type="button"
                       onClick={() => toggleBackPanel(item.key)}
                       className={cn(
-                        "flex w-full items-center justify-between rounded px-2 py-1.5 text-left transition hover:bg-[#11151d]",
-                        item.isHidden ? "text-[#5a6575]" : "text-[#9aa4b6]",
+                        "flex w-full items-center justify-between rounded px-2 py-1.5 text-left transition hover:bg-[#242221]",
+                        item.isHidden ? "text-[#6b6763]" : "text-[#a8a39d]",
                       )}
                     >
                       <span className="text-xs">{item.label}</span>
                       {item.isHidden ? (
-                        <EyeOff className="size-3.5 shrink-0 text-[#4a7ac5]" />
+                        <EyeOff className="size-3.5 shrink-0 text-[#ffb800]" />
                       ) : (
                         <Eye className="size-3.5 shrink-0" />
                       )}
@@ -186,7 +196,7 @@ export function Viewer3D({ overrideBoxes }: { overrideBoxes?: Box3D[] } = {}) {
                   ))}
                 </div>
               )}
-              <p className="mt-2.5 text-[10px] text-[#3a4250]">
+              <p className="mt-2.5 text-[10px] text-[#4a4744]">
                 Mantén presionado la pieza en 3D para alternar
               </p>
             </PopoverContent>

@@ -87,37 +87,37 @@ function DoorDiagram({ cfg }: { cfg: DoorConfig }) {
         <>
           {/* Head */}
           <rect x={opX - tmPx} y={pad} width={opW + 2 * tmPx} height={tmPx}
-            fill="#1e3040" stroke="#4a6080" strokeWidth="1.2" />
+            fill="#2e2c2a" stroke="#5c5855" strokeWidth="1.2" />
           {/* Left leg */}
           <rect x={opX - tmPx} y={opY} width={tmPx} height={opH}
-            fill="#1e3040" stroke="#4a6080" strokeWidth="1.2" />
+            fill="#2e2c2a" stroke="#5c5855" strokeWidth="1.2" />
           {/* Right leg */}
           <rect x={opX + opW} y={opY} width={tmPx} height={opH}
-            fill="#1e3040" stroke="#4a6080" strokeWidth="1.2" />
+            fill="#2e2c2a" stroke="#5c5855" strokeWidth="1.2" />
         </>
       )}
 
       {/* ── Opening outline (dashed) ── */}
       <rect x={opX} y={opY} width={opW} height={opH}
-        fill="none" stroke="#4a5568" strokeWidth="1" strokeDasharray="5 3" />
+        fill="none" stroke="#5c5855" strokeWidth="1" strokeDasharray="5 3" />
 
       {/* ── Door leaf ── */}
       <rect x={leafX} y={leafY} width={leafW} height={leafH}
-        fill="#1a2133" stroke="#3a4869" strokeWidth="1.5" rx="1" />
+        fill="#2a2827" stroke="#4a4744" strokeWidth="1.5" rx="1" />
 
       {/* Shaker / glass frame */}
       {cfg.style !== "slab" && (
         <>
-          <rect x={leafX}                y={leafY} width={stW}  height={leafH} fill="#1e2840" />
-          <rect x={leafX + leafW - stW}  y={leafY} width={stW}  height={leafH} fill="#1e2840" />
-          <rect x={inX}                  y={leafY} width={inW}  height={tR}    fill="#1e2840" />
-          <rect x={inX} y={leafY + leafH - bR}     width={inW}  height={bR}    fill="#1e2840" />
+          <rect x={leafX}                y={leafY} width={stW}  height={leafH} fill="#2e2c2a" />
+          <rect x={leafX + leafW - stW}  y={leafY} width={stW}  height={leafH} fill="#2e2c2a" />
+          <rect x={inX}                  y={leafY} width={inW}  height={tR}    fill="#2e2c2a" />
+          <rect x={inX} y={leafY + leafH - bR}     width={inW}  height={bR}    fill="#2e2c2a" />
           <rect x={inX} y={leafY + tR}  width={inW} height={inH}
-            fill={cfg.style === "shaker-glass" ? "#111927" : "#161d2e"}
-            stroke="#3a4869" strokeWidth="1" />
+            fill={cfg.style === "shaker-glass" ? "#111927" : "#2a2827"}
+            stroke="#4a4744" strokeWidth="1" />
           {midYs.map((y, i) => (
             <rect key={i} x={inX} y={y} width={inW} height={midH}
-              fill="#1e2840" stroke="#3a4869" strokeWidth="0.8" />
+              fill="#2e2c2a" stroke="#4a4744" strokeWidth="0.8" />
           ))}
           {cfg.style === "shaker-glass" && (
             <g clipPath="url(#glCp)">
@@ -125,7 +125,7 @@ function DoorDiagram({ cfg }: { cfg: DoorConfig }) {
                 <line key={i}
                   x1={inX + i * (inW / 5)} y1={leafY + tR}
                   x2={inX + i * (inW / 5) - inW / 2} y2={leafY + leafH - bR}
-                  stroke="#3a4869" strokeWidth="0.8" opacity="0.4" />
+                  stroke="#4a4744" strokeWidth="0.8" opacity="0.4" />
               ))}
             </g>
           )}
@@ -139,18 +139,18 @@ function DoorDiagram({ cfg }: { cfg: DoorConfig }) {
 
       {/* ── Batiente gap labels (if > 0) ── */}
       {cfg.sidesGap > 0 && (
-        <text x={opX + 2} y={leafY + leafH / 2} fill="#f4b450" fontSize="8" dominantBaseline="middle">
+        <text x={opX + 2} y={leafY + leafH / 2} fill="#ffb800" fontSize="8" dominantBaseline="middle">
           {cfg.sidesGap}
         </text>
       )}
       {cfg.topGap > 0 && (
-        <text x={leafX + leafW / 2} y={opY + 2} fill="#f4b450" fontSize="8" dominantBaseline="hanging" textAnchor="middle">
+        <text x={leafX + leafW / 2} y={opY + 2} fill="#ffb800" fontSize="8" dominantBaseline="hanging" textAnchor="middle">
           {cfg.topGap}
         </text>
       )}
 
       {/* ── Dimension labels ── */}
-      <text x={VW / 2} y={opY + opH + tmPx + 16} textAnchor="middle" fill="#4a5568" fontSize="10">
+      <text x={VW / 2} y={opY + opH + tmPx + 16} textAnchor="middle" fill="#5c5855" fontSize="10">
         hoja {cfg.width} × {cfg.height} cm · cerco {+(op.w.toFixed(1))} × {+(op.h.toFixed(1))} cm
       </text>
     </svg>
@@ -163,11 +163,11 @@ function Field({ label, value, step = 1, onChange }: {
   label: string; value: number; step?: number; onChange: (v: number) => void;
 }) {
   return (
-    <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-      <div className="mb-1 text-[11px] uppercase tracking-wide text-[#7d879a]">{label}</div>
+    <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+      <div className="mb-1 text-[11px] uppercase tracking-wide text-[#8f8a85]">{label}</div>
       <input type="number" step={step} value={value}
         onChange={(e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) onChange(v); }}
-        className="w-full bg-transparent text-2xl font-semibold text-[#f4b450] outline-none" />
+        className="w-full bg-transparent text-2xl font-semibold text-[#ffb800] outline-none" />
     </div>
   );
 }
@@ -185,22 +185,22 @@ function DoorControls({ cfg, set }: {
 
       {/* Hoja */}
       <div className="space-y-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4a5568]">Hoja</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5c5855]">Hoja</p>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Ancho (cm)"  value={cfg.width}     onChange={(v) => set("width", v)} />
           <Field label="Alto (cm)"   value={cfg.height}    onChange={(v) => set("height", v)} />
           <Field label="Grosor (mm)" value={cfg.thickness} onChange={(v) => set("thickness", v)} />
         </div>
-        <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-          <div className="mb-2 text-[11px] uppercase tracking-wide text-[#7d879a]">Estilo</div>
+        <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+          <div className="mb-2 text-[11px] uppercase tracking-wide text-[#8f8a85]">Estilo</div>
           <div className="flex gap-1.5">
             {(["slab", "shaker", "shaker-glass"] as const).map((s) => (
               <button key={s} type="button" onClick={() => set("style", s)}
                 className={cn(
                   "flex-1 rounded-lg border py-1.5 text-xs transition",
                   cfg.style === s
-                    ? "border-[#f4b450] bg-[#f4b450]/10 text-[#f4b450]"
-                    : "border-[#1f2735] text-[#7d879a] hover:border-[#4a5568] hover:text-[#d7dde9]",
+                    ? "border-[#ffb800] bg-[#ffb800]/10 text-[#ffb800]"
+                    : "border-[#302e2c] text-[#8f8a85] hover:border-[#5c5855] hover:text-[#e7e4df]",
                 )}>
                 {STYLE_LABELS[s]}
               </button>
@@ -212,14 +212,14 @@ function DoorControls({ cfg, set }: {
             <Field label="Montante (mm)"  value={cfg.stileWidth}  onChange={(v) => set("stileWidth", v)} />
             <Field label="Trav. sup (mm)" value={cfg.topRail}     onChange={(v) => set("topRail", v)} />
             <Field label="Trav. inf (mm)" value={cfg.bottomRail}  onChange={(v) => set("bottomRail", v)} />
-            <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-              <div className="mb-1 text-[11px] uppercase tracking-wide text-[#7d879a]">Trav. medios</div>
+            <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+              <div className="mb-1 text-[11px] uppercase tracking-wide text-[#8f8a85]">Trav. medios</div>
               <div className="flex items-center gap-2">
                 <button type="button" disabled={cfg.midRails <= 0} onClick={() => set("midRails", cfg.midRails - 1)}
-                  className="flex size-7 items-center justify-center rounded border border-[#1f2735] text-[#7d879a] disabled:opacity-30 hover:text-[#d7dde9]">−</button>
-                <span className="flex-1 text-center text-2xl font-semibold text-[#f4b450]">{cfg.midRails}</span>
+                  className="flex size-7 items-center justify-center rounded border border-[#302e2c] text-[#8f8a85] disabled:opacity-30 hover:text-[#e7e4df]">−</button>
+                <span className="flex-1 text-center text-2xl font-semibold text-[#ffb800]">{cfg.midRails}</span>
                 <button type="button" disabled={cfg.midRails >= 3} onClick={() => set("midRails", cfg.midRails + 1)}
-                  className="flex size-7 items-center justify-center rounded border border-[#1f2735] text-[#7d879a] disabled:opacity-30 hover:text-[#d7dde9]">+</button>
+                  className="flex size-7 items-center justify-center rounded border border-[#302e2c] text-[#8f8a85] disabled:opacity-30 hover:text-[#e7e4df]">+</button>
               </div>
             </div>
           </div>
@@ -228,38 +228,38 @@ function DoorControls({ cfg, set }: {
 
       {/* Batientes */}
       <div className="space-y-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4a5568]">Batientes</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5c5855]">Batientes</p>
         <div className="grid grid-cols-3 gap-3">
           <Field label="Lados (mm)"  value={cfg.sidesGap}   onChange={(v) => set("sidesGap", v)} />
           <Field label="Testa (mm)"  value={cfg.topGap}     onChange={(v) => set("topGap", v)} />
           <Field label="Suelo (mm)"  value={cfg.bottomGap}  onChange={(v) => set("bottomGap", v)} />
         </div>
-        <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] px-3 py-2 text-xs text-[#7d879a]">
-          Cerco: <span className="text-[#f4b450]">{+(opening(cfg).w.toFixed(1))} × {+(opening(cfg).h.toFixed(1))} cm</span>
+        <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] px-3 py-2 text-xs text-[#8f8a85]">
+          Cerco: <span className="text-[#ffb800]">{+(opening(cfg).w.toFixed(1))} × {+(opening(cfg).h.toFixed(1))} cm</span>
         </div>
       </div>
 
       {/* Tapa marcos */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4a5568]">Tapa marcos</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5c5855]">Tapa marcos</p>
           <button type="button" onClick={() => set("tapaMarco", !cfg.tapaMarco)}
-            className={cn("h-4 w-7 rounded-full transition", cfg.tapaMarco ? "bg-[#f4b450]" : "bg-[#1f2735]")}>
-            <span className={cn("block h-3 w-3 translate-x-0.5 rounded-full bg-[#0d1119] transition", cfg.tapaMarco && "translate-x-3.5")} />
+            className={cn("h-4 w-7 rounded-full transition", cfg.tapaMarco ? "bg-[#ffb800]" : "bg-[#302e2c]")}>
+            <span className={cn("block h-3 w-3 translate-x-0.5 rounded-full bg-[#1c1b1a] transition", cfg.tapaMarco && "translate-x-3.5")} />
           </button>
         </div>
         {cfg.tapaMarco && (
           <>
-            <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-              <div className="mb-2 text-[11px] uppercase tracking-wide text-[#7d879a]">Caras de muro</div>
+            <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+              <div className="mb-2 text-[11px] uppercase tracking-wide text-[#8f8a85]">Caras de muro</div>
               <div className="flex gap-1.5">
                 {([1, 2] as const).map((n) => (
                   <button key={n} type="button" onClick={() => set("tapaMarcoSides", n)}
                     className={cn(
                       "flex-1 rounded-lg border py-1.5 text-xs transition",
                       cfg.tapaMarcoSides === n
-                        ? "border-[#f4b450] bg-[#f4b450]/10 text-[#f4b450]"
-                        : "border-[#1f2735] text-[#7d879a] hover:border-[#4a5568] hover:text-[#d7dde9]",
+                        ? "border-[#ffb800] bg-[#ffb800]/10 text-[#ffb800]"
+                        : "border-[#302e2c] text-[#8f8a85] hover:border-[#5c5855] hover:text-[#e7e4df]",
                     )}>
                     {n} cara{n > 1 ? "s" : ""}
                   </button>
@@ -271,12 +271,12 @@ function DoorControls({ cfg, set }: {
               <Field label="Grosor (mm)" value={cfg.tapaMarcoThickness} onChange={(v) => set("tapaMarcoThickness", v)} />
             </div>
             {/* Piece summary */}
-            <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3 space-y-1.5">
-              <div className="text-[11px] uppercase tracking-wide text-[#7d879a] mb-2">Piezas de tapa marco</div>
+            <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3 space-y-1.5">
+              <div className="text-[11px] uppercase tracking-wide text-[#8f8a85] mb-2">Piezas de tapa marco</div>
               {tm.pieces.map((p) => (
                 <div key={p.label} className="flex items-center justify-between text-xs">
-                  <span className="text-[#9aa4b6]">{p.label}</span>
-                  <span className="text-[#f4b450]">{p.w.toFixed(1)} × {p.h.toFixed(1)} cm</span>
+                  <span className="text-[#a8a39d]">{p.label}</span>
+                  <span className="text-[#ffb800]">{p.w.toFixed(1)} × {p.h.toFixed(1)} cm</span>
                 </div>
               ))}
             </div>
@@ -304,23 +304,23 @@ export function DoorPane() {
       <div className="flex h-full flex-col lg:hidden">
         {mobileView === "2d" ? (
           <>
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#0b0e14] p-4">
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#161514] p-4">
               <DoorDiagram cfg={cfg} />
             </div>
-            <div className="overflow-y-auto border-t border-[#1c2330] p-4">
+            <div className="m-2 overflow-y-auto rounded-3xl bg-[#1f1d1c] p-4">
               <div className="space-y-4">
                 <DoorControls cfg={cfg} set={set} />
                 <button type="button" onClick={() => setMobileView("3d")}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#262d3d] bg-[#0f1218] py-2.5 text-sm font-medium text-[#9aa4b6] transition active:bg-[#11151d]">
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#353230] bg-[#1c1b1a] py-2.5 text-sm font-medium text-[#a8a39d] transition active:bg-[#242221]">
                   <Box className="size-4" /> Ver en 3D
                 </button>
               </div>
             </div>
           </>
         ) : (
-          <div className="relative h-full bg-[#0b0e14]">
+          <div className="relative m-2 h-[calc(100%-1rem)] overflow-hidden rounded-2xl bg-[#161514]">
             <button type="button" onClick={() => setMobileView("2d")}
-              className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-[#11151d]/90 px-3 py-1.5 text-xs font-medium text-[#d7dde9] shadow backdrop-blur">
+              className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-[#242221]/90 px-3 py-1.5 text-xs font-medium text-[#e7e4df] shadow backdrop-blur">
               <ChevronLeft className="size-3.5" /> Editar
             </button>
             <Viewer3D overrideBoxes={boxes3d} />
@@ -330,15 +330,15 @@ export function DoorPane() {
 
       {/* ── Desktop ── */}
       <div className="hidden h-full lg:grid lg:grid-cols-2">
-        <div className="relative flex min-h-0 flex-col border-r border-[#1c2330]">
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#0b0e14] p-6">
+        <div className="relative flex min-h-0 flex-col">
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#161514] p-6">
             <DoorDiagram cfg={cfg} />
           </div>
-          <div className="overflow-y-auto border-t border-[#1c2330] p-4" style={{ maxHeight: "55%" }}>
+          <div className="m-2 overflow-y-auto rounded-3xl bg-[#1f1d1c] p-4" style={{ maxHeight: "55%" }}>
             <DoorControls cfg={cfg} set={set} />
           </div>
         </div>
-        <div className="relative min-h-[340px] bg-[#0b0e14]">
+        <div className="relative m-2 ml-0 min-h-[340px] overflow-hidden rounded-2xl bg-[#161514]">
           <Viewer3D overrideBoxes={boxes3d} />
         </div>
       </div>

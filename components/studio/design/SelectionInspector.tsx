@@ -138,13 +138,13 @@ export function SelectionInspector() {
     ((cells[0].subgrid?.cols ?? 1) > 1 || (cells[0].subgrid?.rows ?? 1) > 1);
 
   return (
-    <div className="rounded-xl border border-[#1f2735] bg-[#0d1119]/90 p-4 shadow-lg backdrop-blur">
-      <div className="mb-3 text-xs font-semibold text-[#d7dde9]">
+    <div className="max-h-[46vh] overflow-y-auto rounded-2xl bg-[#161514] p-4">
+      <div className="mb-3 text-xs font-semibold text-[#e7e4df]">
         {selection.length} selected
       </div>
       <div className="grid grid-cols-[64px_1fr] items-center gap-x-3 gap-y-2 text-xs">
         {/* Interior type */}
-        <label className={cn("text-[#7d879a]", hasActiveSubgrid && "opacity-40")}>Inside</label>
+        <label className={cn("text-[#8f8a85]", hasActiveSubgrid && "opacity-40")}>Inside</label>
         <Select
           value={interiorValue}
           onValueChange={(v) =>
@@ -157,7 +157,7 @@ export function SelectionInspector() {
           }
           disabled={hasActiveSubgrid}
         >
-          <SelectTrigger className={cn("border-[#f4b450]", hasActiveSubgrid && "opacity-40 cursor-not-allowed")}>
+          <SelectTrigger className={cn("border-[#ffb800]", hasActiveSubgrid && "opacity-40 cursor-not-allowed")}>
             <SelectValue placeholder="mixed" />
           </SelectTrigger>
           <SelectContent>
@@ -170,7 +170,7 @@ export function SelectionInspector() {
         </Select>
 
         {/* Door type */}
-        <label className={cn("text-[#7d879a]", hasActiveSubgrid && "opacity-40")}>Door</label>
+        <label className={cn("text-[#8f8a85]", hasActiveSubgrid && "opacity-40")}>Door</label>
         <div className={cn("flex gap-1", hasActiveSubgrid && "opacity-40 pointer-events-none")}>
           {FRONTS.map(({ value, label, Icon }) => (
             <button
@@ -183,8 +183,8 @@ export function SelectionInspector() {
               className={cn(
                 "flex flex-1 items-center justify-center rounded-md border py-1.5 transition-colors",
                 frontValue === value
-                  ? "border-[#f4b450] bg-[#f4b450]/15 text-[#f4b450]"
-                  : "border-[#1f2735] text-[#7d879a] hover:border-[#3a4660] hover:text-[#d7dde9]",
+                  ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
+                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
               )}
             >
               <Icon className="size-4" />
@@ -193,7 +193,7 @@ export function SelectionInspector() {
         </div>
 
         {/* Width */}
-        <label className="text-[#7d879a]">Width</label>
+        <label className="text-[#8f8a85]">Width</label>
         <div className="flex items-center gap-2">
           <Input
             type="number"
@@ -207,11 +207,11 @@ export function SelectionInspector() {
               if (!Number.isNaN(v)) setWidth(v);
             }}
           />
-          <span className="text-[#7d879a]">cm</span>
+          <span className="text-[#8f8a85]">cm</span>
         </div>
 
         {/* Height */}
-        <label className="text-[#7d879a]">Height</label>
+        <label className="text-[#8f8a85]">Height</label>
         <div className="flex items-center gap-2">
           <Input
             type="number"
@@ -225,13 +225,13 @@ export function SelectionInspector() {
               if (!Number.isNaN(v)) patch({ height: v });
             }}
           />
-          <span className="text-[#7d879a]">cm</span>
+          <span className="text-[#8f8a85]">cm</span>
         </div>
 
         {/* Drawer count */}
         {interiorValue === "drawer" && (
           <>
-            <label className="text-[#7d879a]">Drawers</label>
+            <label className="text-[#8f8a85]">Drawers</label>
             <Input
               type="number"
               step={1}
@@ -250,7 +250,7 @@ export function SelectionInspector() {
         {/* Shelf count */}
         {interiorValue === "shelf" && (
           <>
-            <label className="text-[#7d879a]">Shelves</label>
+            <label className="text-[#8f8a85]">Shelves</label>
             <Input
               type="number"
               step={1}
@@ -269,7 +269,7 @@ export function SelectionInspector() {
         {/* Divider count */}
         {interiorValue === "divider" && (
           <>
-            <label className="text-[#7d879a]">Dividers</label>
+            <label className="text-[#8f8a85]">Dividers</label>
             <Input
               type="number"
               step={1}
@@ -288,7 +288,7 @@ export function SelectionInspector() {
         {/* Shared front — only when 2 vertically adjacent cells in same column selected */}
         {spanEligible && (
           <>
-            <label className="text-[#7d879a]">Shared door</label>
+            <label className="text-[#8f8a85]">Shared door</label>
             <button
               type="button"
               title={isSpanning ? "Remove shared door" : "Make a single door spanning both cells"}
@@ -302,8 +302,8 @@ export function SelectionInspector() {
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors",
                 isSpanning
-                  ? "border-[#f4b450] bg-[#f4b450]/15 text-[#f4b450]"
-                  : "border-[#1f2735] text-[#7d879a] hover:border-[#3a4660] hover:text-[#d7dde9]",
+                  ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
+                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
               )}
             >
               <ArrowUpDown className="size-3.5" />
@@ -315,7 +315,7 @@ export function SelectionInspector() {
         {/* Group / open joint — only when cells from 2 adjacent columns selected */}
         {jointEligible && (
           <>
-            <label className="text-[#7d879a]">Columns</label>
+            <label className="text-[#8f8a85]">Columns</label>
             <button
               type="button"
               title={
@@ -329,8 +329,8 @@ export function SelectionInspector() {
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors",
                 isGrouped
-                  ? "border-[#f4b450] bg-[#f4b450]/15 text-[#f4b450]"
-                  : "border-[#1f2735] text-[#7d879a] hover:border-[#3a4660] hover:text-[#d7dde9]",
+                  ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
+                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
               )}
             >
               {isGrouped ? <Unlink className="size-3.5" /> : <Link className="size-3.5" />}
@@ -342,7 +342,7 @@ export function SelectionInspector() {
         {/* No-carcass — only drawers, no surrounding box — available for a single selected column */}
         {noCarcassEligible && (
           <>
-            <label className="text-[#7d879a]">Carcass</label>
+            <label className="text-[#8f8a85]">Carcass</label>
             <button
               type="button"
               title={
@@ -354,8 +354,8 @@ export function SelectionInspector() {
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors",
                 isNoCarcass
-                  ? "border-[#f4b450] bg-[#f4b450]/15 text-[#f4b450]"
-                  : "border-[#1f2735] text-[#7d879a] hover:border-[#3a4660] hover:text-[#d7dde9]",
+                  ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
+                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
               )}
             >
               <Layers className="size-3.5" />
@@ -368,8 +368,8 @@ export function SelectionInspector() {
 
       {/* ── Shape section — void + subgrid, single cell only ── */}
       {cells.length === 1 && (
-        <div className="mt-3 border-t border-[#1c2330] pt-3">
-          <div className="mb-2 text-[10px] uppercase tracking-wide text-[#4a5568]">Shape</div>
+        <div className="mt-3 border-t border-[#2b2928] pt-3">
+          <div className="mb-2 text-[10px] uppercase tracking-wide text-[#5c5855]">Shape</div>
           <div className="flex items-center gap-2">
             {/* Void toggle */}
             <button
@@ -379,8 +379,8 @@ export function SelectionInspector() {
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-xs transition-colors",
                 cells[0].active === false
-                  ? "border-[#f4b450] bg-[#f4b450]/15 text-[#f4b450]"
-                  : "border-[#1f2735] text-[#7d879a] hover:border-[#3a4660] hover:text-[#d7dde9]",
+                  ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
+                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
               )}
             >
               <Square className="size-3.5" />
@@ -389,7 +389,7 @@ export function SelectionInspector() {
 
             {/* Subgrid dimensions — active cells only */}
             {cells[0].active !== false && (
-              <div className="flex items-center gap-1 text-xs text-[#7d879a]">
+              <div className="flex items-center gap-1 text-xs text-[#8f8a85]">
                 <Grid2X2 className="size-3.5 shrink-0" />
                 <Input
                   type="number"

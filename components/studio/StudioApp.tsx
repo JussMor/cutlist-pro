@@ -44,14 +44,14 @@ export function StudioApp({ documentId }: { documentId?: string }) {
 
   if (!documentId) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#07090d] text-sm text-[#7d879a]">
+      <div className="flex h-screen items-center justify-center bg-[#121110] text-sm text-[#8f8a85]">
         Cargando...
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen flex-col bg-[#07090d] text-[#d7dde9]">
+    <div className="flex h-screen flex-col bg-[#121110] text-[#e7e4df]">
       <StudioTopNav />
       <div className="min-h-0 flex-1">
         {activeTab === "design" ? <DesignPane /> : <CutlistPane />}

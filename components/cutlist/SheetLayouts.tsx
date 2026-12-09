@@ -104,7 +104,7 @@ export function SheetLayouts({ panels, result }: Props) {
               y="0"
               width={sheetResult.sheet.W}
               height={sheetResult.sheet.L}
-              fill="#0b0f17"
+              fill="#171615"
               stroke="#394255"
               strokeWidth="1.5"
             />
@@ -119,14 +119,14 @@ export function SheetLayouts({ panels, result }: Props) {
                     width={placed.w}
                     height={placed.h}
                     fill="rgba(244, 180, 80, 0.18)"
-                    stroke="#f4b450"
+                    stroke="#ffb800"
                     strokeWidth="0.8"
                   />
                   <text
                     x={placed.x + 2}
                     y={placed.y + 6}
                     fontSize="4.5"
-                    fill="#d7dde9"
+                    fill="#e7e4df"
                   >
                     {label}
                   </text>
@@ -160,7 +160,7 @@ export function SheetLayouts({ panels, result }: Props) {
                     cx={mid.x}
                     cy={mid.y}
                     r="1.8"
-                    fill="#0b0f17"
+                    fill="#171615"
                     stroke={cutStepStroke(step)}
                     strokeWidth="0.5"
                   />
@@ -169,7 +169,7 @@ export function SheetLayouts({ panels, result }: Props) {
                     y={mid.y + 0.7}
                     fontSize="2.8"
                     textAnchor="middle"
-                    fill="#d7dde9"
+                    fill="#e7e4df"
                   >
                     {step.order}
                   </text>

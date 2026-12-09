@@ -3,22 +3,42 @@
 import {
   cellFront,
   cellInterior,
-  DEFAULT_CELL_HEIGHT,
   type StudioCell,
 } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
 import type { ColorMode } from "@/store/studioStore";
 
-interface Palette {
+export interface FacadePalette {
+  /** Uprights and decks. */
+  frame: string;
+  /** Solid door and drawer fronts. */
   front: string;
+  /** Handle dots on a front. */
   knob: string;
+  /** Thin interior lines (shelves, rails, open-compartment outline). */
   line: string;
 }
 
-const PALETTES: Record<ColorMode, Palette> = {
-  colored: { front: "#f4b450", knob: "#151312", line: "#5b5a58" },
-  uncolored: { front: "#d7d2c8", knob: "#2a2723", line: "#6d6865" },
+export const FACADE_PALETTES: Record<ColorMode, FacadePalette> = {
+  colored: { frame: "#ffb800", front: "#ffb800", knob: "#161514", line: "#ffb800" },
+  uncolored: { frame: "#d7d2c8", front: "#d7d2c8", knob: "#2a2723", line: "#8f8a85" },
 };
+
+export const DECK_PX = 3;
+
+/** Height of a cell on screen for the current drawing scale. */
+export function cellPx(heightCm: number, pxPerCm: number): number {
+  return Math.max(22, Math.round(heightCm * pxPerCm));
+}
+
+function Knob({ color, className }: { color: string; className?: string }) {
+  return (
+    <span
+      className={cn("absolute size-1.5 rounded-full", className)}
+      style={{ background: color }}
+    />
+  );
+}
 
 export function GridCell({
   cell,
@@ -27,6 +47,8 @@ export function GridCell({
   onSelect,
   hideFront,
   onToggleSubGridCell,
+  widthPx,
+  pxPerCm,
 }: {
   cell: StudioCell;
   colorMode: ColorMode;
@@ -34,118 +56,61 @@ export function GridCell({
   onSelect: (id: string, additive: boolean) => void;
   hideFront?: boolean;
   onToggleSubGridCell?: (cellId: string, row: number, col: number) => void;
+  widthPx: number;
+  pxPerCm: number;
 }) {
-  const pal = PALETTES[colorMode];
+  const pal = FACADE_PALETTES[colorMode];
   const isVoid = cell.active === false;
   const drawerCount = Math.max(1, cell.drawerCount ?? 1);
   const shelfCount = Math.max(1, cell.shelfCount ?? 1);
   const dividerCount = Math.max(1, cell.dividerCount ?? 1);
   const interior = cellInterior(cell);
   const front = cellFront(cell);
-  const doorOpacity = interior === "empty" ? 1 : 0.82;
-
-  const cellHeightPx = Math.max(20, Math.round((cell.height / DEFAULT_CELL_HEIGHT) * 40));
+  const showFront = !isVoid && !cell.subgrid && !hideFront && front !== "none";
+  const showInterior = !isVoid && !cell.subgrid;
+  // Interior palette: dark lines over the door when there is one.
+  const ip: FacadePalette = showFront
+    ? { ...pal, line: pal.knob, front: "transparent" }
+    : pal;
 
   return (
     <button
       type="button"
+      data-testid="facade-cell"
+      aria-pressed={selected}
+      aria-label={`${isVoid ? "Hueco" : "Sección"} de ${cell.height} cm`}
       onClick={(e) => {
         e.stopPropagation();
         onSelect(cell.id, e.shiftKey || e.metaKey || e.ctrlKey);
       }}
-      style={{ height: cellHeightPx }}
+      style={{
+        height: cellPx(cell.height, pxPerCm),
+        width: widthPx,
+        // The top edge of every cell is the deck above it.
+        borderTop: isVoid
+          ? `${DECK_PX}px dashed #4a4744`
+          : `${DECK_PX}px solid ${pal.frame}`,
+      }}
       className={cn(
-        "relative w-20 border transition-all",
-        isVoid
-          ? selected
-            ? "z-10 border-[#f4b450] bg-[#0a0e15] ring-2 ring-[#f4b450]/70"
-            : "border-[#2a3450] bg-[#0a0e15] hover:border-[#3a4660]"
-          : selected
-            ? "z-10 border-[#f4b450] bg-[#12100f] ring-2 ring-[#f4b450]/70"
-            : "border-[#5b5a58] bg-[#12100f] hover:border-[#8d8985]",
+        "relative block shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+        selected
+          ? "z-10 bg-white/10 outline-2 outline-offset-2 outline-white"
+          : "hover:bg-white/[0.05]",
       )}
     >
       {/* ── Void indicator ── */}
       {isVoid && (
         <svg
-          className="absolute inset-0 h-full w-full opacity-20"
+          className="absolute inset-0 h-full w-full opacity-25"
           xmlns="http://www.w3.org/2000/svg"
         >
           <defs>
             <pattern id="void-hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
-              <line x1="0" y1="0" x2="0" y2="6" stroke="#7d879a" strokeWidth="1" />
+              <line x1="0" y1="0" x2="0" y2="6" stroke="#8f8a85" strokeWidth="1" />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#void-hatch)" />
         </svg>
-      )}
-
-      {/* ── Interior (only for active cells without subgrid) ── */}
-      {!isVoid && !cell.subgrid && (
-        <>
-          {interior === "drawer" && (
-            <div className="absolute inset-1.5 flex flex-col-reverse gap-1">
-              {Array.from({ length: drawerCount }).map((_, i) => (
-                <div
-                  key={i}
-                  className="relative flex-1 rounded-[1px] border border-black/30"
-                  style={{ background: pal.front }}
-                >
-                  <span
-                    className="absolute left-1/2 top-1.5 size-1.5 -translate-x-1/2 rounded-full"
-                    style={{ background: pal.knob }}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-
-          {interior === "shelf" && (
-            <div className="absolute inset-x-2 inset-y-2 flex flex-col justify-evenly">
-              {Array.from({ length: shelfCount }).map((_, i) => (
-                <span key={i} className="h-1 rounded-full" style={{ background: pal.line }} />
-              ))}
-            </div>
-          )}
-
-          {interior === "hanging" && (
-            <div className="absolute inset-1.5 flex flex-col">
-              <div className="h-1.5 rounded-sm" style={{ background: pal.line, opacity: 0.9 }} />
-              <div className="flex flex-1 items-start justify-evenly px-1 pt-1">
-                {Array.from({ length: Math.max(3, Math.floor(cell.height / 10)) }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="w-0.5 rounded-b"
-                    style={{ background: pal.line, height: "42%", opacity: 0.65 }}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {interior === "divider" && (
-            <div className="absolute inset-1.5 flex items-stretch justify-evenly">
-              {Array.from({ length: dividerCount }).map((_, i) => (
-                <div
-                  key={i}
-                  className="w-0.5 self-stretch rounded-full"
-                  style={{ background: pal.line }}
-                />
-              ))}
-            </div>
-          )}
-
-          {interior === "appliance" && (
-            <div
-              className="absolute inset-2 flex items-center justify-center rounded border-2 border-dashed"
-              style={{ borderColor: pal.line, opacity: 0.55 }}
-            >
-              <span className="select-none text-[10px]" style={{ color: pal.line }}>
-                ⬜
-              </span>
-            </div>
-          )}
-        </>
       )}
 
       {/* ── Subgrid overlay ── */}
@@ -163,7 +128,9 @@ export function GridCell({
               <button
                 key={sc.id}
                 type="button"
+                data-testid="facade-subcell"
                 title={scInactive ? "Activar subceldilla" : "Vaciar subceldilla"}
+                aria-label={scInactive ? "Activar subceldilla" : "Vaciar subceldilla"}
                 onClick={(e) => {
                   e.stopPropagation();
                   // Keep the parent cell selected so the inspector (subgrid /
@@ -173,17 +140,17 @@ export function GridCell({
                   onToggleSubGridCell?.(cell.id, sc.row, sc.col);
                 }}
                 className={cn(
-                  "relative border transition-colors hover:border-[#f4b450]/60",
+                  "relative border transition-colors hover:border-[#ffb800]/60",
                   scInactive
-                    ? "border-[#2a3450] bg-[#0a0e15]"
-                    : "border-[#2a3450]/40 bg-transparent hover:bg-[#f4b450]/5",
+                    ? "border-[#3a3735] bg-[#151413]"
+                    : "border-[#ffb800]/35 bg-transparent hover:bg-[#ffb800]/5",
                 )}
               >
                 {scInactive && (
-                  <svg className="absolute inset-0 h-full w-full opacity-20" xmlns="http://www.w3.org/2000/svg">
+                  <svg className="absolute inset-0 h-full w-full opacity-25" xmlns="http://www.w3.org/2000/svg">
                     <defs>
                       <pattern id={`sg-hatch-${sc.id}`} patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">
-                        <line x1="0" y1="0" x2="0" y2="4" stroke="#7d879a" strokeWidth="0.8" />
+                        <line x1="0" y1="0" x2="0" y2="4" stroke="#8f8a85" strokeWidth="0.8" />
                       </pattern>
                     </defs>
                     <rect width="100%" height="100%" fill={`url(#sg-hatch-${sc.id})`} />
@@ -195,59 +162,99 @@ export function GridCell({
         </div>
       )}
 
-      {/* ── Front door (only for active cells) ── */}
-      {!isVoid && !cell.subgrid && !hideFront && front === "left" && (
-        <span
-          className="absolute inset-2 rounded-[1px] border-r-4 border-black/40"
-          style={{ background: pal.front, opacity: doorOpacity }}
-        >
-          <span
-            className="absolute right-2 top-3 size-1.5 rounded-full"
-            style={{ background: pal.knob }}
-          />
-        </span>
-      )}
-
-      {!isVoid && !cell.subgrid && !hideFront && front === "right" && (
-        <span
-          className="absolute inset-2 rounded-[1px] border-l-4 border-black/40"
-          style={{ background: pal.front, opacity: doorOpacity }}
-        >
-          <span
-            className="absolute left-2 top-3 size-1.5 rounded-full"
-            style={{ background: pal.knob }}
-          />
-        </span>
-      )}
-
-      {!isVoid && !cell.subgrid && !hideFront && front === "double" && (
-        <span className="absolute inset-2 grid grid-cols-2 gap-1" style={{ opacity: doorOpacity }}>
-          <span className="relative rounded-[1px]" style={{ background: pal.front }}>
-            <span
-              className="absolute right-2 top-3 size-1.5 rounded-full"
-              style={{ background: pal.knob }}
-            />
+      {/* ── Front door: solid, covering the compartment ── */}
+      {showFront && front === "double" && (
+        <span className="absolute inset-x-0 inset-y-1.5 grid grid-cols-2 gap-1">
+          <span className="relative" style={{ background: pal.front }}>
+            <Knob color={pal.knob} className="right-2 top-1/2 -translate-y-1/2" />
           </span>
-          <span className="relative rounded-[1px]" style={{ background: pal.front }}>
-            <span
-              className="absolute left-2 top-3 size-1.5 rounded-full"
-              style={{ background: pal.knob }}
-            />
+          <span className="relative" style={{ background: pal.front }}>
+            <Knob color={pal.knob} className="left-2 top-1/2 -translate-y-1/2" />
           </span>
         </span>
       )}
-
-      {!isVoid && !cell.subgrid && !hideFront && front === "flip-up" && (
-        <span
-          className="absolute inset-2 rounded-[1px] border-t-4 border-black/40"
-          style={{ background: pal.front, opacity: doorOpacity }}
-        >
-          <span
-            className="absolute bottom-2 left-1/2 size-1.5 -translate-x-1/2 rounded-full"
-            style={{ background: pal.knob }}
-          />
+      {showFront && front !== "double" && (
+        <span className="absolute inset-x-0 inset-y-1.5" style={{ background: pal.front }}>
+          {front === "left" && (
+            <Knob color={pal.knob} className="right-2 top-1/2 -translate-y-1/2" />
+          )}
+          {front === "right" && (
+            <Knob color={pal.knob} className="left-2 top-1/2 -translate-y-1/2" />
+          )}
+          {front === "flip-up" && (
+            <Knob color={pal.knob} className="bottom-2 left-1/2 -translate-x-1/2" />
+          )}
         </span>
       )}
+      {/* ── Interior. Behind a door it is drawn on top as a faint dark hint,
+          so the front stays solid but you still see what is inside. ── */}
+      {showInterior && (
+        <div style={{ opacity: showFront ? 0.3 : 1 }}>
+          {interior === "drawer" && (
+            <div className="absolute inset-x-0 inset-y-1.5 flex flex-col-reverse gap-1">
+              {Array.from({ length: drawerCount }).map((_, i) => (
+                <div
+                  key={i}
+                  className="relative min-h-0 flex-1"
+                  style={{ background: ip.front }}
+                >
+                  <span className="absolute left-1/2 top-[38%] flex -translate-x-1/2 gap-2">
+                    <span className="size-1.5 rounded-full" style={{ background: ip.knob }} />
+                    <span className="size-1.5 rounded-full" style={{ background: ip.knob }} />
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {interior !== "drawer" && (
+            // Open compartment: a thin outline, like a box seen from the front.
+            <div
+              className="absolute inset-x-0 inset-y-1.5 border-[1.5px]"
+              style={{ borderColor: ip.line, opacity: 0.9 }}
+            />
+          )}
+
+          {interior === "shelf" && (
+            <div className="absolute inset-x-0 inset-y-1.5 flex flex-col justify-evenly">
+              {Array.from({ length: shelfCount }).map((_, i) => (
+                <span key={i} className="h-0.5" style={{ background: ip.line }} />
+              ))}
+            </div>
+          )}
+
+          {interior === "hanging" && (
+            <div className="absolute inset-x-2 inset-y-3 flex flex-col">
+              <div className="h-1 rounded-full" style={{ background: ip.line }} />
+              <div className="flex flex-1 items-start justify-evenly px-1 pt-1">
+                {Array.from({ length: Math.max(3, Math.floor(cell.height / 10)) }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="w-0.5 rounded-b"
+                    style={{ background: ip.line, height: "42%", opacity: 0.65 }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {interior === "divider" && (
+            <div className="absolute inset-x-0 inset-y-1.5 flex items-stretch justify-evenly">
+              {Array.from({ length: dividerCount }).map((_, i) => (
+                <div key={i} className="w-0.5 self-stretch" style={{ background: ip.line }} />
+              ))}
+            </div>
+          )}
+
+          {interior === "appliance" && (
+            <div
+              className="absolute inset-3 rounded border-2 border-dashed"
+              style={{ borderColor: ip.line, opacity: 0.6 }}
+            />
+          )}
+        </div>
+      )}
+
     </button>
   );
 }

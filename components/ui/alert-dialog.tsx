@@ -53,7 +53,7 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-88 -translate-x-1/2 -translate-y-1/2 gap-3 rounded-xl border border-[#2f3850] bg-[#0b1019] p-4 shadow-2xl animate-in fade-in-0 zoom-in-95",
+          "fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-88 -translate-x-1/2 -translate-y-1/2 gap-3 rounded-xl border border-[#3d3a38] bg-[#1a1918] p-4 shadow-2xl animate-in fade-in-0 zoom-in-95",
           className,
         )}
         {...props}
@@ -88,7 +88,7 @@ function AlertDialogTitle({
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      className={cn("text-sm font-semibold text-[#d7dde9]", className)}
+      className={cn("text-sm font-semibold text-[#e7e4df]", className)}
       {...props}
     />
   );
@@ -101,7 +101,7 @@ function AlertDialogDescription({
   return (
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
-      className={cn("text-xs leading-5 text-[#7d879a]", className)}
+      className={cn("text-xs leading-5 text-[#8f8a85]", className)}
       {...props}
     />
   );
@@ -115,7 +115,7 @@ function AlertDialogAction({
     <AlertDialogPrimitive.Action
       data-slot="alert-dialog-action"
       className={cn(
-        "inline-flex h-7 items-center justify-center rounded-lg border border-transparent bg-[#13203a] px-2.5 text-xs font-medium text-[#a9c9f7] transition-colors hover:bg-[#1a2b4b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4b450]/40 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex h-7 items-center justify-center rounded-lg border border-transparent bg-[#2a2827] px-2.5 text-xs font-medium text-[#f2efea] transition-colors hover:bg-[#353230] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffb800]/40 disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
       {...props}
@@ -131,7 +131,7 @@ function AlertDialogCancel({
     <AlertDialogPrimitive.Cancel
       data-slot="alert-dialog-cancel"
       className={cn(
-        "inline-flex h-7 items-center justify-center rounded-lg border border-[#2f3850] bg-transparent px-2.5 text-xs font-medium text-[#d7dde9] transition-colors hover:bg-[#111723] hover:text-[#f4b450] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4b450]/40 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex h-7 items-center justify-center rounded-lg border border-[#3d3a38] bg-transparent px-2.5 text-xs font-medium text-[#e7e4df] transition-colors hover:bg-[#242221] hover:text-[#ffb800] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffb800]/40 disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
       {...props}

@@ -115,7 +115,7 @@ function BandingToggle({
   banding: ManualPanel["banding"];
   onChange: (b: ManualPanel["banding"]) => void;
 }) {
-  const on = "#f4b450";
+  const on = "#ffb800";
   const off = "#2a3040";
   const toggle = (edge: keyof ManualPanel["banding"]) =>
     onChange({ ...banding, [edge]: !banding[edge] });
@@ -126,7 +126,7 @@ function BandingToggle({
       <div className="flex gap-0.5">
         <button type="button" onClick={() => toggle("left")} title="Canto izquierdo"
           className="h-4 w-2 rounded-sm transition" style={{ background: banding.left ? on : off }} />
-        <div className="h-4 w-4 rounded-sm bg-[#1a2230]" />
+        <div className="h-4 w-4 rounded-sm bg-[#2a2827]" />
         <button type="button" onClick={() => toggle("right")} title="Canto derecho"
           className="h-4 w-2 rounded-sm transition" style={{ background: banding.right ? on : off }} />
       </div>
@@ -444,10 +444,10 @@ export function CutlistPane() {
   function renderManualPanelRow(mp: ManualPanel) {
     const sheetId = materialMode === "single" ? primarySheetId : (panelSheets[`manual-${mp.id}`] ?? null);
     return (
-      <tr key={mp.id} className="border-t border-[#1c2330] bg-[#0d1520]">
+      <tr key={mp.id} className="border-t border-[#2b2928] bg-[#171615]">
         <td className="px-3 py-2">
           <div className="flex items-center gap-2">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#2a3a55] text-[10px] font-bold text-[#9aa4b6]">M</span>
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#3a3735] text-[10px] font-bold text-[#a8a39d]">M</span>
             <input
               className="table-input w-32"
               value={mp.label}
@@ -478,7 +478,7 @@ export function CutlistPane() {
         <td className="px-3 py-2">
           <div className="flex items-center gap-2">
             {materialMode === "single" ? (
-              <span className="block max-w-44 truncate text-[#9aa4b6]">{selectedSheetName(sheetId)}</span>
+              <span className="block max-w-44 truncate text-[#a8a39d]">{selectedSheetName(sheetId)}</span>
             ) : (
               <select className="table-input min-w-36" value={sheetId ?? ""}
                 onChange={(e) => changePanelSheet(`manual-${mp.id}`, e.target.value ? Number(e.target.value) : null)}>
@@ -489,7 +489,7 @@ export function CutlistPane() {
               </select>
             )}
             <button type="button" onClick={() => handleDeleteManualPanel(mp.id)}
-              className="shrink-0 text-[#6b7a93] hover:text-[#f87171] transition">
+              className="shrink-0 text-[#7d7873] hover:text-[#f87171] transition">
               <Trash2 className="size-3.5" />
             </button>
           </div>
@@ -500,38 +500,38 @@ export function CutlistPane() {
 
   function renderManualPanelCard(mp: ManualPanel) {
     return (
-      <div key={mp.id} className="border-t border-[#1c2330] bg-[#0d1520] py-3">
+      <div key={mp.id} className="border-t border-[#2b2928] bg-[#171615] py-3">
         <div className="flex items-center gap-2 px-1">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#2a3a55] text-[10px] font-bold text-[#9aa4b6]">M</span>
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#3a3735] text-[10px] font-bold text-[#a8a39d]">M</span>
           <input className="table-input flex-1 text-sm" value={mp.label}
             onChange={(e) => handleUpdateManualPanel(mp.id, { label: e.target.value })} />
           <button type="button" onClick={() => handleDeleteManualPanel(mp.id)}
-            className="text-[#6b7a93] hover:text-[#f87171] transition">
+            className="text-[#7d7873] hover:text-[#f87171] transition">
             <Trash2 className="size-4" />
           </button>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-3 px-1">
-          <label className="grid gap-0.5 text-xs text-[#7d879a]">
+          <label className="grid gap-0.5 text-xs text-[#8f8a85]">
             L (cm)
             <input type="number" className="table-input w-20" value={mp.L} min={1} step={0.1}
               onChange={(e) => handleUpdateManualPanel(mp.id, { L: Number(e.target.value) })} />
           </label>
-          <label className="grid gap-0.5 text-xs text-[#7d879a]">
+          <label className="grid gap-0.5 text-xs text-[#8f8a85]">
             W (cm)
             <input type="number" className="table-input w-20" value={mp.W} min={1} step={0.1}
               onChange={(e) => handleUpdateManualPanel(mp.id, { W: Number(e.target.value) })} />
           </label>
-          <label className="grid gap-0.5 text-xs text-[#7d879a]">
+          <label className="grid gap-0.5 text-xs text-[#8f8a85]">
             Esp (cm)
             <input type="number" className="table-input w-16" value={mp.thickness} min={0.1} step={0.1}
               onChange={(e) => handleUpdateManualPanel(mp.id, { thickness: Number(e.target.value) })} />
           </label>
-          <label className="grid gap-0.5 text-xs text-[#7d879a]">
+          <label className="grid gap-0.5 text-xs text-[#8f8a85]">
             Cant.
             <input type="number" className="table-input w-14" value={mp.qty} min={1} step={1}
               onChange={(e) => handleUpdateManualPanel(mp.id, { qty: Math.max(1, Number(e.target.value)) })} />
           </label>
-          <div className="grid gap-0.5 text-xs text-[#7d879a]">
+          <div className="grid gap-0.5 text-xs text-[#8f8a85]">
             Canto
             <BandingToggle banding={mp.banding}
               onChange={(b) => handleUpdateManualPanel(mp.id, { banding: b })} />
@@ -545,25 +545,25 @@ export function CutlistPane() {
     const id = panelId(panel);
     const optPanel = optimizerPanels.find((p) => p.id === id);
     return (
-      <tr key={panel.key} className="border-t border-[#1c2330]">
+      <tr key={panel.key} className="border-t border-[#2b2928]">
         <td className="px-3 py-2">
           <div className="flex items-center gap-2">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#e8eaee] text-[10px] font-bold text-[#0b0e14]">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#f2efea] text-[10px] font-bold text-[#161514]">
               {panel.badge}
             </span>
-            <span className="text-[#d7dde9]">{roleLabels[panel.role]}</span>
+            <span className="text-[#e7e4df]">{roleLabels[panel.role]}</span>
           </div>
         </td>
-        <td className="px-3 py-2 text-[#9aa4b6]">
+        <td className="px-3 py-2 text-[#a8a39d]">
           {optPanel?.L.toFixed(1)}
         </td>
-        <td className="px-3 py-2 text-[#9aa4b6]">
+        <td className="px-3 py-2 text-[#a8a39d]">
           {optPanel?.W.toFixed(1)}
         </td>
-        <td className="px-3 py-2 text-[#9aa4b6]">
+        <td className="px-3 py-2 text-[#a8a39d]">
           {panel.thickness.toFixed(1)}
         </td>
-        <td className="px-3 py-2 font-semibold text-[#d7dde9]">
+        <td className="px-3 py-2 font-semibold text-[#e7e4df]">
           {panel.qty}
         </td>
         <td className="px-3 py-2">
@@ -574,7 +574,7 @@ export function CutlistPane() {
         </td>
         <td className="px-3 py-2">
           {materialMode === "single" ? (
-            <span className="block max-w-60 truncate text-[#9aa4b6]">
+            <span className="block max-w-60 truncate text-[#a8a39d]">
               {selectedSheetName(primarySheetId)}
             </span>
           ) : (
@@ -605,18 +605,18 @@ export function CutlistPane() {
     const id = panelId(panel);
     const optPanel = optimizerPanels.find((p) => p.id === id);
     return (
-      <div key={panel.key} className="flex items-start gap-3 border-t border-[#1c2330] py-3">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#e8eaee] text-[10px] font-bold text-[#0b0e14]">
+      <div key={panel.key} className="flex items-start gap-3 border-t border-[#2b2928] py-3">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#f2efea] text-[10px] font-bold text-[#161514]">
           {panel.badge}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-[#d7dde9]">{roleLabels[panel.role]}</span>
-            <span className="shrink-0 text-xs font-semibold text-[#d7dde9]">×{panel.qty}</span>
+            <span className="font-medium text-[#e7e4df]">{roleLabels[panel.role]}</span>
+            <span className="shrink-0 text-xs font-semibold text-[#e7e4df]">×{panel.qty}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             {optPanel && (
-              <span className="text-xs text-[#9aa4b6]">
+              <span className="text-xs text-[#a8a39d]">
                 {optPanel.L.toFixed(1)} × {optPanel.W.toFixed(1)} × {panel.thickness.toFixed(1)} cm
               </span>
             )}
@@ -625,7 +625,7 @@ export function CutlistPane() {
               onChange={(b) => { updateBandingOverride(panel.key, b); void save(); }}
             />
           </div>
-          <div className="mt-1 text-xs text-[#7d879a]">
+          <div className="mt-1 text-xs text-[#8f8a85]">
             {materialMode === "single" ? (
               <span className="truncate">{selectedSheetName(primarySheetId)}</span>
             ) : (
@@ -692,13 +692,13 @@ export function CutlistPane() {
   return (
     <div className="grid h-full grid-cols-1 gap-4 overflow-auto p-3 sm:gap-6 sm:p-6 xl:grid-cols-[minmax(560px,1fr)_minmax(420px,0.85fr)]">
       <div className="space-y-6">
-        <section className="rounded-lg border border-[#1c2330] bg-[#0b1019] p-4">
+        <section className="rounded-lg border border-[#2b2928] bg-[#1a1918] p-4">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-[#d7dde9]">
+              <h2 className="text-sm font-semibold text-[#e7e4df]">
                 Cutlist de piezas
               </h2>
-              <p className="mt-1 text-xs text-[#7d879a]">
+              <p className="mt-1 text-xs text-[#8f8a85]">
                 Dimensiones en cm generadas desde el diseno del Studio.
               </p>
             </div>
@@ -728,7 +728,7 @@ export function CutlistPane() {
           </div>
 
           <div className="mb-4 flex flex-wrap items-end gap-3">
-            <label className="grid gap-1 text-xs text-[#7d879a]">
+            <label className="grid gap-1 text-xs text-[#8f8a85]">
               Modo de corte
               <select
                 className="table-input min-w-40"
@@ -753,7 +753,7 @@ export function CutlistPane() {
                 ))}
               </select>
             </label>
-            <label className="grid gap-1 text-xs text-[#7d879a]">
+            <label className="grid gap-1 text-xs text-[#8f8a85]">
               Direccion de veta
               <select
                 className="table-input min-w-44"
@@ -769,7 +769,7 @@ export function CutlistPane() {
                 ))}
               </select>
             </label>
-            <label className="grid gap-1 text-xs text-[#7d879a]">
+            <label className="grid gap-1 text-xs text-[#8f8a85]">
               Kerf sierra (cm)
               <input
                 type="number"
@@ -792,13 +792,13 @@ export function CutlistPane() {
           </div>
 
           {oversizedPanels.length > 0 && (
-            <div className="mb-4 rounded-md border border-[#7c5a1e] bg-[#1e1508] px-3 py-2 text-xs text-[#f4b450]">
+            <div className="mb-4 rounded-md border border-[#7c5a1e] bg-[#1e1508] px-3 py-2 text-xs text-[#ffb800]">
               <p className="mb-1 font-semibold">
                 {oversizedPanels.length === 1
                   ? "1 pieza supera las dimensiones de la plancha seleccionada"
                   : `${oversizedPanels.length} piezas superan las dimensiones de la plancha seleccionada`}
               </p>
-              <ul className="space-y-0.5 text-[#d4a030]">
+              <ul className="space-y-0.5 text-[#e0a200]">
                 {oversizedPanels.map((p) => (
                   <li key={p.id}>
                     {p.label} — {p.L.toFixed(1)} × {p.W.toFixed(1)} cm
@@ -816,13 +816,13 @@ export function CutlistPane() {
           )}
 
           {unplacedWarnings.length > 0 && (
-            <div className="mb-4 rounded-md border border-[#7c5a1e] bg-[#1e1508] px-3 py-2 text-xs text-[#f4b450]">
+            <div className="mb-4 rounded-md border border-[#7c5a1e] bg-[#1e1508] px-3 py-2 text-xs text-[#ffb800]">
               <p className="mb-1.5 font-semibold">
                 {unplacedWarnings.length === 1
                   ? "1 pieza no cabe en la plancha seleccionada"
                   : `${unplacedWarnings.length} tipos de pieza no caben en la plancha seleccionada`}
               </p>
-              <ul className="space-y-0.5 text-[#d4a030]">
+              <ul className="space-y-0.5 text-[#e0a200]">
                 {unplacedWarnings.map((w) => (
                   <li key={w.id}>
                     × {w.missing} {w.label} — {w.L.toFixed(1)} × {w.W.toFixed(1)} cm
@@ -840,8 +840,8 @@ export function CutlistPane() {
               const isOpen = openDrawerCollections[collection.index] ?? true;
               const sheetValue = drawerCollectionSheetValue(collection.panelIds);
               return (
-                <div key={`m-drawer-${collection.index}`} className="border-t border-[#1c2330]">
-                  <div className="flex items-center gap-3 bg-[#111824] py-3">
+                <div key={`m-drawer-${collection.index}`} className="border-t border-[#2b2928]">
+                  <div className="flex items-center gap-3 bg-[#242221] py-3">
                     <button
                       type="button"
                       className="flex flex-1 items-center gap-3 text-left"
@@ -849,12 +849,12 @@ export function CutlistPane() {
                         setOpenDrawerCollections((c) => ({ ...c, [collection.index]: !isOpen }))
                       }
                     >
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#f4b450] text-xs font-bold text-[#17120a]">
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#ffb800] text-xs font-bold text-[#17120a]">
                         {isOpen ? "−" : "+"}
                       </span>
                       <span>
-                        <span className="block font-semibold text-[#d7dde9]">Cajon {collection.index}</span>
-                        <span className="text-xs text-[#7d879a]">
+                        <span className="block font-semibold text-[#e7e4df]">Cajon {collection.index}</span>
+                        <span className="text-xs text-[#8f8a85]">
                           {collection.panels.length} piezas · {collection.drawerCount} cajon{collection.drawerCount === 1 ? "" : "es"}
                         </span>
                       </span>
@@ -883,9 +883,9 @@ export function CutlistPane() {
               );
             })}
             {manualPanels.map(renderManualPanelCard)}
-            <div className="border-t border-[#1c2330] py-3">
+            <div className="border-t border-[#2b2928] py-3">
               <button type="button" onClick={handleAddManualPanel}
-                className="flex items-center gap-2 text-xs text-[#6b7a93] hover:text-[#9aa4b6] transition">
+                className="flex items-center gap-2 text-xs text-[#7d7873] hover:text-[#a8a39d] transition">
                 <Plus className="size-4" />
                 Agregar pieza manual
               </button>
@@ -896,7 +896,7 @@ export function CutlistPane() {
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[820px] border-collapse text-xs">
               <thead>
-                <tr className="text-left text-[#7d879a]">
+                <tr className="text-left text-[#8f8a85]">
                   <th className="px-3 py-2 font-medium">Pieza</th>
                   <th className="px-3 py-2 font-medium">Largo</th>
                   <th className="px-3 py-2 font-medium">Ancho</th>
@@ -913,7 +913,7 @@ export function CutlistPane() {
                   const sheetValue = drawerCollectionSheetValue(collection.panelIds);
                   return (
                     <Fragment key={`drawer-group-${collection.index}`}>
-                      <tr className="border-t border-[#1c2330] bg-[#111824]">
+                      <tr className="border-t border-[#2b2928] bg-[#242221]">
                         <td colSpan={6} className="px-3 py-3">
                           <button
                             type="button"
@@ -925,14 +925,14 @@ export function CutlistPane() {
                               }))
                             }
                           >
-                            <span className="flex size-7 items-center justify-center rounded-full bg-[#f4b450] text-xs font-bold text-[#17120a]">
+                            <span className="flex size-7 items-center justify-center rounded-full bg-[#ffb800] text-xs font-bold text-[#17120a]">
                               {isOpen ? "−" : "+"}
                             </span>
                             <span>
-                              <span className="block font-semibold text-[#d7dde9]">
+                              <span className="block font-semibold text-[#e7e4df]">
                                 Cajon {collection.index}
                               </span>
-                              <span className="text-xs text-[#7d879a]">
+                              <span className="text-xs text-[#8f8a85]">
                                 Coleccion de {collection.panels.length} piezas ·{" "}
                                 {collection.drawerCount} cajon
                                 {collection.drawerCount === 1 ? "" : "es"}
@@ -942,7 +942,7 @@ export function CutlistPane() {
                         </td>
                         <td className="px-3 py-3">
                           {materialMode === "single" ? (
-                            <span className="block max-w-60 truncate text-[#9aa4b6]">
+                            <span className="block max-w-60 truncate text-[#a8a39d]">
                               {selectedSheetName(primarySheetId)}
                             </span>
                           ) : (
@@ -974,10 +974,10 @@ export function CutlistPane() {
                   );
                 })}
                 {manualPanels.map(renderManualPanelRow)}
-                <tr className="border-t border-[#1c2330]">
+                <tr className="border-t border-[#2b2928]">
                   <td colSpan={7} className="px-3 py-2">
                     <button type="button" onClick={handleAddManualPanel}
-                      className="flex items-center gap-2 text-xs text-[#6b7a93] hover:text-[#9aa4b6] transition">
+                      className="flex items-center gap-2 text-xs text-[#7d7873] hover:text-[#a8a39d] transition">
                       <Plus className="size-3.5" />
                       Agregar pieza manual
                     </button>
@@ -989,12 +989,12 @@ export function CutlistPane() {
         </section>
       </div>
 
-      <div className="rounded-lg border border-[#1c2330] bg-[#0b1019] p-4">
+      <div className="rounded-lg border border-[#2b2928] bg-[#1a1918] p-4">
         <div className="mb-4">
-          <h2 className="text-sm font-semibold text-[#d7dde9]">
+          <h2 className="text-sm font-semibold text-[#e7e4df]">
             Optimizacion
           </h2>
-          <p className="mt-1 text-xs text-[#7d879a]">
+          <p className="mt-1 text-xs text-[#8f8a85]">
             Vista de planchas, piezas ubicadas y pasos de corte.
           </p>
         </div>
@@ -1003,7 +1003,7 @@ export function CutlistPane() {
           onChange={setExtraEntries}
           className="mb-4"
         />
-        <div className="mb-4 rounded-lg border border-[#1c2330] bg-[#0f141e] p-3 text-sm">
+        <div className="mb-4 rounded-lg border border-[#2b2928] bg-[#0f141e] p-3 text-sm">
           <CostBreakdown breakdown={result?.totalCost} />
         </div>
         <SheetLayouts panels={optimizerPanels} result={result} />

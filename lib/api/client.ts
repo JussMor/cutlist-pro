@@ -6,6 +6,7 @@ import {
   StockSheet,
 } from "@/lib/domain/types";
 import type { StudioDocument } from "@/lib/studio/document";
+import type { StudioPreview } from "@/lib/studio/preview";
 
 function resolveApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL) {
@@ -26,10 +27,21 @@ function resolveApiBase(): string {
 
 const API_BASE = resolveApiBase();
 
+/** The worker answers errors as `{ "error": "..." }`; show the message, not the JSON. */
+function errorMessage(body: string): string {
+  try {
+    const data = JSON.parse(body) as { error?: unknown };
+    if (typeof data.error === "string") return data.error;
+  } catch {
+    // Not JSON: fall through to the raw body.
+  }
+  return body;
+}
+
 async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(body || `Request failed: ${res.status}`);
+    throw new Error(errorMessage(body) || `Request failed: ${res.status}`);
   }
   return (await res.json()) as T;
 }
@@ -72,6 +84,8 @@ export interface StudioDocSummary {
   title: string;
   publishedAt?: number;
   updatedAt: number;
+  /** Compact front view of the design, drawn on the project card. */
+  preview?: StudioPreview;
 }
 
 export async function fetchStudioDocs(): Promise<StudioDocSummary[]> {

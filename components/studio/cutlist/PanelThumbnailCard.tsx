@@ -43,16 +43,16 @@ export function PanelThumbnailCard({ panel }: { panel: StudioPanel }) {
   const color = ROLE_TO_COLOR[panel.role];
   const p = isoPolys(panel.width, panel.height);
   return (
-    <div className="relative aspect-square rounded-xl border border-[#1c2330] bg-[#0d1119]">
+    <div className="relative aspect-square rounded-xl border border-[#2b2928] bg-[#1c1b1a]">
       <svg viewBox="0 0 156 120" className="h-full w-full">
         <polygon points={p.front} fill="none" stroke={color} strokeWidth={1.6} />
         <polygon points={p.top} fill="none" stroke={color} strokeWidth={1.6} />
         <polygon points={p.side} fill="none" stroke={color} strokeWidth={1.6} />
       </svg>
-      <span className="absolute bottom-2 left-2 flex size-7 items-center justify-center rounded-full bg-[#e8eaee] text-[11px] font-bold text-[#0b0e14]">
+      <span className="absolute bottom-2 left-2 flex size-7 items-center justify-center rounded-full bg-[#f2efea] text-[11px] font-bold text-[#161514]">
         {panel.badge}
       </span>
-      <span className="absolute bottom-3 right-3 text-xs font-semibold text-[#9aa4b6]">
+      <span className="absolute bottom-3 right-3 text-xs font-semibold text-[#a8a39d]">
         ×{panel.qty}
       </span>
     </div>

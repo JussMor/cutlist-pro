@@ -30,20 +30,20 @@ function DeskDiagram({ cfg }: { cfg: DeskConfig }) {
   return (
     <svg viewBox={`0 0 ${VW} ${VH}`} className="w-full max-w-sm">
       <rect x={ox} y={oy} width={sw} height={topH}
-        fill="#1a2133" stroke="#3a4869" strokeWidth="1.5" rx="1" />
+        fill="#2a2827" stroke="#4a4744" strokeWidth="1.5" rx="1" />
       {cfg.apron && (
         <rect x={ox + inset + legW} y={oy + topH} width={sw - 2 * (inset + legW)} height={apronH}
-          fill="#16192a" stroke="#3a4869" strokeWidth="1" />
+          fill="#16192a" stroke="#4a4744" strokeWidth="1" />
       )}
       <rect x={ox + inset} y={legY} width={legW} height={legH}
-        fill="#1a2133" stroke="#3a4869" strokeWidth="1.5" />
+        fill="#2a2827" stroke="#4a4744" strokeWidth="1.5" />
       <rect x={ox + sw - inset - legW} y={legY} width={legW} height={legH}
-        fill="#1a2133" stroke="#3a4869" strokeWidth="1.5" />
+        fill="#2a2827" stroke="#4a4744" strokeWidth="1.5" />
       {cfg.modesty && (
         <rect x={ox + inset + legW} y={legY} width={sw - 2 * (inset + legW)} height={legH * 0.5}
-          fill="#161d2e" stroke="#3a4869" strokeWidth="1" strokeDasharray="4 2" />
+          fill="#2a2827" stroke="#4a4744" strokeWidth="1" strokeDasharray="4 2" />
       )}
-      <text x={VW / 2} y={oy + sh + 18} textAnchor="middle" fill="#4a5568" fontSize="10">
+      <text x={VW / 2} y={oy + sh + 18} textAnchor="middle" fill="#5c5855" fontSize="10">
         {cfg.width} × {cfg.depth} × {cfg.height} cm
       </text>
     </svg>
@@ -56,11 +56,11 @@ function Field({ label, value, step = 1, onChange }: {
   label: string; value: number; step?: number; onChange: (v: number) => void;
 }) {
   return (
-    <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-      <div className="mb-1 text-[11px] uppercase tracking-wide text-[#7d879a]">{label}</div>
+    <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+      <div className="mb-1 text-[11px] uppercase tracking-wide text-[#8f8a85]">{label}</div>
       <input type="number" step={step} value={value}
         onChange={(e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) onChange(v); }}
-        className="w-full bg-transparent text-2xl font-semibold text-[#f4b450] outline-none" />
+        className="w-full bg-transparent text-2xl font-semibold text-[#ffb800] outline-none" />
     </div>
   );
 }
@@ -75,16 +75,16 @@ function DeskControls({ cfg, set }: { cfg: DeskConfig; set: <K extends keyof Des
         <Field label="Tablero (mm)" value={cfg.topThickness} onChange={(v) => set("topThickness", v)} />
       </div>
 
-      <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#7d879a]">Patas</div>
+      <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#8f8a85]">Patas</div>
         <div className="flex gap-1.5">
           {(["panel", "square"] as const).map((t) => (
             <button key={t} type="button" onClick={() => set("legType", t)}
               className={cn(
                 "flex-1 rounded-lg border py-1.5 text-xs transition",
                 cfg.legType === t
-                  ? "border-[#f4b450] bg-[#f4b450]/10 text-[#f4b450]"
-                  : "border-[#1f2735] text-[#7d879a] hover:border-[#4a5568] hover:text-[#d7dde9]",
+                  ? "border-[#ffb800] bg-[#ffb800]/10 text-[#ffb800]"
+                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#5c5855] hover:text-[#e7e4df]",
               )}>
               {t === "panel" ? "Panel" : "Cuadrada"}
             </button>
@@ -97,16 +97,16 @@ function DeskControls({ cfg, set }: { cfg: DeskConfig; set: <K extends keyof Des
         <Field label="Retranqueo (cm)"   value={cfg.legInset}     onChange={(v) => set("legInset", v)} />
       </div>
 
-      <div className="rounded-xl border border-[#1f2735] bg-[#0d1119] p-3">
-        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#7d879a]">Opciones</div>
+      <div className="rounded-xl border border-[#302e2c] bg-[#1c1b1a] p-3">
+        <div className="mb-2 text-[11px] uppercase tracking-wide text-[#8f8a85]">Opciones</div>
         <div className="flex gap-1.5">
           {([["apron", "Traviesa"], ["modesty", "Pudor"]] as const).map(([key, label]) => (
             <button key={key} type="button" onClick={() => set(key, !cfg[key])}
               className={cn(
                 "flex-1 rounded-lg border py-1.5 text-xs transition",
                 cfg[key]
-                  ? "border-[#f4b450] bg-[#f4b450]/10 text-[#f4b450]"
-                  : "border-[#1f2735] text-[#7d879a] hover:border-[#4a5568] hover:text-[#d7dde9]",
+                  ? "border-[#ffb800] bg-[#ffb800]/10 text-[#ffb800]"
+                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#5c5855] hover:text-[#e7e4df]",
               )}>
               {label}
             </button>
@@ -133,21 +133,21 @@ export function DeskPane() {
       <div className="flex h-full flex-col lg:hidden">
         {mobileView === "2d" ? (
           <>
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#0b0e14] p-4">
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#161514] p-4">
               <DeskDiagram cfg={cfg} />
             </div>
-            <div className="space-y-3 border-t border-[#1c2330] p-4">
+            <div className="m-2 space-y-3 rounded-3xl bg-[#1f1d1c] p-4">
               <DeskControls cfg={cfg} set={set} />
               <button type="button" onClick={() => setMobileView("3d")}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#262d3d] bg-[#0f1218] py-2.5 text-sm font-medium text-[#9aa4b6] transition active:bg-[#11151d]">
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#353230] bg-[#1c1b1a] py-2.5 text-sm font-medium text-[#a8a39d] transition active:bg-[#242221]">
                 <Box className="size-4" /> Ver en 3D
               </button>
             </div>
           </>
         ) : (
-          <div className="relative h-full bg-[#0b0e14]">
+          <div className="relative m-2 h-[calc(100%-1rem)] overflow-hidden rounded-2xl bg-[#161514]">
             <button type="button" onClick={() => setMobileView("2d")}
-              className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-[#11151d]/90 px-3 py-1.5 text-xs font-medium text-[#d7dde9] shadow backdrop-blur">
+              className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-[#242221]/90 px-3 py-1.5 text-xs font-medium text-[#e7e4df] shadow backdrop-blur">
               <ChevronLeft className="size-3.5" /> Editar
             </button>
             <Viewer3D overrideBoxes={boxes3d} />
@@ -157,15 +157,15 @@ export function DeskPane() {
 
       {/* ── Desktop ── */}
       <div className="hidden h-full lg:grid lg:grid-cols-2">
-        <div className="relative flex min-h-0 flex-col border-r border-[#1c2330]">
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#0b0e14] p-6">
+        <div className="relative flex min-h-0 flex-col">
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-[#161514] p-6">
             <DeskDiagram cfg={cfg} />
           </div>
-          <div className="space-y-3 border-t border-[#1c2330] p-4">
+          <div className="m-2 space-y-3 rounded-3xl bg-[#1f1d1c] p-4">
             <DeskControls cfg={cfg} set={set} />
           </div>
         </div>
-        <div className="relative min-h-[340px] bg-[#0b0e14]">
+        <div className="relative m-2 ml-0 min-h-[340px] overflow-hidden rounded-2xl bg-[#161514]">
           <Viewer3D overrideBoxes={boxes3d} />
         </div>
       </div>
