@@ -483,7 +483,7 @@ Limits:
 
 ### Doors on one block (Dec. 9, 2026)
 
-The owner's note: "Puertas a lo ancho" is useful and belonged to joined blocks only; every block should have it. **Built and tested locally. Not committed, not deployed.**
+The owner's note: "Puertas a lo ancho" is useful and belonged to joined blocks only; every block should have it. **Deployed to production, Dec. 9, 2026** (commit `71bfd0c`, frontend version `d40da2dd`).
 
 What the user sees:
 
@@ -508,7 +508,7 @@ Limits:
 
 ### Cut sheet report (Dec. 9, 2026)
 
-The owner asked for a downloadable, very detailed cut sheet with the Panelex Center logo. **Built and tested locally. Not committed, not deployed.**
+The owner asked for a downloadable, very detailed cut sheet with the Panelex Center logo. **Deployed to production, Dec. 9, 2026** (commit `71bfd0c`, frontend version `d40da2dd`).
 
 What the user sees:
 
