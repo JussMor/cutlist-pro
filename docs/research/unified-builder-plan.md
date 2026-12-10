@@ -349,7 +349,7 @@ Limits:
 
 ### Block panel: repeated options removed, undo added (Dec. 9, 2026)
 
-The owner's report: options in "Inside" repeat what "Dividir" does, doubt about "Vaciar", and no Ctrl+Z. **Built and tested locally. Not committed or deployed.**
+The owner's report: options in "Inside" repeat what "Dividir" does, doubt about "Vaciar", and no Ctrl+Z. **Deployed to production, Dec. 9, 2026** (commit `594e715`, frontend version `fef7124f`).
 
 - **Removed from Inside: "Divider".** It built the same divider boards as Dividir · A lo ancho. A block saved with it still shows it and still builds.
 - **Removed from Inside: "Appliance".** It built no boards, exactly as "Empty". A block saved with it still shows it.
