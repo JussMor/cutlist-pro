@@ -88,6 +88,9 @@ interface StudioState {
   setActiveTab: (tab: StudioTab) => void;
   setRenderMode: (mode: RenderMode) => void;
   setColorMode: (mode: ColorMode) => void;
+  /** Measure tags on the exploded 3D view. */
+  showMeasures: boolean;
+  setShowMeasures: (show: boolean) => void;
   /** Fill the empty piece with a one-tap starting point. */
   applyStarter: (kind: StarterKind) => void;
   setTitle: (title: string) => void;
@@ -160,6 +163,8 @@ export class StudioTitleRequiredError extends Error {
 }
 
 const ACTIVE_STUDIO_DOC_KEY = "cutlist-pro:active-studio-doc-id";
+/** Whether the exploded view shows its measure tags; kept on this device. */
+export const SHOW_MEASURES_KEY = "cutlist-pro:show-measures";
 
 export function getActiveStudioDocId(): string | null {
   if (typeof window === "undefined") return null;
@@ -197,6 +202,13 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setActiveTab: (activeTab) => set({ activeTab }),
   setRenderMode: (renderMode) => set({ renderMode }),
   setColorMode: (colorMode) => set({ colorMode }),
+  showMeasures: true,
+  setShowMeasures: (showMeasures) => {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(SHOW_MEASURES_KEY, showMeasures ? "1" : "0");
+    }
+    set({ showMeasures });
+  },
   applyStarter: (kind) =>
     set((s) => ({ doc: applyStarterMut(s.doc, kind), selection: [], activeSpan: null, activeRun: null })),
   setTitle: (title) =>

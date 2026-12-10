@@ -347,6 +347,14 @@ Limits:
 - The "Total" tile is hidden on a piece with a corner. "Largo" of each side replaces it.
 - Project thumbnails still draw a piece with a corner unfolded.
 
+### 3D view: measure tags and motion (Dec. 9, 2026)
+
+The owner's report: the measure pop-ups of the exploded view were intrusive, and adding modules or changing mode felt cold. **Built and tested locally. Not committed or deployed.**
+
+- **Measure tags.** One small tag per cut-list part, not one per board: badge, largo × ancho and quantity, exactly as its row in the Cutlist tab (`lib/studio/measureLabels.ts`). Tags keep one size on screen at any zoom. Tags of equal parts are spread over different boards. A ruler button under the view toolbar hides them; the choice is remembered on the device.
+- **Motion.** Each board glides to its place and angle every frame (`components/studio/viewer/PanelMesh.tsx`): doors swing, drawers slide, and the piece pulls apart on a mode change. A new board drops in with a small pop. The first build rises from the floor up. The camera glides to reframe after an edit and stops when the user touches the view. The floor shadow follows the motion, then rests.
+- **Limits.** A removed board disappears at once. Devices set to reduced motion get no animation.
+
 ### Melamine colors and the Cutlist tab (Dec. 9, 2026)
 
 The owner's report: changing the melamine color was listed as working, yet the optimization ignored it, results were lost on reload, and "Otros muebles en este cálculo" was poor UI. **Deployed to production, Dec. 9, 2026** (commit `8ca0062`, frontend version `3b7f48e2`).

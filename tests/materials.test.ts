@@ -17,7 +17,9 @@ import {
   toSavedOptimization,
   unplacedParts,
 } from "@/lib/studio/cutplan";
-import { buildAssembly } from "@/lib/studio/geometry";
+import { computeDespiece } from "@/lib/studio/despiece";
+import { assemblyBounds, buildAssembly, expandAssembly } from "@/lib/studio/geometry";
+import { measureLabels } from "@/lib/studio/measureLabels";
 import {
   createStudioDocument,
   DEFAULT_CUT_SETUP,
@@ -270,4 +272,28 @@ test("colors: read from the catalog name, and shown on the design", () => {
   assert.ok(doors.includes(melamineColor(CHERRY.name)) && doors.includes(melamineColor(WENGUE.name)));
   // Only a group chosen: the rest stays plain.
   assert.equal(designColors(setGroupMaterial(cabinet(), "fronts", CHERRY).materials)!.group("body"), NEUTRAL_BOARD);
+});
+
+test("exploded view: one measure tag per cut-list part", () => {
+  const doc = cabinet();
+  const boxes = expandAssembly(buildAssembly(doc, "closed"));
+  const panels = computeDespiece(doc).panels;
+  const center = assemblyBounds(boxes).center;
+  const labels = measureLabels(boxes, panels, center);
+
+  // Fewer tags than boards, and exactly the rows of the cut list.
+  assert.equal(labels.length, panels.length);
+  assert.ok(labels.length < boxes.length);
+  assert.deepEqual(labels.map((l) => l.badge), panels.map((p) => p.badge));
+  for (const [i, label] of labels.entries()) {
+    assert.equal(label.qty, panels[i].qty);
+    assert.match(label.text, /^\d+(\.\d)? × \d+(\.\d)?$/);
+  }
+  assert.ok(labels.some((l) => l.qty > 1));
+
+  // A faded board carries no tag; a part with every board faded has none.
+  const backs = new Set(boxes.filter((b) => b.role === "back").map((b) => b.id));
+  const noBacks = measureLabels(boxes, panels, center, (b) => backs.has(b.id));
+  assert.equal(noBacks.length, panels.filter((p) => p.role !== "back-panel").length);
+  assert.ok(noBacks.every((l) => l.box.role !== "back"));
 });

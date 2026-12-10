@@ -1,7 +1,7 @@
 "use client";
 
 import { ContactShadows } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { CanvasTexture, type PerspectiveCamera, Vector3 } from "three";
 
@@ -22,6 +22,16 @@ const DEFAULT_DIRECTION = new Vector3(-0.6, 0.44, -0.67).normalize();
 const CORNER_DIRECTION = new Vector3(0.55, 0.7, -0.5).normalize();
 const WORLD_UP = new Vector3(0, 1, 0);
 export const CAMERA_FOV = 34;
+/** How fast the camera glides to reframe the piece (higher is quicker). */
+const CAMERA_GLIDE = 6;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 /**
  * Frames the piece: picks the distance at which the whole bounding box fits the
@@ -43,12 +53,44 @@ export function CameraRig({
   const controls = useThree((s) => s.controls) as {
     target: Vector3;
     update: () => void;
+    addEventListener?: (type: string, listener: () => void) => void;
+    removeEventListener?: (type: string, listener: () => void) => void;
   } | null;
   const width = useThree((s) => s.size.width);
   const height = useThree((s) => s.size.height);
   const invalidate = useThree((s) => s.invalidate);
   const lastTarget = useRef<Vector3 | null>(null);
   const lastCorner = useRef(hasCorner);
+  // Where the camera is gliding to after an edit; null once it has arrived.
+  const goal = useRef<{ target: Vector3; distance: number } | null>(null);
+
+  // A hand on the view wins: orbiting or zooming stops the glide.
+  useEffect(() => {
+    if (!controls?.addEventListener) return;
+    const stop = () => {
+      goal.current = null;
+    };
+    controls.addEventListener("start", stop);
+    return () => controls.removeEventListener?.("start", stop);
+  }, [controls]);
+
+  useFrame((_, delta) => {
+    const g = goal.current;
+    if (!g || !controls) return;
+    const t = 1 - Math.exp(-CAMERA_GLIDE * Math.min(delta, 0.05));
+    const offset = camera.position.clone().sub(controls.target);
+    const distance = offset.length();
+    offset.normalize();
+    controls.target.lerp(g.target, t);
+    const next = distance + (g.distance - distance) * t;
+    const arrived =
+      controls.target.distanceTo(g.target) < 0.002 && Math.abs(next - g.distance) < 0.002;
+    if (arrived) controls.target.copy(g.target);
+    camera.position.copy(controls.target).addScaledVector(offset, arrived ? g.distance : next);
+    camera.lookAt(controls.target);
+    controls.update();
+    if (arrived) goal.current = null;
+  });
 
   const [cx, cy, cz] = center;
   const [sx, sy, sz] = size;
@@ -62,8 +104,10 @@ export function CameraRig({
       lastCorner.current = hasCorner;
       lastTarget.current = null;
     }
+    const first = lastTarget.current === null;
+    // Mid-glide the camera looks at the controls' target, not at the last goal.
     const direction = lastTarget.current
-      ? camera.position.clone().sub(lastTarget.current).normalize()
+      ? camera.position.clone().sub(controls?.target ?? lastTarget.current).normalize()
       : start.clone();
     if (direction.lengthSq() < 0.5) direction.copy(start);
 
@@ -93,14 +137,23 @@ export function CameraRig({
     }
     distance *= 1.1; // breathing room, and space for the floating toolbars
 
-    camera.position.copy(target).addScaledVector(direction, distance);
-    camera.near = Math.max(0.01, distance / 200);
-    camera.far = distance * 40;
+    // The first framing, a new start view, and reduced motion are set at once;
+    // every later edit glides there, so the piece never jumps on screen.
+    const glide = !first && controls != null && !prefersReducedMotion();
+    const current = glide ? camera.position.distanceTo(controls.target) : distance;
+    camera.near = Math.max(0.01, Math.min(distance, current) / 200);
+    camera.far = Math.max(distance, current) * 40;
     camera.updateProjectionMatrix();
-    camera.lookAt(target);
-    if (controls) {
-      controls.target.copy(target);
-      controls.update();
+    if (glide) {
+      goal.current = { target, distance };
+    } else {
+      goal.current = null;
+      camera.position.copy(target).addScaledVector(direction, distance);
+      camera.lookAt(target);
+      if (controls) {
+        controls.target.copy(target);
+        controls.update();
+      }
     }
     lastTarget.current = target;
     invalidate();
@@ -215,7 +268,8 @@ export function GroundShadow({
       blur={2.2}
       opacity={0.42}
       resolution={512}
-      frames={1}
+      // Boards glide for a moment after a change: the shadow follows, then rests.
+      frames={70}
       color="#0b0a09"
     />
   );

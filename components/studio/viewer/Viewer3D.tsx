@@ -1,15 +1,15 @@
 "use client";
 
-import { Eye, EyeOff, Layers, Undo2 } from "lucide-react";
+import { Eye, EyeOff, Layers, Ruler, Undo2 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MAX_MODULE_HEIGHT_CM } from "@/lib/studio/document";
 import type { StudioColumn } from "@/lib/studio/document";
 import { boardLabel, buildAssembly } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
-import { useStudioStore } from "@/store/studioStore";
+import { SHOW_MEASURES_KEY, useStudioStore } from "@/store/studioStore";
 
 import { ViewToolbar } from "../ViewToolbar";
 
@@ -40,6 +40,12 @@ export function Viewer3D() {
   const colorMode = useStudioStore((s) => s.colorMode);
   const setGlobals = useStudioStore((s) => s.setGlobals);
   const toggleRemovedBoard = useStudioStore((s) => s.toggleRemovedBoard);
+  const showMeasures = useStudioStore((s) => s.showMeasures);
+  const setShowMeasures = useStudioStore((s) => s.setShowMeasures);
+  // The choice to hide the measure tags is remembered on this device.
+  useEffect(() => {
+    if (window.localStorage.getItem(SHOW_MEASURES_KEY) === "0") setShowMeasures(false);
+  }, [setShowMeasures]);
 
   // Boards removed one by one, with a readable name so they can be put back.
   const removedBoards = useMemo(() => {
@@ -125,6 +131,7 @@ export function Viewer3D() {
         doc={doc}
         mode={mode}
         colorMode={colorMode}
+        showMeasures={showMeasures}
         onToggleBackPanel={mode === "expanded" ? toggleBackPanel : undefined}
         onToggleBoard={mode === "expanded" ? toggleRemovedBoard : undefined}
       />
@@ -136,6 +143,22 @@ export function Viewer3D() {
 
       {mode === "expanded" && (
         <div className="pointer-events-auto absolute top-[68px] right-3 z-10 flex flex-col gap-1.5">
+          <button
+            type="button"
+            title={showMeasures ? "Ocultar medidas" : "Mostrar medidas"}
+            aria-label="Medidas sobre las piezas"
+            aria-pressed={showMeasures}
+            data-testid="viewer-measures"
+            onClick={() => setShowMeasures(!showMeasures)}
+            className={cn(
+              "flex size-11 items-center justify-center rounded-full shadow-lg shadow-black/20 backdrop-blur transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]",
+              showMeasures
+                ? "bg-[#f2efea] text-[#161514]"
+                : "bg-[#242221]/95 text-[#a8a39d] hover:text-[#f2efea]",
+            )}
+          >
+            <Ruler className="size-4" />
+          </button>
           {/* Back panels visibility menu */}
           <Popover>
             <PopoverTrigger asChild>

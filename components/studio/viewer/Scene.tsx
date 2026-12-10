@@ -2,7 +2,7 @@
 
 import { Html, OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { hasTurns, type StudioDocument } from "@/lib/studio/document";
 import { findUnsupportedBoards } from "@/lib/studio/checks";
@@ -34,7 +34,9 @@ function mirrorForView(b: Box3D): Box3D {
   };
 }
 
+import { computeDespiece } from "@/lib/studio/despiece";
 import { designColors } from "@/lib/studio/materials";
+import { measureLabels, type MeasureLabel } from "@/lib/studio/measureLabels";
 
 import { PanelMesh } from "./PanelMesh";
 import {
@@ -45,87 +47,26 @@ import {
   StudioLights,
 } from "./SceneEnvironment";
 
-const CUTTABLE_ROLES = new Set<Box3D["role"]>([
-  "deck",
-  "side",
-  "back",
-  "door",
-  "drawer-front",
-  "drawer-side",
-  "drawer-back",
-  "drawer-bottom",
-  "drawer-inner-front",
-  "shelf",
-  "divider-panel",
-  "fixed-panel",
-  "top",
-]);
-
-function formatCm(value: number) {
-  return `${Math.round(value * 100)} cm`;
-}
-
-function roleLabel(box: Box3D) {
-  if (box.role === "drawer-front") return "Frente";
-  if (box.role === "drawer-side") return "Lateral x2";
-  if (box.role === "drawer-back") return "Trasera";
-  if (box.role === "drawer-bottom") return "Fondo";
-  if (box.role === "drawer-inner-front") return "Frente int.";
-  if (box.role === "side") return "Lateral";
-  if (box.role === "deck") return "Tapa/Base";
-  if (box.role === "shelf") return "Entrepanio";
-  if (box.role === "back") return "Fondo";
-  if (box.role === "door") return "Puerta";
-  if (box.role === "divider-panel") return "Divisor";
-  if (box.role === "fixed-panel") return "Panel";
-  if (box.role === "top") return "Tapa";
-  return "Pieza";
-}
-
-function panelFaceDimensions(box: Box3D): [number, number] {
-  const [w, h, d] = box.size;
-  if (box.role === "side" || box.role === "divider-panel") return [h, d];
-  if (box.role === "deck" || box.role === "shelf" || box.role === "drawer-bottom") return [w, d];
-  return [h, w];
-}
-
-function dimensionText(box: Box3D) {
-  const [a, b] = panelFaceDimensions(box);
-  return `${formatCm(a)} x ${formatCm(b)}`;
-}
-
-function isDrawerPart(box: Box3D) {
-  return box.role.startsWith("drawer-");
-}
-
-function shouldLabelBox(box: Box3D, seenDrawerParts: Set<string>) {
-  if (!CUTTABLE_ROLES.has(box.role)) return false;
-  if (box.role === "drawer-inner-front") return false;
-  if (isDrawerPart(box)) {
-    const key = `${box.role}-${dimensionText(box)}`;
-    if (seenDrawerParts.has(key)) return false;
-    seenDrawerParts.add(key);
-  }
-  return true;
-}
-
-function DimensionLabel({ box }: { box: Box3D }) {
-  const yOffset = Math.max(box.size[1] / 2 + 0.025, 0.04);
+/** One small tag on a board: cut-list badge, measures, and how many there are. */
+function MeasureTag({ label }: { label: MeasureLabel }) {
   return (
     <Html
-      position={[box.pos[0], box.pos[1] + yOffset, box.pos[2]]}
+      position={label.box.pos}
       center
-      distanceFactor={4.8}
       occlude={false}
       // Stay under the floating toolbar and its popover.
       zIndexRange={[5, 0]}
       style={{ pointerEvents: "none" }}
     >
-      <div className="rounded border border-black/30 bg-black/70 px-1.5 py-1 text-center text-[10px] font-semibold leading-tight text-white shadow">
-        <div className="whitespace-nowrap">{roleLabel(box)}</div>
-        <div className="whitespace-nowrap text-[9px] font-medium text-[#e7e4df]">
-          {dimensionText(box)}
-        </div>
+      <div
+        data-testid="measure-tag"
+        className="measure-tag flex items-center gap-1 rounded-full bg-[#161514]/75 py-0.5 pr-2 pl-1 text-[10px] leading-none whitespace-nowrap text-[#f2efea] tabular-nums backdrop-blur-[2px]"
+      >
+        <span className="rounded-full bg-[#f2efea] px-1 py-0.5 text-[9px] font-bold text-[#161514]">
+          {label.badge}
+        </span>
+        <span>{label.text}</span>
+        {label.qty > 1 && <span className="font-semibold text-[#ffb800]">×{label.qty}</span>}
       </div>
     </Html>
   );
@@ -158,12 +99,15 @@ export default function Scene({
   doc,
   mode,
   colorMode,
+  showMeasures,
   onToggleBackPanel,
   onToggleBoard,
 }: {
   doc: StudioDocument;
   mode: RenderMode;
   colorMode: ColorMode;
+  /** Measure tags on the boards of the exploded view. */
+  showMeasures: boolean;
   onToggleBackPanel?: (key: string) => void;
   /** Long-press on any board in the exploded view removes it or puts it back. */
   onToggleBoard?: (key: string) => void;
@@ -196,17 +140,27 @@ export default function Scene({
     [doc],
   );
 
-  const labeledBoxes = useMemo(() => {
-    if (mode !== "expanded") return [];
-    const seenDrawerParts = new Set<string>();
-    return boxes.filter(
-      (box) =>
-        !(box.key != null && removedSet.has(box.key)) &&
-        shouldLabelBox(box, seenDrawerParts),
-    );
-  }, [boxes, mode, removedSet]);
-
   const bounds = useMemo(() => assemblyBounds(boxes), [boxes]);
+
+  // Measure tags of the exploded view: one per cut-list part, faded boards left out.
+  const labels = useMemo(() => {
+    if (mode !== "expanded" || !showMeasures) return [];
+    return measureLabels(boxes, computeDespiece(doc).panels, bounds.center, (box) => {
+      if (box.key != null && removedSet.has(box.key)) return true;
+      const backKey = box.role === "back" ? backPanelKey(box, doc) : null;
+      return backKey !== null && hiddenSet.has(backKey);
+    });
+  }, [boxes, bounds.center, doc, hiddenSet, mode, removedSet, showMeasures]);
+  // The first build rises from the floor up: each board waits by its height.
+  // After that a new board drops in at once.
+  const firstBuild = useRef(true);
+  useEffect(() => {
+    firstBuild.current = false;
+  }, []);
+  const riseDelay = (box: Box3D) =>
+    firstBuild.current
+      ? 0.05 + 0.4 * Math.min(1, Math.max(0, (box.pos[1] - bounds.min[1]) / Math.max(bounds.size[1], 0.01)))
+      : 0;
   const radius = Math.max(...bounds.size, 0.6);
   const floorY = bounds.min[1];
   // The shadow is baked once; re-bake when the silhouette can have changed.
@@ -235,6 +189,7 @@ export default function Scene({
               box={b}
               colorMode={colorMode}
               materialColor={materialColors?.box(b)}
+              enterDelay={riseDelay(b)}
               onLongPress={
                 // A removed board is restored by the same gesture; an intact
                 // back keeps its own show/hide toggle.
@@ -249,8 +204,8 @@ export default function Scene({
             />
           );
         })}
-        {labeledBoxes.map((b) => (
-          <DimensionLabel key={`dim-${b.id}`} box={b} />
+        {labels.map((label) => (
+          <MeasureTag key={`dim-${label.box.id}`} label={label} />
         ))}
       </group>
       <GroundShadow
