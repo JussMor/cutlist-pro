@@ -379,9 +379,23 @@ export function addColumn(
   // as tall as the top, so the top runs over it.
   const worktop = tiedTop(doc);
   if (worktop) {
+    // Beside a cabinet that stands on the floor up to the top (a kitchen
+    // module, a pedestal), the new column repeats it, with what is above it.
+    const level = spanLevelCm(doc, worktop);
+    const neighbor = columns[Math.max(0, idx - 1)];
+    const floor = neighbor?.cells[0];
+    const repeats =
+      floor != null &&
+      floor.active !== false &&
+      floor.faces?.bottom !== false &&
+      Math.abs(floor.height - level) < 0.05;
+    if (repeats) {
+      columns.splice(idx, 0, returnColumn(neighbor));
+      return touch({ ...doc, columns });
+    }
     column.width = PEDESTAL_WIDTH;
     column.cells = [
-      { id: genId("cell"), interior: "drawer", front: "none", drawerCount: 3, height: spanLevelCm(doc, worktop) },
+      { id: genId("cell"), interior: "drawer", front: "none", drawerCount: 3, height: level },
     ];
   }
   columns.splice(idx, 0, column);
@@ -563,10 +577,11 @@ const RETURN_WIDTH_CM = 60;
 /** The shape of the piece seen from above, or null for any other layout. */
 export function planShape(doc: Pick<StudioDocument, "columns">): PlanShape | null {
   const turns = doc.columns.flatMap((col, i) => (col.turn && i > 0 ? [i] : []));
-  const last = doc.columns.length - 1;
+  // One corner is an L and two are a U, wherever they are: a side of a
+  // kitchen is several columns long.
   if (turns.length === 0) return "straight";
-  if (turns.length === 1 && turns[0] === last) return "l";
-  if (turns.length === 2 && turns[0] === 1 && turns[1] === last) return "u";
+  if (turns.length === 1) return "l";
+  if (turns.length === 2) return "u";
   return null;
 }
 

@@ -389,6 +389,21 @@ The piece: a 180 cm desk zone (knee space, two drawers side by side under the to
 - **Behavior change for saved pieces.** A saved split block with Drawers gains drawers in its parts. A saved block split in three or more across with a double door gets one leaf per part. No golden project carries either case.
 - **Limits.** The LED strip and the slat back of the niche are not boards. The support check passes by contact: the tower holds the desk zone in the model, and the real piece is fixed to both walls.
 
+### Kitchens: "Cocina" starter, repeated modules, uppers that meet at the corner (Dec. 9, 2026)
+
+The owner's request, with a photo of a U kitchen in melamine: build kitchens. **Built and tested locally. Not committed or deployed.**
+
+The U kitchen of the photo was built in the local editor with the controls alone and saved as "Cocina en U de la foto": nine modules on three sides, one countertop, one toe kick, upper cabinets on two walls, none under the window. `tests/kitchen.test.ts` rebuilds it with the same steps.
+
+- **"Cocina" starter** (`kitchenStarter` in `lib/studio/starters.ts`, chip `starter-kitchen`). One 60 cm module: base cabinet 58 cm deep on a 10 cm toe kick, 38 mm countertop with its upper face at 90 cm and 2 cm of overhang, 60 cm of free wall, upper cabinet 70 cm tall and 35 cm deep. The piece is marked as hung on the wall. Every part is an ordinary block or span.
+- **"+" repeats the module.** Beside a cabinet that stands on the floor up to the countertop, the new column is a copy of its neighbor with new ids (`addColumn` in `lib/studio/document.ts`). Beside a desk's legs it stays a drawer pedestal.
+- **Corners.** "Hacer esquina aquí" between two columns turns the corner, as before. The plan strip now shows L for one corner and U for two, wherever they are (`planShape`). A side of a kitchen is several columns long.
+- **Upper cabinets meet at the corner.** A side starts in front of the full depth of the side before it. Where that side ends in a shallower block, a shallow block at the start of the next side runs on into the free space (`cornerReach` in `lib/studio/geometry.ts`): 23 cm for 35 cm uppers over 58 cm bases. The cut list carries the wider cabinet.
+- **No holes at the base corners.** The owner's report, with two close-ups: "dos huecos". The last module of a side stands behind the side that follows, and its front was built at full width or left open. Its front now covers only the part left in view (`frontInView`, `cornerCover` in `lib/studio/geometry.ts`): a door hinged on the side in view, drawers as wide as that part, or a fixed filler strip when less than 15 cm stay in view. "Ninguna" stays open. Above, the same rule uses the depth of the next side's upper cabinets.
+- **Reference file changed.** `tests/golden/grid-corner-l.json`: the three drawers at the end of the first side go from 87.9 cm to 29.7 cm wide, the part in view beside the 60 cm second side. Two corner tests in `tests/cutlist.test.ts` compare the carcass alone and state the new drawer widths.
+- **Behavior change for saved pieces.** A saved L or U piece gets narrower doors and drawers on the last module of each side that ends in a corner. A saved L or U piece whose side ends in a shallower block gets the corner reach on the next side. "+" beside a pedestal repeats that pedestal with what stands on it. A piece with one corner away from its last column reads as L in the plan strip.
+- **Limits.** Glass doors, a steel or stone countertop, the hood, the sink and the hob are not boards. The countertop has no cutouts. A blind corner module is a plain open box. The handle channel between drawer fronts is not modeled. The front drawing and the Width tile show the corner upper at its column width, and a corner module with its whole door; the 3D view and the cut list carry the real sizes. Base sides start above the toe kick; an end panel down to the floor is not offered.
+
 ### Block panel: repeated options removed, undo added (Dec. 9, 2026)
 
 The owner's report: options in "Inside" repeat what "Dividir" does, doubt about "Vaciar", and no Ctrl+Z. **Deployed to production, Dec. 9, 2026** (commit `594e715`, frontend version `fef7124f`).

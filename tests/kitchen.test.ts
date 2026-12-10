@@ -1,0 +1,166 @@
+/**
+ * tests/kitchen.test.ts
+ * A melamine kitchen from the "Cocina" starter: base cabinets on a toe kick
+ * under one countertop, free wall, upper cabinets hung on the wall. Ends with
+ * the U kitchen of the owner's photo, built with the steps of the editor.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { findUnsupportedBoards, hangsOnWall } from "@/lib/studio/checks";
+import { computeDespiece } from "@/lib/studio/despiece";
+import {
+  addColumn,
+  createStudioDocument,
+  deleteCells,
+  planShape,
+  spanLevelCm,
+  toggleColumnTurn,
+  updateCells,
+  updateColumnWidth,
+  type StudioDocument,
+} from "@/lib/studio/document";
+import { buildAssembly, planAssembly, type Box3D } from "@/lib/studio/geometry";
+import { applyStarter } from "@/lib/studio/starters";
+
+const blank = (): StudioDocument => createStudioDocument("kitchen");
+const cm = (v: number) => Math.round(v * 1000) / 10;
+const lo = (b: Box3D, axis: 0 | 1 | 2) => cm(b.pos[axis] - b.size[axis] / 2);
+const hi = (b: Box3D, axis: 0 | 1 | 2) => cm(b.pos[axis] + b.size[axis] / 2);
+const of = (doc: StudioDocument, cellId: string) =>
+  buildAssembly(doc).filter((b) => b.key?.includes(`/${cellId}/`));
+
+test("Cocina: one module is a base on a toe kick, a countertop, free wall and a hung upper", () => {
+  const doc = applyStarter(blank(), "kitchen");
+  const [base, splash, upper] = doc.columns[0].cells;
+  assert.deepEqual(doc.columns[0].cells.map((c) => c.height), [80, 60, 70]);
+  assert.equal(splash.active, false);
+  assert.equal(upper.depth, 35);
+  assert.equal(spanLevelCm(doc, doc.spans![0]), 80);
+
+  const boxes = buildAssembly(doc);
+  const top = boxes.find((b) => b.role === "top") as Box3D;
+  assert.deepEqual([lo(top, 1), hi(top, 1)], [86.2, 90], "38 mm countertop, upper face 90 cm from the floor");
+  assert.deepEqual([lo(top, 0), hi(top, 0)], [-2.9, 62.9], "2 cm over each end");
+  const kick = boxes.find((b) => b.key?.endsWith("/kick")) as Box3D;
+  assert.deepEqual([lo(kick, 1), hi(kick, 1)], [0, 10]);
+  // The base stops under the countertop; the upper hangs at 150 cm, back-flush.
+  const legs = boxes.filter((b) => b.role === "side" && lo(b, 1) === 10);
+  assert.equal(legs.length, 2);
+  for (const b of legs) assert.equal(hi(b, 1), 86.2);
+  assert.equal(of(doc, base.id).filter((b) => b.role === "door").length, 1);
+  const hung = of(doc, upper.id).filter((b) => b.role === "side");
+  assert.deepEqual([lo(hung[0], 1), hi(hung[0], 1)], [150, 220]);
+  assert.deepEqual([lo(hung[0], 2), hi(hung[0], 2)], [23, 58]);
+  assert.ok(hangsOnWall(doc));
+  assert.equal(findUnsupportedBoards(doc).length, 0);
+});
+
+test("Cocina: + beside repeats the module; beside a desk it stays a pedestal", () => {
+  const one = applyStarter(blank(), "kitchen");
+  const two = addColumn(one);
+  assert.equal(two.columns.length, 2);
+  assert.deepEqual(two.columns[1].cells.map((c) => [c.height, c.active !== false, c.depth]), [[80, true, undefined], [60, false, undefined], [70, true, 35]]);
+  const ids = two.columns.flatMap((c) => c.cells.map((cell) => cell.id));
+  assert.equal(new Set(ids).size, ids.length);
+  // One countertop and one toe kick run along both.
+  const boxes = buildAssembly(two);
+  const top = boxes.filter((b) => b.role === "top");
+  assert.equal(top.length, 1);
+  assert.deepEqual([lo(top[0], 0), hi(top[0], 0)], [-2.9, 122.9]);
+  assert.equal(findUnsupportedBoards(two).length, 0);
+  // A new module at the start copies the first one.
+  assert.equal(addColumn(two, 0).columns[0].cells.length, 3);
+
+  const desk = addColumn(applyStarter(blank(), "desk"));
+  assert.deepEqual(desk.columns[1].cells.map((c) => [c.interior, c.drawerCount]), [["drawer", 3]]);
+});
+
+test("U kitchen of the photo, built with the same steps as in the editor", () => {
+  // Cocina, then "+" eight times: nine modules.
+  let doc = applyStarter(blank(), "kitchen");
+  for (let i = 0; i < 8; i += 1) doc = addColumn(doc);
+  const col = (i: number) => doc.columns[i];
+  const cell = (i: number, row: number) => col(i).cells[row].id;
+  // Left side: two drawer units and the blind corner.
+  doc = updateCells(doc, [cell(0, 0), cell(1, 0)], { interior: "drawer", drawerCount: 2, front: "none" });
+  doc = updateColumnWidth(doc, [col(2).id], 78);
+  // Back wall: door, drawers under the hob, door, blind corner.
+  doc = toggleColumnTurn(doc, col(3).id);
+  doc = updateColumnWidth(doc, [col(3).id, col(5).id], 45);
+  doc = updateColumnWidth(doc, [col(4).id], 80);
+  doc = updateCells(doc, [cell(4, 0)], { interior: "drawer", drawerCount: 2, front: "none" });
+  doc = updateCells(doc, [cell(4, 2)], { front: "double" });
+  doc = updateColumnWidth(doc, [col(6).id], 78);
+  // Right side, under the window: sink doors, no uppers.
+  doc = toggleColumnTurn(doc, col(7).id);
+  doc = updateColumnWidth(doc, [col(7).id], 80);
+  doc = updateCells(doc, [cell(7, 0)], { front: "double" });
+  doc = deleteCells(doc, [cell(7, 1), cell(7, 2), cell(8, 1), cell(8, 2)]);
+
+  assert.equal(planShape(doc), "u", "two corners are a U, however long the sides");
+  assert.equal(findUnsupportedBoards(doc).length, 0);
+
+  const boxes = buildAssembly(doc);
+  const tops = boxes.filter((b) => b.role === "top");
+  assert.equal(tops.length, 3, "one countertop board per side");
+  for (const b of tops) assert.equal(hi(b, 1), 90);
+  assert.equal(boxes.filter((b) => b.key?.endsWith("/kick") || b.key?.includes("/kick@")).length, 3);
+  assert.equal(boxes.filter((b) => b.role === "drawer-front").length, 6);
+
+  // Upper cabinets meet at the corner: the first upper of the back wall runs
+  // on 23 cm, the space in front of the 35 cm uppers of the left side.
+  const firstUpper = of(doc, cell(3, 2)).filter((b) => b.role === "side").sort((a, b) => a.pos[0] - b.pos[0]);
+  const baseSide = boxes.find((b) => b.id === "r1:side-0-m0-s1") as Box3D;
+  assert.equal(Math.round((lo(baseSide, 0) - lo(firstUpper[0], 0)) * 10) / 10, 23);
+  // In plan: its outer face stops one door thickness short of those uppers' boxes.
+  const plan = planAssembly(doc, boxes);
+  const at = (id: string) => plan.find((b) => b.id === id) as Box3D;
+  const leftUpperSide = at(of(doc, cell(2, 2)).filter((b) => b.role === "side")[0].id);
+  const reachSide = at(firstUpper[0].id);
+  const leftUpperFront = cm(leftUpperSide.pos[2] - leftUpperSide.size[2] / 2);
+  // The reach side is turned a quarter: its thickness lies along z in plan.
+  const reachFace = cm(reachSide.pos[2] + reachSide.size[0] / 2);
+  assert.equal(Math.round((leftUpperFront - reachFace) * 10) / 10, 1.8);
+  // No holes at the corners: the last module of a side stands behind the next
+  // side, and its door covers the 20 cm left in view, hinged on that side.
+  for (const blind of [cell(2, 0), cell(6, 0)]) {
+    const doors = of(doc, blind).filter((b) => b.role === "door");
+    assert.equal(doors.length, 1);
+    assert.equal(cm(doors[0].size[0]), 19.7);
+    assert.equal(doors[0].meta?.side, "left");
+  }
+  // Up there the next side is 35 cm deep: 42 cm of the inside of the left side's last upper stay in view.
+  assert.equal(cm(of(doc, cell(2, 2)).filter((b) => b.role === "door")[0].size[0]), 41.8);
+  // Nothing hangs on the right wall: the back wall's last upper keeps its whole door.
+  assert.equal(cm(of(doc, cell(6, 2)).filter((b) => b.role === "door")[0].size[0]), 75);
+
+  // The cut list carries the wider corner upper and the three countertop boards.
+  const cut = computeDespiece(doc).panels.map((p) => `${p.role} ${p.width}x${p.height}x${p.thickness} q${p.qty}`);
+  assert.ok(cut.some((p) => /^fixed-panel 60x.*x3\.8 /.test(p)), "countertop boards, 58 + 2 cm deep");
+  assert.ok(cut.some((p) => p.startsWith("horizontal-deck 35x65.3x1.8")), "corner upper: 23 cm wider than its 45 cm column");
+  assert.ok(cut.length > 20);
+});
+
+test("corner module too thin to open gets a filler strip; an open front stays open", () => {
+  // Two 60 cm modules and a corner: 2 cm of the first stay in view beside the 58 cm side.
+  let doc = addColumn(applyStarter(blank(), "kitchen"));
+  doc = toggleColumnTurn(doc, doc.columns[1].id);
+  const first = doc.columns[0].cells[0].id;
+  const fronts = of(doc, first).filter((b) => b.role === "door" || b.role === "fixed-panel");
+  assert.deepEqual(fronts.map((b) => [b.role, cm(b.size[0])]), [["fixed-panel", 1.7]]);
+  // Drawers there cannot be pulled: the box stays, the strip closes it.
+  const drawers = updateCells(doc, [first], { interior: "drawer", drawerCount: 3, front: "none" });
+  assert.equal(of(drawers, first).filter((b) => b.role.startsWith("drawer")).length, 0);
+  assert.equal(of(drawers, first).filter((b) => b.role === "fixed-panel").length, 1);
+  // With room to pull, drawers keep to the part in view.
+  const wide = updateColumnWidth(drawers, [drawers.columns[0].id], 100);
+  const pulled = of(wide, first).filter((b) => b.role === "drawer-front");
+  assert.deepEqual(pulled.map((b) => cm(b.size[0])), [41.7, 41.7, 41.7]);
+  // "Ninguna" is the owner's choice: no board is added.
+  const open = updateCells(doc, [first], { front: "none" });
+  assert.equal(of(open, first).filter((b) => b.role === "door" || b.role === "fixed-panel").length, 0);
+  // Straight again, the door is whole.
+  const straight = toggleColumnTurn(doc, doc.columns[1].id);
+  assert.equal(cm(of(straight, first).filter((b) => b.role === "door")[0].size[0]), 57.9);
+});

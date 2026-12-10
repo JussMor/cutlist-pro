@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CookingPot,
   ArrowLeftRight,
   ArrowUpDown,
   CornerDownRight,
@@ -130,6 +131,7 @@ const sideOff = (col: StudioColumn, face: "left" | "right") =>
   col.cells.length > 0 && col.cells.every((cell) => cell.active === false || faceOff(cell, face));
 
 const STARTERS: { kind: StarterKind; label: string; Icon: typeof Link }[] = [
+  { kind: "kitchen", label: "Cocina", Icon: CookingPot },
   { kind: "desk", label: "Escritorio", Icon: Table2 },
   { kind: "door", label: "Puerta", Icon: DoorClosed },
 ];

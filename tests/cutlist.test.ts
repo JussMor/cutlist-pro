@@ -444,7 +444,13 @@ test("corner: each run is a complete carcass, so the cut list is the two runs ad
   const alone = (col: typeof a) => cutCounts({ ...bare, columns: [{ ...col, turn: undefined }] });
   const sum = new Map(alone(a));
   for (const [k, n] of alone(b)) sum.set(k, (sum.get(k) ?? 0) + n);
-  assert.deepEqual([...cutCounts(bare)].sort(), [...sum].sort());
+  // The carcass is the two runs added. The drawers of the first side are not:
+  // its last 60 cm stand behind the second side, so they keep to the 30 cm in view.
+  const carcassOnly = (m: Map<string, number>) => [...m].filter(([k]) => !k.startsWith("drawer-")).sort();
+  assert.deepEqual(carcassOnly(cutCounts(bare)), carcassOnly(sum));
+  assert.equal(sum.get("drawer-front 87.9x25.2x1.8"), 3);
+  assert.equal(cutCounts(bare).get("drawer-front 29.7x25.2x1.8"), 3);
+  assert.equal(cutCounts(bare).get("drawer-front 87.9x25.2x1.8"), undefined);
 
   // Straight, the same two columns share one side board: one side less.
   const straight = toggleColumnTurn(corner, "B");
@@ -604,7 +610,10 @@ test("depth per side: the side after a corner can be shallower than the piece", 
     cutCounts({ ...bare, globals: { ...bare.globals, depth }, columns: [{ ...col, turn: undefined }] });
   const sum = new Map(aloneAt(bare.columns[0], 60));
   for (const [k, n] of aloneAt(bare.columns[1], 40)) sum.set(k, (sum.get(k) ?? 0) + n);
-  assert.deepEqual([...cutCounts(bare)].sort(), [...sum].sort());
+  const carcassOnly = (m: Map<string, number>) => [...m].filter(([k]) => !k.startsWith("drawer-")).sort();
+  assert.deepEqual(carcassOnly(cutCounts(bare)), carcassOnly(sum));
+  // A shallower second side hides less of the first: its drawers have 50 cm in view.
+  assert.equal(cutCounts(bare).get("drawer-front 49.7x25.2x1.8"), 3);
 
   // In plan its back still stands on the line of the end of the first side.
   const plan = planAssembly(shallow, buildAssembly(shallow));
@@ -690,9 +699,9 @@ test("plan shape: straight, L and U from one tap", () => {
   assert.equal(direct.columns.length, 3);
   assert.equal(direct.columns[1].id, desk.columns[0].id);
 
-  // A corner anywhere else is none of the three.
+  // One corner is an L wherever it is: a side can be several columns long.
   const odd = toggleColumnTurn(flat, flat.columns[1].id);
-  assert.equal(planShape(odd), null);
+  assert.equal(planShape(odd), "l");
   assert.equal(setPlanShape(fixture("empty"), "l").columns.length, 0);
 });
 

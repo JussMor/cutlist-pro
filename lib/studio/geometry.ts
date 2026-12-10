@@ -155,16 +155,54 @@ interface CellCtx {
   idx: number;
   state: AssemblyState;
   skipFront?: boolean; // true when this cell is part of a spanning front pair
+  /** Where the next side of a corner begins (x, meters): fronts keep to what stays in view. */
+  frontLimit?: number;
+}
+
+/** Narrowest front that is still a door or a drawer; below it the part in view gets a filler strip. */
+const MIN_FRONT_IN_VIEW = 0.15;
+
+/**
+ * The end of a side stands behind the side that follows it. The front of the
+ * block there covers only the part left in view: a narrower door or drawers,
+ * or a fixed filler strip when that part is too thin to open. Returns
+ * undefined when the whole block is in view.
+ */
+function frontInView(
+  cx: number,
+  innerW: number,
+  limit: number | undefined,
+): { cx: number; innerW: number; filler: boolean } | null | undefined {
+  if (limit == null) return undefined;
+  const x0 = cx - innerW / 2;
+  const x1 = Math.min(cx + innerW / 2, limit);
+  if (x1 >= cx + innerW / 2 - 1e-6) return undefined;
+  const w = x1 - x0;
+  if (w < 0.005) return null; // nothing in view
+  return { cx: (x0 + x1) / 2, innerW: w, filler: w < MIN_FRONT_IN_VIEW };
+}
+
+/** The front a block in a corner gets: it hinges on the side that stays in view. */
+function frontAtCorner(front: CellFront, view: { filler: boolean }): CellFront {
+  if (front === "none") return "none";
+  if (view.filler) return "panel";
+  return front === "right" || front === "double" ? "left" : front;
 }
 
 function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
-  const { cx, innerW, bottom, top, D, t, ci, idx, state } = ctx;
+  const { bottom, top, D, t, ci, idx, state } = ctx;
   const ch = Math.max(0.02, top - bottom);
   const cyc = (bottom + top) / 2;
   const gap = 0.003;
 
-  const interior = cellInterior(cell);
-  const front = cellFront(cell);
+  // In a corner the fronts keep to the part in view; drawers go where their fronts go.
+  const view = frontInView(ctx.cx, ctx.innerW, ctx.frontLimit);
+  const narrowDrawers = view != null && !view.filler && cellInterior(cell) === "drawer";
+  const cx = narrowDrawers ? view.cx : ctx.cx;
+  const innerW = narrowDrawers ? view.innerW : ctx.innerW;
+  // Drawers too thin to pull, or out of view: the box stays empty behind a filler.
+  const interior = view !== undefined && !narrowDrawers && cellInterior(cell) === "drawer" ? "empty" : cellInterior(cell);
+  const front = view ? frontAtCorner(cellFront(cell), view) : cellFront(cell);
 
   switch (interior) {
     case "shelf": {
@@ -303,9 +341,13 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
   // Front doors are independent of the interior.
   // Skip if this cell is part of a spanning front pair — a single tall door is
   // added for the whole pair after the main loop.
-  if (!ctx.skipFront) {
-    addFront(boxes, front, { cx, innerW, cyc, ch, top, t: frontT(cell, t), ci, idx, gap, state, inset: cell.frontSpec?.inset });
-  }
+  if (ctx.skipFront || view === null) return;
+  // Drawers out of the corner leave their part in view to a filler strip.
+  const closing = view && interior === "empty" && cellInterior(cell) === "drawer" ? "panel" : front;
+  addFront(boxes, closing, {
+    cx: view ? view.cx : cx, innerW: view ? view.innerW : innerW,
+    cyc, ch, top, t: frontT(cell, t), ci, idx, gap, state, inset: cell.frontSpec?.inset,
+  });
 }
 
 /** Thickness of a block's front board, in meters. */
@@ -359,6 +401,13 @@ function addSplitFront(boxes: Box3D[], cell: StudioCell, ctx: FrontCtx): void {
     const leaf = doorBox(`door-${ci}-${idx}-p${c}`, hinge === "left" ? left : left + w, w - gap, cyc, ch - gap, t, hinge, state);
     boxes.push(ctx.inset ? { ...leaf, pos: [leaf.pos[0], leaf.pos[1], leaf.pos[2] + t] } : leaf);
   }
+}
+
+/** The front of a split block, kept to the part in view when the block ends a side of a corner. */
+function addSplitFrontInView(boxes: Box3D[], cell: StudioCell, ctx: FrontCtx, limit: number | undefined): void {
+  const view = frontInView(ctx.cx, ctx.innerW, limit);
+  if (view === undefined) addSplitFront(boxes, cell, ctx);
+  else if (view) addFront(boxes, frontAtCorner(cellFront(cell), view), { ...ctx, cx: view.cx, innerW: view.innerW });
 }
 
 function addFrontBoards(boxes: Box3D[], front: CellFront, ctx: FrontCtx): void {
@@ -590,6 +639,7 @@ interface BlockCtx {
   ci: number;
   idx: number;
   state: AssemblyState;
+  frontLimit?: number;
 }
 
 /**
@@ -602,7 +652,7 @@ function addIndependentBlock(
   cell: StudioCell,
   ctx: BlockCtx,
 ): { bottom: number; top: number; cx: number; innerW: number } {
-  const { faces, xL, xR, y0, y1, D, t, ci, idx, state } = ctx;
+  const { faces, xL, xR, y0, y1, D, t, ci, idx, state, frontLimit } = ctx;
   const slotW = Math.max(0.05, xR - xL);
   const minW = Math.min(slotW, 2 * t + 0.02);
   const w = cell.width != null ? Math.min(slotW, Math.max(minW, cm(cell.width))) : slotW;
@@ -656,12 +706,12 @@ function addIndependentBlock(
   // Fill and front are laid out for a box of depth `d`, then pushed back so the
   // block's rear face lines up with the rest of the piece.
   const first = boxes.length;
-  const cellCtx: CellCtx = { cx, innerW, bottom, top, D: d, t, ci, idx, state };
+  const cellCtx: CellCtx = { cx, innerW, bottom, top, D: d, t, ci, idx, state, frontLimit };
   if (cell.subgrid) {
     addSubgridContent(boxes, cell, cellCtx);
-    addSplitFront(boxes, cell, {
+    addSplitFrontInView(boxes, cell, {
       cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx, gap: 0.003, state, inset: cell.frontSpec?.inset,
-    });
+    }, frontLimit);
   } else {
     addCellContent(boxes, cell, cellCtx);
   }
@@ -836,7 +886,9 @@ export function buildAssembly(
     // starts where the top of the side before ends.
     const depth = runDepthCm(doc, r, columns);
     const side = { ...doc, columns, globals: { ...doc.globals, depth }, spans: tiedSpans };
-    for (const b of buildRun(side, state, r > 0)) {
+    const reach = r > 0 ? cornerReach(runs[r - 1], runDepthCm(doc, r - 1, runs[r - 1])) : undefined;
+    const cover = r + 1 < runs.length ? cornerCover(runs[r + 1], runDepthCm(doc, r + 1, runs[r + 1])) : undefined;
+    for (const b of buildRun(side, state, r > 0, reach, cover)) {
       const meta = { ...b.meta, run: r };
       if (meta.column != null) meta.column += firstColumn;
       if (meta.columnRight != null) meta.columnRight += firstColumn;
@@ -852,6 +904,50 @@ export function buildAssembly(
     firstColumn += columns.length;
   });
   return out;
+}
+
+/**
+ * How far a shallow block at the start of a side reaches into the corner, in
+ * meters, for a height range. A side starts in front of the full depth of the
+ * side before it. Where that side ends in a shallower block (an upper cabinet
+ * over a deeper base), the space in front of that block is free, and a shallow
+ * block of the next side runs on to it: the upper cabinets meet at the corner.
+ */
+function cornerReach(prev: StudioColumn[], prevDepthCm: number): (y0: number, y1: number, depth: number) => number {
+  const end = prev[prev.length - 1];
+  let y = 0;
+  const blocks = (end?.cells ?? []).map((cell) => {
+    const range = { y0: cm(y), y1: cm(y + cell.height), cell };
+    y += cell.height;
+    return range;
+  });
+  return (y0, y1, depth) => {
+    // The reach stays in front of the end column alone: its neighbors may be deeper.
+    if (!end || cm(end.width) < depth - 1e-4) return 0;
+    const met = blocks.filter((b) => b.y0 < y1 - 1e-4 && b.y1 > y0 + 1e-4 && b.cell.active !== false);
+    if (met.length === 0 || met.some((b) => b.cell.depth == null)) return 0;
+    const deepest = Math.max(...met.map((b) => b.cell.depth as number));
+    return Math.max(0, cm(prevDepthCm) - cm(deepest));
+  };
+}
+
+/**
+ * How deep the side after a corner stands in front of the end of this one, in
+ * meters, for a height range: the depth of the blocks its first column has
+ * there. Nothing there (free wall, a shorter column) covers nothing.
+ */
+function cornerCover(next: StudioColumn[], nextDepthCm: number): (y0: number, y1: number) => number {
+  const start = next[0];
+  let y = 0;
+  const blocks = (start?.cells ?? []).map((cell) => {
+    const range = { y0: cm(y), y1: cm(y + cell.height), cell };
+    y += cell.height;
+    return range;
+  });
+  return (y0, y1) => {
+    const met = blocks.filter((b) => b.y0 < y1 - 1e-4 && b.y1 > y0 + 1e-4 && b.cell.active !== false);
+    return met.length === 0 ? 0 : Math.max(...met.map((b) => cm(b.cell.depth ?? nextDepthCm)));
+  };
 }
 
 /**
@@ -933,6 +1029,8 @@ function buildRun(
   doc: StudioDocument,
   state: AssemblyState = "closed",
   afterCorner = false,
+  reachLeft?: (y0: number, y1: number, depth: number) => number,
+  coverRight?: (y0: number, y1: number) => number,
 ): Box3D[] {
   const t = mm(doc.globals.thickness);
   const D = Math.max(0.05, cm(doc.globals.depth));
@@ -1025,6 +1123,14 @@ function buildRun(
    * the classic "between the two side boards". Where a side is switched off
    * the cell reaches as far as an independent block would.
    */
+  // The side that follows a corner stands in front of the end of this one:
+  // where it begins, for the blocks of the last column in a height range.
+  const frontLimit = (ci: number, y0: number, y1: number): number | undefined => {
+    if (!coverRight || ci !== doc.columns.length - 1) return undefined;
+    const cover = coverRight(y0, y1);
+    return cover > 0 ? xs[xs.length - 1] + t / 2 - cover : undefined;
+  };
+
   const cellExtent = (ci: number, cell: StudioCell, y0: number, y1: number) => {
     const col = doc.columns[ci];
     const cx = (xs[ci] + xs[ci + 1]) / 2;
@@ -1333,9 +1439,10 @@ function buildRun(
           const y1 = nominalY[localIdx + 1];
           const block = addIndependentBlock(boxes, cell, {
             faces: facesById.get(cell.id)!,
-            xL: slotEdge(ci, -1, y0, y1),
+            // A shallow block at the start of a side runs on into the corner.
+            xL: slotEdge(ci, -1, y0, y1) - (ci === 0 && cell.depth != null && reachLeft ? reachLeft(y0, y1, cm(cell.depth)) : 0),
             xR: slotEdge(ci, 1, y0, y1),
-            y0, y1, D, t, ci, idx: globalIdx, state,
+            y0, y1, D, t, ci, idx: globalIdx, state, frontLimit: frontLimit(ci, y0, y1),
           });
           cellBoundsMap.set(cell.id, { ...block, ci });
           tagCellBoards();
@@ -1362,12 +1469,17 @@ function buildRun(
         if (cell.subgrid) {
           addSubgridContent(boxes, cell, { cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state });
           if (!spanSkipCells.has(cell.id)) {
-            addSplitFront(boxes, cell, { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx: globalIdx, gap: 0.003, state, inset: cell.frontSpec?.inset });
+            addSplitFrontInView(
+              boxes, cell,
+              { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx: globalIdx, gap: 0.003, state, inset: cell.frontSpec?.inset },
+              frontLimit(ci, nominalY[localIdx], nominalY[localIdx + 1]),
+            );
           }
         } else {
           addCellContent(boxes, cell, {
             cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state,
             skipFront: spanSkipCells.has(cell.id),
+            frontLimit: frontLimit(ci, nominalY[localIdx], nominalY[localIdx + 1]),
           });
         }
         tagCellBoards();

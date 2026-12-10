@@ -21,7 +21,7 @@ import {
   type StudioSpan,
 } from "./document";
 
-export type StarterKind = "cabinet" | "desk" | "door";
+export type StarterKind = "cabinet" | "desk" | "door" | "kitchen";
 
 export interface DeskStarter {
   width: number;
@@ -52,6 +52,23 @@ export interface ColumnStarter {
   plinth: number;    // cm, 0 = none
   cap: boolean;
 }
+
+export interface KitchenStarter {
+  width: number;        // cm, one module
+  depth: number;        // cm, base cabinets
+  counterHeight: number; // cm from the floor to the top of the countertop
+  plinth: number;       // cm, toe kick
+  topThickness: number; // mm
+  topOverhang: number;  // mm
+  splash: number;       // cm of wall left free between countertop and upper cabinets
+  upperHeight: number;  // cm
+  upperDepth: number;   // cm
+  thickness: number;    // mm
+}
+export const KITCHEN_STARTER: KitchenStarter = {
+  width: 60, depth: 58, counterHeight: 90, plinth: 10, topThickness: 38, topOverhang: 20,
+  splash: 60, upperHeight: 70, upperDepth: 35, thickness: 18,
+};
 
 export const DESK_STARTER: DeskStarter = { width: 140, depth: 70, height: 75, topThickness: 25, thickness: 18 };
 export const DOOR_STARTER: DoorStarter = {
@@ -94,6 +111,40 @@ export function deskStarter(doc: StudioDocument, p: Partial<DeskStarter> = {}): 
   // The top is tied to the legs: blocks added above stand on it (shelves, a mirror tower).
   const legs = desk.columns[0].cells[0].id;
   return { ...desk, spans: desk.spans?.map((s) => ({ ...s, onCellId: legs })) };
+}
+
+/**
+ * One kitchen module: a base cabinet on a toe kick under the countertop, the
+ * free wall above it, and an upper cabinet hung on the wall. "+" beside it
+ * repeats the module; the countertop and the toe kick run along every one.
+ */
+export function kitchenStarter(doc: StudioDocument, p: Partial<KitchenStarter> = {}): StudioDocument {
+  const k = { ...KITCHEN_STARTER, ...p };
+  const kitchen = piece(
+    doc,
+    k.width,
+    { height: round1(k.counterHeight - k.plinth), interior: "shelf", shelfCount: 1, front: "left" },
+    { depth: k.depth, thickness: k.thickness },
+    [
+      { kind: "top", thickness: k.topThickness, overhang: k.topOverhang },
+      { kind: "plinth", height: k.plinth },
+    ],
+  );
+  const column = kitchen.columns[0];
+  const base = column.cells[0];
+  return {
+    ...kitchen,
+    columns: [{
+      ...column,
+      cells: [
+        base,
+        { id: genId("cell"), height: k.splash, interior: "empty", front: "none", active: false },
+        { id: genId("cell"), height: k.upperHeight, depth: k.upperDepth, interior: "shelf", shelfCount: 1, front: "left" },
+      ],
+    }],
+    spans: kitchen.spans?.map((s) => (s.kind === "top" ? { ...s, onCellId: base.id } : s)),
+    globals: { ...kitchen.globals, wallMounted: true },
+  };
 }
 
 /** The boards of a door's inner frame. The floor and the back stay open. */
@@ -200,6 +251,8 @@ export function applyStarter(doc: StudioDocument, kind: StarterKind): StudioDocu
       return deskStarter(doc);
     case "door":
       return doorStarter(doc);
+    case "kitchen":
+      return kitchenStarter(doc);
     default:
       return piece(doc, 45, { height: 30, interior: "shelf", front: "none", shelfCount: 1 }, {
         depth: doc.globals.depth,
