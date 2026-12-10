@@ -249,6 +249,7 @@ const BOX_GROUP: Partial<Record<BoxRole, MaterialGroup>> = {
   door: "fronts",
   "drawer-front": "fronts",
   "fixed-panel": "fronts",
+  "door-stop": "fronts",
   top: "fronts",
   "drawer-side": "drawers",
   "drawer-back": "drawers",

@@ -347,6 +347,21 @@ Limits:
 - The "Total" tile is hidden on a piece with a corner. "Largo" of each side replaces it.
 - Project thumbnails still draw a piece with a corner unfolded.
 
+### Door with its frames; Columna and the plinth chip removed (Dec. 9, 2026)
+
+The owner's report, with a photo of a room door: a door has an inner and an outer frame and the builder made neither; "Tapa" and "Marco" belong to a door only; the plinth chip should go; the Columna starter is of no use. **Built and tested locally. Not committed or deployed.**
+
+- **Door starter.** One tap makes the door of the photo: the leaf, the inner frame ("Marco": two legs and a head, as deep as the wall, 10 cm) and the casing on both faces of the wall ("Tapa marco", 7 cm), laid over the edge of the frame. The 82.5 x 203 cm size is the clear opening; the leaf is that minus its 3 mm reveal. The leaf hangs inside the frame (`FrontSpec.inset`). All ordinary boards: the frame is the block's two sides and top, the casing is the `trim` span.
+- **Door chips.** "Marco" and "Tapa marco" show only on a door piece. A door is read from its boards (`isDoorPiece` in `lib/studio/starters.ts`): one block, a hinged leaf, open at the floor and at the back. Nothing is stored about it. "Marco" off and on again keeps the opening, so the leaf is never recut (`setDoorFrame`).
+- **"Tapa" (top board) and "Zócalo".** No longer offered on any piece. A top or a plinth already on a piece keeps its chip and its sizes, so a desk keeps its top and a saved wardrobe keeps its plinth. **Inference:** the owner's "tapa" was read as the casing ("tapa marco"), and "zócalo debe desaparecer" as every piece, not doors only.
+- **Columna starter.** Removed from the blank canvas. `columnStarter` stays for projects saved in the old Column mode.
+- **Old Door-mode projects** open as before: a leaf and its optional casing, no inner frame.
+- **Frame as one piece, with its stop.** The head of the inner frame has the color of its legs. The frame carries the stop ("batiente"): a strip around the inside of the frame that the leaf closes against. It runs from right behind the leaf to the back edge of the frame, so its depth is the wall minus the leaf. Same board as the frame: two legs of 6 x 203 cm and a head of 6 x 78.9 cm on the default door (`finishDoorFrame` in `lib/studio/geometry.ts`, board type `door-stop`).
+- **The casing lies over the frame.** The casing ends at the clear opening and covers the front edge of the inner frame, so from the front only the casing shows. Its sizes no longer depend on the frame: legs 7 x 203 cm, heads 96.5 x 7 cm on the default door. The side of the frame inside the wall thickness stays visible between the two casings.
+- **Casing in its own color.** In the 3D view each part of a door has its own color: the leaf is yellow, the frame is blue, the stop is pink, the casing is violet (`ROLE_COLORS` and `CASING_COLOR` in `lib/studio/colors.ts`). The front drawing keeps its melamine palette.
+- **The frames never leave the door.** The door is a column of the piece (`doorColumnIndex` in `lib/studio/document.ts`). Columns added beside it leave it a door: its frame, its stop and its casing stay around that column, in the 3D view, the cut list and the front view.
+- **Hiding one part.** "Tapa marco" has chips for Izquierda, Arriba and Derecha; "Marco" opens Izquierda, Arriba, Derecha and Batiente. A tap hides that part (on every wall face for the casing) and takes it off the cut list; another tap brings it back. The frame stays on with its sizes (`lib/studio/doorParts.ts`, `components/studio/design/FrameParts.tsx`). The long press on a board in the exploded 3D view works on these boards too.
+
 ### Block panel: repeated options removed, undo added (Dec. 9, 2026)
 
 The owner's report: options in "Inside" repeat what "Dividir" does, doubt about "Vaciar", and no Ctrl+Z. **Deployed to production, Dec. 9, 2026** (commit `594e715`, frontend version `fef7124f`).

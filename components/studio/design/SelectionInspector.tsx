@@ -500,7 +500,10 @@ export function SelectionInspector() {
               key={`ft-${selection.join(",")}-${historyTick}`}
               onChange={(e) => {
                 const v = parseFloat(e.target.value);
-                patch({ frontSpec: Number.isNaN(v) || v < 3 ? undefined : { thickness: v } });
+                const inset = cells.every((c) => c.frontSpec?.inset) ? { inset: true } : null;
+                patch({
+                  frontSpec: Number.isNaN(v) || v < 3 ? (inset ?? undefined) : { ...inset, thickness: v },
+                });
               }}
             />
           </>

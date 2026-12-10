@@ -20,5 +20,13 @@ export const ROLE_COLORS: Record<BoxRole, string> = {
   "hanging-bar": "#9ab4cc",  // lighter — metal rod
   "divider-panel": "#2f88ff", // structural vertical panel
   "fixed-panel": "#ffb800",   // fixed front / casing / kick: reads as a front
+  "door-stop": "#ff5fa8",     // stop strip of a door frame: pink, apart from the blue frame it sits on
   top: "#2fd06a",             // board laid over columns: reads as a deck
 };
+
+/**
+ * The casing of a door ("tapa marco"). It lies over the frame and beside the
+ * leaf, so it has a color of its own: not the blue of the frame, not the
+ * yellow of the leaf, and not the red that marks a board without support.
+ */
+export const CASING_COLOR = "#b08cff"; // violet

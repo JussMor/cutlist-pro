@@ -48,6 +48,8 @@ export const CELL_FACES: CellFace[] = ["left", "right", "top", "bottom", "back"]
 /** Only the values of a front that differ from the globals. */
 export interface FrontSpec {
   thickness?: number; // mm. Default: globals.thickness
+  /** The leaf sits inside its frame, flush with its front edge: a room door. */
+  inset?: boolean;
 }
 
 /**
@@ -717,6 +719,33 @@ export function setCellsFace(
     }),
   }));
   return touch({ ...doc, columns });
+}
+
+/**
+ * The door of a piece: the first column that is one block with a hinged leaf,
+ * open at the floor and at the back. -1 when the piece has none. Read from the
+ * boards, not stored: a door made by hand counts, a door given a back or a
+ * floor is a cabinet again, and columns added beside a door leave it a door.
+ */
+export function doorColumnIndex(doc: StudioDocument): number {
+  return doc.columns.findIndex((column) => {
+    if (column.cells.length !== 1 || column.noCarcass) return false;
+    const [cell] = column.cells;
+    if (cell.active === false || cell.subgrid) return false;
+    const front = cellFront(cell);
+    if (front !== "left" && front !== "right" && front !== "double") return false;
+    return cell.faces?.bottom === false && cell.faces?.back === false;
+  });
+}
+
+/** Put the given boards back, or take them off, in one step. */
+export function setBoardsRemoved(doc: StudioDocument, keys: string[], removed: boolean): StudioDocument {
+  const next = new Set(doc.globals.removedBoards ?? []);
+  for (const key of keys) {
+    if (removed) next.add(key);
+    else next.delete(key);
+  }
+  return touch({ ...doc, globals: { ...doc.globals, removedBoards: [...next] } });
 }
 
 /** The span of a kind, if the piece has one. The editor keeps one per kind. */

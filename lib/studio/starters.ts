@@ -1,22 +1,27 @@
 /**
  * lib/studio/starters.ts
- * One-tap starting points. A starter writes ordinary blocks, faces and spans:
- * there is no "desk mode" or "door mode" behind it, so everything it makes can
- * be edited with the same controls as any other piece.
+ * One-tap starting points. A starter writes ordinary blocks, faces and spans,
+ * so everything it makes can be edited with the same controls as any other
+ * piece. Nothing is stored about the starter: what the editor offers for a
+ * door is decided from its boards (see isDoorPiece).
  *
  * Sizes are OUTER sizes in centimeters (thickness in millimeters). Side boards
  * sit on the column boundaries, so a column is one board thickness narrower
  * than the piece.
  */
 import {
+  cellFaces,
+  doorColumnIndex,
   genId,
+  setCellsFace,
+  type CellFace,
   type CellFaces,
   type StudioCell,
   type StudioDocument,
   type StudioSpan,
 } from "./document";
 
-export type StarterKind = "cabinet" | "desk" | "door" | "column";
+export type StarterKind = "cabinet" | "desk" | "door";
 
 export interface DeskStarter {
   width: number;
@@ -26,9 +31,14 @@ export interface DeskStarter {
   thickness: number;    // mm, legs
 }
 export interface DoorStarter {
+  /** Clear opening: the leaf is this size minus its reveal. */
   width: number;
   height: number;
   leafThickness: number; // mm
+  /** Inner frame ("marco"): two legs and a head, as deep as the wall. */
+  frame: boolean;
+  wall: number; // cm, depth of the inner frame
+  /** Outer frame ("tapa marco"): the casing on the wall, around the opening. */
   casing: boolean;
   casingSides: 1 | 2;
   casingWidth: number;     // cm
@@ -46,7 +56,8 @@ export interface ColumnStarter {
 export const DESK_STARTER: DeskStarter = { width: 140, depth: 70, height: 75, topThickness: 25, thickness: 18 };
 export const DOOR_STARTER: DoorStarter = {
   width: 82.5, height: 203, leafThickness: 40,
-  casing: false, casingSides: 2, casingWidth: 7, casingThickness: 12,
+  frame: true, wall: 10,
+  casing: true, casingSides: 2, casingWidth: 7, casingThickness: 12,
 };
 export const COLUMN_STARTER: ColumnStarter = { width: 30, depth: 30, height: 250, thickness: 18, plinth: 0, cap: false };
 
@@ -82,22 +93,88 @@ export function deskStarter(doc: StudioDocument, p: Partial<DeskStarter> = {}): 
   );
 }
 
-/** One leaf without a box, hinged left. */
+/** The boards of a door's inner frame. The floor and the back stay open. */
+export const DOOR_FRAME_FACES: CellFace[] = ["left", "right", "top"];
+const DOOR_OPEN: CellFaces = { bottom: false, back: false };
+
+/**
+ * A room door as it is built: the leaf, the inner frame it hangs in ("marco")
+ * and the casing on both faces of the wall ("tapa marco"). All ordinary boards:
+ * the frame is the block's two sides and top, the casing is a trim span.
+ */
 export function doorStarter(doc: StudioDocument, p: Partial<DoorStarter> = {}): StudioDocument {
   const d = { ...DOOR_STARTER, ...p };
   const thickness = doc.globals.thickness || 18;
+  const t = thickness / 10;
   return piece(
     doc,
-    d.width - thickness / 10,
-    { height: d.height, interior: "empty", front: "left", faces: NO_BOX, frontSpec: { thickness: d.leafThickness } },
-    { depth: 10, thickness },
+    // With a frame the legs stand outside the opening; without one the leaf fills the column.
+    d.frame ? d.width + t : d.width - t,
+    {
+      height: d.frame ? round1(d.height + t) : d.height,
+      interior: "empty",
+      front: "left",
+      faces: d.frame ? DOOR_OPEN : NO_BOX,
+      frontSpec: { thickness: d.leafThickness, ...(d.frame ? { inset: true } : {}) },
+    },
+    { depth: d.wall, thickness },
     d.casing
       ? [{ kind: "trim", height: d.casingWidth, thickness: d.casingThickness, sides: d.casingSides }]
       : [],
   );
 }
 
-/** Cladding around a pillar: two sides, a back and a fixed front. */
+/** True when the piece has a door (see doorColumnIndex). */
+export function isDoorPiece(doc: StudioDocument): boolean {
+  return doorColumnIndex(doc) >= 0;
+}
+
+/** True when the door has its inner frame: both legs and the head. */
+export function hasDoorFrame(doc: StudioDocument): boolean {
+  const column = doc.columns[doorColumnIndex(doc)];
+  if (!column) return false;
+  const faces = cellFaces(column, column.cells[0]);
+  return DOOR_FRAME_FACES.every((f) => faces[f]);
+}
+
+/**
+ * Put the inner frame on the door, or take it off. The opening keeps its size:
+ * the legs and the head are added outside it, so the leaf is never recut.
+ */
+export function setDoorFrame(doc: StudioDocument, on: boolean): StudioDocument {
+  const column = doc.columns[doorColumnIndex(doc)];
+  if (!column || hasDoorFrame(doc) === on) return doc;
+  const [cell] = column.cells;
+  const faces = cellFaces(column, cell);
+  const t = (doc.globals.thickness || 18) / 10;
+  // Each side on the column boundary takes half a board from the opening on its own side.
+  const sides = (faces.left ? 1 : 0) + (faces.right ? 1 : 0);
+  const width = on ? column.width + (2 - sides) * t : column.width - 2 * t;
+  const height = on ? cell.height + (faces.top ? 0 : t) : cell.height - t;
+  let next = doc;
+  for (const face of DOOR_FRAME_FACES) next = setCellsFace(next, [cell.id], face, on);
+  return {
+    ...next,
+    columns: next.columns.map((col) =>
+      col.id !== column.id
+        ? col
+        : {
+            ...col,
+            width: round1(Math.max(5, width)),
+            cells: col.cells.map((c) => ({
+              ...c,
+              height: round1(Math.max(5, height)),
+              frontSpec: { ...c.frontSpec, inset: on ? true : undefined },
+            })),
+          },
+    ),
+  };
+}
+
+/**
+ * Cladding around a pillar: two sides, a back and a fixed front. No longer
+ * offered as a starting point; kept to open projects saved in the old Column mode.
+ */
 export function columnStarter(doc: StudioDocument, p: Partial<ColumnStarter> = {}): StudioDocument {
   const c = { ...COLUMN_STARTER, ...p };
   const t = c.thickness / 10;
@@ -120,8 +197,6 @@ export function applyStarter(doc: StudioDocument, kind: StarterKind): StudioDocu
       return deskStarter(doc);
     case "door":
       return doorStarter(doc);
-    case "column":
-      return columnStarter(doc);
     default:
       return piece(doc, 45, { height: 30, interior: "shelf", front: "none", shelfCount: 1 }, {
         depth: doc.globals.depth,

@@ -58,7 +58,9 @@ export function migrateStudioDocument(stored: StoredStudioDocument): StudioDocum
   if (furnitureMode === "door") {
     return doorStarter(doc, defined({
       width: door?.width, height: door?.height, leafThickness: door?.thickness,
-      casing: door?.tapaMarco, casingSides: door?.tapaMarcoSides,
+      // The old Door mode had a leaf and an optional casing, never an inner frame.
+      frame: false,
+      casing: door?.tapaMarco ?? false, casingSides: door?.tapaMarcoSides,
       casingWidth: door?.tapaMarcoWidth, casingThickness: door?.tapaMarcoThickness,
     }));
   }

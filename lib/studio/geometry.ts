@@ -15,13 +15,14 @@
  * own lateral side panels and top/bottom deck panels — matching real furniture
  * construction where tall carcasses are built as two bolted units.
  */
-import { ROLE_COLORS } from "./colors";
+import { CASING_COLOR, ROLE_COLORS } from "./colors";
 import {
   SPAN_DEFAULTS,
   cellFaces,
   cellFront,
   cellInterior,
   columnRuns,
+  doorColumnIndex,
   isIndependentCell,
   runDepthCm,
   wideFrontRows,
@@ -44,6 +45,7 @@ export type BoxRole =
   | "hanging-bar"    // individual hanging bar (not a cut panel)
   | "divider-panel"  // vertical divider panel
   | "fixed-panel"    // fixed vertical board: fixed front, casing, kick board
+  | "door-stop"      // strip inside a door frame that the leaf closes against
   | "top";           // board laid over columns (desk top, counter)
 
 export interface Box3D {
@@ -301,7 +303,7 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
   // Skip if this cell is part of a spanning front pair — a single tall door is
   // added for the whole pair after the main loop.
   if (!ctx.skipFront) {
-    addFront(boxes, front, { cx, innerW, cyc, ch, top, t: frontT(cell, t), ci, idx, gap, state });
+    addFront(boxes, front, { cx, innerW, cyc, ch, top, t: frontT(cell, t), ci, idx, gap, state, inset: cell.frontSpec?.inset });
   }
 }
 
@@ -310,6 +312,8 @@ const frontT = (cell: StudioCell, t: number) =>
   cell.frontSpec?.thickness != null ? Math.max(0.003, mm(cell.frontSpec.thickness)) : t;
 
 interface FrontCtx {
+  /** The leaf sits inside the box, flush with its front edge (see FrontSpec.inset). */
+  inset?: boolean;
   cx: number;
   innerW: number;
   cyc: number;
@@ -323,6 +327,17 @@ interface FrontCtx {
 }
 
 function addFront(boxes: Box3D[], front: CellFront, ctx: FrontCtx): void {
+  const first = boxes.length;
+  addFrontBoards(boxes, front, ctx);
+  if (!ctx.inset) return;
+  // A cabinet front lies on the box; a room door sits one leaf deeper, inside it.
+  for (let i = first; i < boxes.length; i += 1) {
+    const [x, y, z] = boxes[i].pos;
+    boxes[i] = { ...boxes[i], pos: [x, y, z + ctx.t] };
+  }
+}
+
+function addFrontBoards(boxes: Box3D[], front: CellFront, ctx: FrontCtx): void {
   const { cx, innerW, cyc, ch, top, t, ci, idx, gap, state } = ctx;
   switch (front) {
     case "double": {
@@ -598,7 +613,7 @@ function addIndependentBlock(
   if (cell.subgrid) {
     addSubgridContent(boxes, cell, cellCtx);
     addFront(boxes, cellFront(cell), {
-      cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx, gap: 0.003, state,
+      cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx, gap: 0.003, state, inset: cell.frontSpec?.inset,
     });
   } else {
     addCellContent(boxes, cell, cellCtx);
@@ -629,6 +644,7 @@ const BOARD_NAMES: Record<BoxRole, string> = {
   "hanging-bar": "Colgador",
   "divider-panel": "División",
   "fixed-panel": "Panel fijo",
+  "door-stop": "Batiente",
   top: "Tapa corrida",
 };
 
@@ -1295,7 +1311,7 @@ function buildRun(
         if (cell.subgrid) {
           addSubgridContent(boxes, cell, { cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state });
           if (!spanSkipCells.has(cell.id)) {
-            addFront(boxes, cellFront(cell), { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx: globalIdx, gap: 0.003, state });
+            addFront(boxes, cellFront(cell), { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx: globalIdx, gap: 0.003, state, inset: cell.frontSpec?.inset });
           }
         } else {
           addCellContent(boxes, cell, {
@@ -1488,7 +1504,53 @@ function buildRun(
     });
   });
 
+  finishDoorFrame(doc, boxes, xs, t, D);
   return applySpans(doc, boxes, xs, t, D, afterCorner);
+}
+
+/**
+ * The door of a piece (see doorColumnIndex), when its leaf hangs inside its
+ * frame (FrontSpec.inset):
+ * - the frame reads as one piece, so its head takes the color of its legs;
+ * - it gets the stop: a strip around the inside of the frame that the leaf
+ *   closes against. It runs from right behind the leaf to the back edge of
+ *   the frame, as a door frame is always built. Same board as the frame.
+ * Any other piece comes back untouched.
+ */
+function finishDoorFrame(doc: StudioDocument, boxes: Box3D[], xs: number[], t: number, D: number): void {
+  const di = doorColumnIndex(doc);
+  if (di < 0) return;
+  const col = doc.columns[di];
+  const [cell] = col.cells;
+  if (!cell.frontSpec?.inset) return;
+  const faces = cellFaces(col, cell);
+  if (!faces.left || !faces.right || !faces.top) return;
+
+  for (let i = 0; i < boxes.length; i += 1) {
+    const b = boxes[i];
+    if (b.role === "deck" && b.meta?.column === di) boxes[i] = { ...b, color: ROLE_COLORS.side };
+  }
+
+  const leafT = frontT(cell, t);
+  const depth = D - leafT;
+  if (depth < 0.01) return; // the leaf fills the wall: no room for a stop
+  const clearH = cellH(cell) - t;
+  const x0 = xs[di] + t / 2;
+  const x1 = xs[di + 1] - t / 2;
+  const z = leafT + depth / 2;
+  const strip = (n: number, tag: string, pos: [number, number, number], size: [number, number, number]) =>
+    boxes.push({
+      id: `door-stop-${di}-${tag}`,
+      key: `${col.id}/${cell.id}/door-stop/${n}`,
+      role: "door-stop",
+      pos,
+      size,
+      color: ROLE_COLORS["door-stop"],
+      meta: { column: di, cell: 0 },
+    });
+  strip(0, "l", [x0 + t / 2, clearH / 2, z], [t, clearH, depth]);
+  strip(1, "r", [x1 - t / 2, clearH / 2, z], [t, clearH, depth]);
+  strip(2, "head", [(x0 + x1) / 2, clearH - t / 2, z], [Math.max(0.01, x1 - x0 - 2 * t), t, depth]);
 }
 
 /** Roles a top board may shorten: upright boards that would otherwise poke through it. */
@@ -1516,12 +1578,15 @@ function applySpans(
     const to = doc.columns.findIndex((c) => c.id === span.toColumnId);
     const a = from < 0 ? 0 : from;
     const b = to < 0 ? last : Math.max(a, to);
-    return {
-      x0: xs[a] - t / 2,
-      x1: xs[b + 1] + t / 2,
-      H: Math.max(...colTop.slice(a, b + 1)),
-    };
+    return rangeOfColumns(a, b);
   };
+  const rangeOfColumns = (a: number, b: number) => ({
+    x0: xs[a] - t / 2,
+    x1: xs[b + 1] + t / 2,
+    H: Math.max(...colTop.slice(a, b + 1)),
+  });
+  // A casing belongs to the door: columns added beside it never stretch it.
+  const door = doorColumnIndex(doc);
   const lo = (b: Box3D, a: 0 | 1 | 2) => b.pos[a] - b.size[a] / 2;
   const hi = (b: Box3D, a: 0 | 1 | 2) => b.pos[a] + b.size[a] / 2;
   const upright = (b: Box3D) => !b.rotation || b.rotation.every((r) => r === 0);
@@ -1560,7 +1625,17 @@ function applySpans(
 
   for (const span of spans) {
     if (span.kind !== "trim") continue;
-    const { x0, x1, H } = rangeOf(span);
+    const whole = span.fromColumnId == null && span.toColumnId == null;
+    const onDoor = whole && door >= 0;
+    let { x0, x1, H } = onDoor ? rangeOfColumns(door, door) : rangeOf(span);
+    if (onDoor) {
+      // The casing lies over the edge of the inner frame and ends at the clear
+      // opening, so from the front the frame is covered: only the casing shows.
+      const faces = cellFaces(doc.columns[door], doc.columns[door].cells[0]);
+      if (faces.left) x0 += t;
+      if (faces.right) x1 -= t;
+      if (faces.top) H -= t;
+    }
     const w = Math.max(0.01, cm(span.height ?? SPAN_DEFAULTS.trimWidth));
     const T = Math.max(0.003, mm(span.thickness ?? SPAN_DEFAULTS.trimThickness));
     const planes = span.sides === 2 ? [-T / 2, D + T / 2] : [-T / 2];
@@ -1572,7 +1647,7 @@ function applySpans(
           role: "fixed-panel",
           pos,
           size,
-          color: ROLE_COLORS["fixed-panel"],
+          color: CASING_COLOR,
         });
       board("leg-l", [x0 - w / 2, H / 2, z], [w, H, T]);
       board("leg-r", [x1 + w / 2, H / 2, z], [w, H, T]);

@@ -9,6 +9,7 @@ import test from "node:test";
 import { computeDespiece, type DespieceResult } from "@/lib/studio/despiece";
 import { findUnsupportedBoards } from "@/lib/studio/checks";
 import {
+  addColumn,
   columnRuns,
   hasTurns,
   isValidStudioTitle,
@@ -17,6 +18,7 @@ import {
   removeWideFront,
   runDepthCm,
   runWidthCm,
+  setBoardsRemoved,
   setPlanShape,
   setRunDepth,
   setRunWidth,
@@ -41,7 +43,14 @@ import {
 } from "@/lib/studio/geometry";
 import { migrateStudioDocument } from "@/lib/studio/migrate";
 import { buildStudioPreview } from "@/lib/studio/preview";
-import { applyStarter } from "@/lib/studio/starters";
+import { casingParts, doorFrameParts } from "@/lib/studio/doorParts";
+import {
+  applyStarter,
+  columnStarter,
+  hasDoorFrame,
+  isDoorPiece,
+  setDoorFrame,
+} from "@/lib/studio/starters";
 
 import { GRID_FIXTURES } from "./fixtures";
 import { expectGolden } from "./golden";
@@ -243,11 +252,86 @@ test("starters: desk, door and column are one tap and plain blocks", () => {
   assert.deepEqual(triple(assemblyBounds(buildAssembly(desk)).size), [1.4, 0.75, 0.7]);
   assert.deepEqual(cut(desk), ["vertical-side 70x72.5x1.8 q2", "fixed-panel 70x140x2.5 q1"]);
 
-  // An 82.5 x 203 cm leaf, 40 mm thick, minus the 3 mm reveal.
-  assert.deepEqual(cut(applyStarter(blank(), "door")), ["door 82.2x202.7x4 q1"]);
+  // A room door: the inner frame (two legs and a head, as deep as the wall),
+  // an 82.5 x 203 cm leaf, 40 mm thick, minus the 3 mm reveal, and the casing
+  // on both faces of the wall.
+  const door = applyStarter(blank(), "door");
+  assert.deepEqual(cut(door), [
+    "vertical-side 10x204.8x1.8 q2",
+    "horizontal-deck 10x82.5x1.8 q1",
+    "door 82.2x202.7x4 q1",
+    // The stop the leaf closes against: two legs and a head inside the frame,
+    // from behind the 4 cm leaf to the back edge of the 10 cm frame.
+    "fixed-panel 6x203x1.8 q2",
+    "fixed-panel 6x78.9x1.8 q1",
+    // The casing lies over the frame and ends at the clear opening.
+    "fixed-panel 7x203x1.2 q4",
+    "fixed-panel 96.5x7x1.2 q2",
+  ]);
+  assert.ok(isDoorPiece(door) && hasDoorFrame(door));
+  // Seen from the front the casing covers the edge of the frame: only the casing shows.
+  const built = buildAssembly(door, "closed");
+  const frontCasing = built.filter((b) => b.key?.startsWith("span/") && b.pos[2] < 0);
+  for (const leg of built.filter((b) => b.role === "side")) {
+    assert.ok(frontCasing.some((c) => lo(c, 0) <= lo(leg, 0) + 1e-9 && hi(c, 0) >= hi(leg, 0) - 1e-9));
+  }
+  // The casing has a color of its own: not the leaf's, not the frame's.
+  const casingColors = new Set(built.filter((b) => b.key?.startsWith("span/")).map((b) => b.color));
+  assert.equal(casingColors.size, 1);
+  for (const b of built.filter((x) => x.role === "door" || x.role === "side" || x.role === "door-stop")) {
+    assert.ok(!casingColors.has(b.color));
+  }
+  // Leaf, frame, stop and casing: four parts, four colors.
+  const colorOf = (role: string) => built.find((b) => b.role === role)!.color;
+  assert.equal(new Set([colorOf("door"), colorOf("side"), colorOf("door-stop"), ...casingColors]).size, 4);
+  const headBoard = built.find((b) => b.role === "deck")!;
+  assert.ok(frontCasing.some((c) => lo(c, 1) <= lo(headBoard, 1) + 1e-9 && hi(c, 1) >= hi(headBoard, 1) - 1e-9));
+  // The frame reads as one piece: its head has the color of its legs.
+  const frame = buildAssembly(door).filter((b) => b.role === "side" || b.role === "deck");
+  assert.equal(new Set(frame.map((b) => b.color)).size, 1);
+  // The stop starts right behind the leaf and ends flush with the back edge of the frame.
+  const stops = buildAssembly(door, "closed").filter((b) => b.role === "door-stop");
+  assert.equal(stops.length, 3);
+  for (const b of stops) assert.ok(near(lo(b, 2), 0.04) && near(hi(b, 2), 0.1));
+
+  // A column added beside the door: the door stays a door, and both frames stay on it.
+  const beside = addColumn(door);
+  assert.ok(isDoorPiece(beside) && hasDoorFrame(beside));
+  const casing = (d: typeof door) => cut(d).filter((row) => row.startsWith("fixed-panel"));
+  assert.deepEqual(casing(beside), casing(door));
+
+  // One part of a frame can be hidden; the rest of the frame stays.
+  const span = door.spans![0];
+  const leftLeg = casingParts(door, span.id).find((part) => part.id === "left")!;
+  assert.equal(leftLeg.keys.length, 2, "one board per wall face");
+  const noLeft = setBoardsRemoved(door, leftLeg.keys, true);
+  assert.ok(cut(noLeft).includes("fixed-panel 7x203x1.2 q2"));
+  assert.deepEqual(cut(setBoardsRemoved(noLeft, leftLeg.keys, false)), cut(door));
+  assert.deepEqual(doorFrameParts(door).map((part) => [part.id, part.keys.length]), [
+    ["left", 1], ["head", 1], ["right", 1], ["stop", 3],
+  ]);
+  const noStop = setBoardsRemoved(door, doorFrameParts(door).find((part) => part.id === "stop")!.keys, true);
+  assert.ok(hasDoorFrame(noStop));
+  assert.ok(!cut(noStop).some((row) => row.startsWith("fixed-panel 6x")));
+  // The leaf hangs inside the frame: it never stands proud of the wall.
+  const leaf = buildAssembly(door, "closed").find((b) => b.role === "door");
+  assert.ok(leaf && near(lo(leaf, 2), 0));
+
+  // Taking the frame off and putting it back never recuts the leaf.
+  const bare = setDoorFrame(door, false);
+  assert.ok(isDoorPiece(bare) && !hasDoorFrame(bare));
+  assert.equal(doorFrameParts(bare).find((part) => part.id === "stop"), undefined);
+  assert.deepEqual(cut(bare), ["door 82.2x202.7x4 q1", "fixed-panel 7x203x1.2 q4", "fixed-panel 96.5x7x1.2 q2"]);
+  assert.deepEqual(cut(setDoorFrame(bare, true)), cut(door));
+
+  // A cabinet or a desk is not a door: the frame chips are not offered there.
+  assert.ok(!isDoorPiece(desk));
+  assert.ok(!isDoorPiece(applyStarter(blank(), "cabinet")));
+  assert.equal(setDoorFrame(desk, true), desk);
 
   // Cladding around a 30 x 30 cm pillar: clear space inside is exactly 30 cm wide.
-  const column = applyStarter(blank(), "column");
+  // No longer a starting point; old Column projects still open through it.
+  const column = columnStarter(blank());
   const sides = buildAssembly(column).filter((b) => b.role === "side");
   assert.equal(sides.length, 2);
   assert.ok(near(Math.max(...sides.map((b) => lo(b, 0))) - Math.min(...sides.map((b) => hi(b, 0))), 0.3));

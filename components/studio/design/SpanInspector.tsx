@@ -3,14 +3,16 @@
 import { Check, Trash2 } from "lucide-react";
 
 import { SPAN_DEFAULTS, spanOf, type SpanKind } from "@/lib/studio/document";
+import { casingParts } from "@/lib/studio/doorParts";
 import { useStudioStore } from "@/store/studioStore";
 
+import { FrameParts } from "./FrameParts";
 import { MeasureTile } from "./MeasureTile";
 
 export const SPAN_LABELS: Record<SpanKind, { label: string; hint: string }> = {
   top: { label: "Tapa", hint: "Un tablero corrido encima de todo el mueble (escritorio, mesón)" },
   plinth: { label: "Zócalo", hint: "Levanta el mueble y agrega un zócalo al frente" },
-  trim: { label: "Marco", hint: "Marco alrededor del frente (tapa marco de puerta)" },
+  trim: { label: "Tapa marco", hint: "Marco exterior: la moldura sobre la pared, alrededor de la puerta" },
 };
 
 /**
@@ -96,6 +98,9 @@ export function SpanInspector({ kind }: { kind: SpanKind }) {
           </button>
         </div>
       )}
+
+      {/* Hide one leg or the head: a door against a side wall, a door under a beam. */}
+      {kind === "trim" && <FrameParts parts={casingParts(doc, span.id)} testId="casing-part" />}
 
       <div className="grid grid-cols-2 gap-2">
         <button

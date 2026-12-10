@@ -94,6 +94,7 @@ function rawFromBox(box: Box3D): RawPanel | null {
     "hanging-rail": "horizontal-deck", // structural bar appears in cutlist as a horizontal panel
     "divider-panel": "vertical-side",  // vertical divider appears as a side panel
     "fixed-panel": "fixed-panel",
+    "door-stop": "fixed-panel",
     top: "fixed-panel",
     // "hanging-bar" intentionally omitted — metal rod, not a cut panel
   };
@@ -102,6 +103,17 @@ function rawFromBox(box: Box3D): RawPanel | null {
   if (box.role === "top") {
     // Laid flat: largo along the piece, ancho = depth.
     return { role: "fixed-panel", orientation: "horizontal-xz", width: toCm(sz), height: toCm(sx), thickness: toCm(sy) };
+  }
+  if (box.role === "door-stop") {
+    // A strip: largo along the frame, ancho = how deep it sits, thickness across.
+    const upright = sy > sx;
+    return {
+      role: "fixed-panel",
+      orientation: upright ? "vertical-yz" : "horizontal-xz",
+      width: toCm(sz),
+      height: toCm(upright ? sy : sx),
+      thickness: toCm(upright ? sx : sy),
+    };
   }
   if (r === "vertical-side") {
     return { role: r, orientation: "vertical-yz", width: toCm(sz), height: toCm(sy), thickness: toCm(sx) };

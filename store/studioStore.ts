@@ -8,7 +8,11 @@ import {
   type StudioDocRecord,
 } from "@/lib/api/client";
 import { migrateStudioDocument } from "@/lib/studio/migrate";
-import { applyStarter as applyStarterMut, type StarterKind } from "@/lib/studio/starters";
+import {
+  applyStarter as applyStarterMut,
+  setDoorFrame as setDoorFrameMut,
+  type StarterKind,
+} from "@/lib/studio/starters";
 import type { PanelRoleStudio } from "@/lib/studio/despiece";
 import {
   setGroupMaterial as setGroupMaterialMut,
@@ -29,6 +33,7 @@ import {
   setGlobals as setGlobalsMut,
   setSubGrid as setSubGridMut,
   toggleCellActive as toggleCellActiveMut,
+  setBoardsRemoved as setBoardsRemovedMut,
   toggleRemovedBoard as toggleRemovedBoardMut,
   setCellsFace as setCellsFaceMut,
   toggleSpan as toggleSpanMut,
@@ -100,6 +105,8 @@ interface StudioState {
   setShowMeasures: (show: boolean) => void;
   /** Fill the empty piece with a one-tap starting point. */
   applyStarter: (kind: StarterKind) => void;
+  /** Door pieces: put the inner frame on, or take it off. */
+  setDoorFrame: (on: boolean) => void;
   setTitle: (title: string) => void;
 
 
@@ -132,6 +139,8 @@ interface StudioState {
   toggleCellActive: (cellId: string) => void;
   /** Remove one generated board (Box3D.key), or put it back. */
   toggleRemovedBoard: (key: string) => void;
+  /** Hide the given boards, or bring them back, in one step. */
+  setBoardsRemoved: (keys: string[], removed: boolean) => void;
   /** Switch one carcass board of the selected blocks on or off. */
   setSelectionFace: (face: CellFace, on: boolean) => void;
   /** Add or remove the top, plinth or trim that runs across the piece. */
@@ -265,6 +274,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }
     set({ showMeasures });
   },
+  setDoorFrame: (on) => set((s) => ({ doc: setDoorFrameMut(s.doc, on) })),
   applyStarter: (kind) =>
     set((s) => ({ doc: applyStarterMut(s.doc, kind), selection: [], activeSpan: null, activeRun: null })),
   setTitle: (title) =>
@@ -343,6 +353,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set((s) => ({ doc: { ...s.doc, optimization, updatedAt: Date.now() } })),
   toggleCellActive: (cellId) =>
     set((s) => ({ doc: toggleCellActiveMut(s.doc, cellId) })),
+  setBoardsRemoved: (keys, removed) =>
+    set((s) => ({ doc: setBoardsRemovedMut(s.doc, keys, removed) })),
   toggleRemovedBoard: (key) =>
     set((s) => ({ doc: toggleRemovedBoardMut(s.doc, key) })),
   setSelectionFace: (face, on) =>

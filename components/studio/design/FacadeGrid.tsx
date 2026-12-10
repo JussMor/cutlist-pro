@@ -12,12 +12,16 @@ import {
   Plus,
   RectangleVertical,
   Table2,
+  Trash2,
   Unlink,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 import {
   cellFront,
+  doorColumnIndex,
   MAX_MODULE_HEIGHT_CM,
   SPAN_DEFAULTS,
   spanOf,
@@ -26,11 +30,13 @@ import {
   wideNeighbor,
 } from "@/lib/studio/document";
 import type { CellFace, SpanKind, StudioCell, StudioColumn, WideFrontRow } from "@/lib/studio/document";
+import { casingParts, doorFrameParts } from "@/lib/studio/doorParts";
 import { cn } from "@/lib/utils";
-import type { StarterKind } from "@/lib/studio/starters";
+import { hasDoorFrame, type StarterKind } from "@/lib/studio/starters";
 import { useStudioStore } from "@/store/studioStore";
 
 import { AddAffordance } from "./AddAffordance";
+import { FrameParts } from "./FrameParts";
 import { cellPx, DECK_PX, useFacadePalette, GridCell } from "./GridCell";
 import { SPAN_LABELS } from "./SpanInspector";
 
@@ -123,7 +129,6 @@ const sideOff = (col: StudioColumn, face: "left" | "right") =>
 const STARTERS: { kind: StarterKind; label: string; Icon: typeof Link }[] = [
   { kind: "desk", label: "Escritorio", Icon: Table2 },
   { kind: "door", label: "Puerta", Icon: DoorClosed },
-  { kind: "column", label: "Columna", Icon: RectangleVertical },
 ];
 
 const SPAN_ICONS: Record<SpanKind, typeof Link> = { top: PanelTop, plinth: PanelBottom, trim: Frame };
@@ -187,6 +192,7 @@ export function FacadeGrid() {
   const toggleSpanningFront = useStudioStore((s) => s.toggleSpanningFront);
   const toggleSubGridCell = useStudioStore((s) => s.toggleSubGridCell);
   const toggleSpan = useStudioStore((s) => s.toggleSpan);
+  const setDoorFrame = useStudioStore((s) => s.setDoorFrame);
   const selectSpan = useStudioStore((s) => s.selectSpan);
   const activeSpan = useStudioStore((s) => s.activeSpan);
 
@@ -194,6 +200,26 @@ export function FacadeGrid() {
   const plinth = spanOf(doc, "plinth");
   const trim = spanOf(doc, "trim");
   const plinthCm = plinth ? (plinth.height ?? SPAN_DEFAULTS.plinthHeight) : 0;
+  // The frames belong to a door. A board already on the piece keeps its chip,
+  // so nothing saved is left without a way to change or remove it.
+  const doorIndex = doorColumnIndex(doc);
+  const isDoor = doorIndex >= 0;
+  const doorFrame = isDoor && hasDoorFrame(doc);
+  const showTrim = isDoor || trim != null;
+  // The casing stays around the door, however many columns stand beside it.
+  const trimOnDoor = trim != null && isDoor && trim.fromColumnId == null && trim.toColumnId == null;
+  const frameParts = useMemo(() => (doorFrame ? doorFrameParts(doc) : []), [doc, doorFrame]);
+  // A hidden leg or head of the casing is not drawn.
+  const trimHidden = useMemo(() => {
+    const gone = new Set(doc.globals.removedBoards ?? []);
+    const hidden = new Set<string>();
+    if (trim && gone.size > 0) {
+      for (const part of casingParts(doc, trim.id)) {
+        if (part.keys.every((k) => gone.has(k))) hidden.add(part.id);
+      }
+    }
+    return hidden;
+  }, [doc, trim]);
 
   const { rootRef, scale } = useFitScale(doc.columns, plinthCm);
   const pal = useFacadePalette();
@@ -219,6 +245,14 @@ export function FacadeGrid() {
   const trimCm = trim ? (trim.height ?? SPAN_DEFAULTS.trimWidth) : 0;
   const trimPx = Math.max(5, Math.round(trimCm * scale));
   const openOutline = "outline-2 outline-offset-2 outline-white";
+  const trimBorders = {
+    borderStyle: "solid",
+    borderTopWidth: trimHidden.has("head") ? 0 : trimPx,
+    borderLeftWidth: trimHidden.has("left") ? 0 : trimPx,
+    borderRightWidth: trimHidden.has("right") ? 0 : trimPx,
+    borderBottomWidth: 0,
+    borderColor: activeSpan === "trim" ? "#ffffffb3" : `${pal.frame}66`,
+  } as const;
 
   if (doc.columns.length === 0) {
     return (
@@ -266,20 +300,76 @@ export function FacadeGrid() {
       onClick={clearSelection}
     >
       <div className="flex flex-col items-center gap-3">
-      <div className="flex items-center gap-2" role="group" aria-label="Encima y alrededor del mueble">
+      {(top || isDoor || showTrim) && (
+      <div className="flex items-center gap-2" role="group" aria-label={isDoor ? "Marcos de la puerta" : "Encima y alrededor del mueble"}>
+        {top && (
         <SpanChip
           kind="top"
-          value={top ? `${topMm} mm` : undefined}
+          value={`${topMm} mm`}
           open={activeSpan === "top"}
           onClick={() => openSpan("top")}
         />
+        )}
+        {isDoor && !doorFrame && (
+          <button
+            type="button"
+            title="Marco interior: los dos parantes, el cabezal y el batiente donde cierra la hoja"
+            aria-label="Agregar marco"
+            data-testid="door-frame"
+            onClick={(e) => {
+              e.stopPropagation();
+              setDoorFrame(true);
+            }}
+            className="relative flex h-9 items-center gap-1.5 rounded-full border border-dashed border-[#4a4744] px-3.5 text-sm font-medium text-[#a8a39d] transition-colors before:absolute before:-inset-x-1 before:-inset-y-1 hover:border-[#ffb800] hover:text-[#ffb800] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
+          >
+            <Plus className="size-4" />
+            Marco
+          </button>
+        )}
+        {isDoor && doorFrame && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                title="Marco interior: los dos parantes, el cabezal y el batiente donde cierra la hoja"
+                aria-label={`Marco, ${doc.globals.depth} cm de fondo. Ver sus partes`}
+                data-testid="door-frame"
+                onClick={(e) => e.stopPropagation()}
+                className="relative flex h-9 items-center gap-1.5 rounded-full bg-[#ffb800]/15 px-3.5 text-sm font-medium text-[#ffb800] transition-colors before:absolute before:-inset-x-1 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800] data-[state=open]:outline-2 data-[state=open]:outline-offset-2 data-[state=open]:outline-white"
+              >
+                <RectangleVertical className="size-4" />
+                Marco
+                <span className="font-normal tabular-nums opacity-80">{doc.globals.depth} cm</span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="center"
+              className="w-[min(92vw,20rem)] space-y-1.5 rounded-2xl p-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <FrameParts parts={frameParts} testId="frame-part" />
+              <button
+                type="button"
+                data-testid="door-frame-remove"
+                onClick={() => setDoorFrame(false)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[#161514] text-sm font-medium text-[#e8a9a2] transition-colors hover:bg-[#3a1512] focus-visible:outline-2 focus-visible:outline-[#ffb800]"
+              >
+                <Trash2 className="size-4" />
+                Quitar marco
+              </button>
+            </PopoverContent>
+          </Popover>
+        )}
+        {showTrim && (
         <SpanChip
           kind="trim"
           value={trim ? `${trimCm} cm` : undefined}
           open={activeSpan === "trim"}
           onClick={() => openSpan("trim")}
         />
+        )}
       </div>
+      )}
       <div className="flex items-end">
       <AddAffordance
         title="Agregar columna al inicio"
@@ -363,6 +453,22 @@ export function FacadeGrid() {
                 borderRight: ownsRight ? (rightOff ? noUpright : upright) : undefined,
               }}
             >
+              {/* Casing of the door: drawn on its own column, outside the uprights. */}
+              {trimOnDoor && ci === doorIndex && (
+                <div
+                  aria-hidden
+                  data-testid="facade-span-trim"
+                  className="pointer-events-none absolute"
+                  style={{
+                    // Over the frame, up to the clear opening; around the leaf when there is no frame.
+                    top: doorFrame ? DECK_PX - trimPx : -trimPx,
+                    bottom: 0,
+                    left: doorFrame ? -trimPx : -(trimPx + UPRIGHT_PX),
+                    right: doorFrame ? -trimPx : -(trimPx + UPRIGHT_PX),
+                    ...trimBorders,
+                  }}
+                />
+              )}
               {/* Floor deck (first child = bottom in a reversed column) */}
               <div
                 style={{
@@ -817,8 +923,8 @@ export function FacadeGrid() {
           }}
         />
       )}
-      {/* ── Frame: two legs and a head around the front ── */}
-      {trim && (
+      {/* ── Casing of a piece without a door: two legs and a head around the front ── */}
+      {trim && !trimOnDoor && (
         <div
           aria-hidden
           data-testid="facade-span-trim"
@@ -828,9 +934,7 @@ export function FacadeGrid() {
             bottom: FOOTER_PX + COLUMN_GAP_PX,
             left: -trimPx,
             right: -trimPx,
-            borderTop: `${trimPx}px solid`,
-            borderInline: `${trimPx}px solid`,
-            borderColor: activeSpan === "trim" ? "#ffffffb3" : `${pal.frame}66`,
+            ...trimBorders,
           }}
         />
       )}
@@ -842,14 +946,17 @@ export function FacadeGrid() {
         className="mb-[88px] ml-4"
       />
       </div>
+      {/* The plinth is no longer offered. One already on a piece keeps its chip. */}
+      {plinth && (
       <div className="flex items-center gap-2" role="group" aria-label="Debajo del mueble">
         <SpanChip
           kind="plinth"
-          value={plinth ? `${plinthCm} cm` : undefined}
+          value={`${plinthCm} cm`}
           open={activeSpan === "plinth"}
           onClick={() => openSpan("plinth")}
         />
       </div>
+      )}
       </div>
     </div>
   );
