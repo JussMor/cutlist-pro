@@ -24,7 +24,7 @@ import {
   wideFrontRows,
   type StudioDocument,
 } from "@/lib/studio/document";
-import { blockLeafWidths, buildAssembly, planAssembly, type Box3D } from "@/lib/studio/geometry";
+import { assemblyBounds, blockLeafWidths, buildAssembly, expandAssembly, planAssembly, type Box3D } from "@/lib/studio/geometry";
 import { applyStarter } from "@/lib/studio/starters";
 
 const blank = (): StudioDocument => createStudioDocument("kitchen");
@@ -80,7 +80,8 @@ test("Cocina: + beside repeats the module; beside a desk it stays a pedestal", (
   assert.deepEqual(desk.columns[1].cells.map((c) => [c.interior, c.drawerCount]), [["drawer", 3]]);
 });
 
-test("U kitchen of the photo, built with the same steps as in the editor", () => {
+/** The U kitchen of the owner's photo, built with the same steps as in the editor. */
+function uKitchen(): StudioDocument {
   // Cocina, then "+" eight times: nine modules.
   let doc = applyStarter(blank(), "kitchen");
   for (let i = 0; i < 8; i += 1) doc = addColumn(doc);
@@ -100,7 +101,13 @@ test("U kitchen of the photo, built with the same steps as in the editor", () =>
   doc = toggleColumnTurn(doc, col(7).id);
   doc = updateColumnWidth(doc, [col(7).id], 80);
   doc = updateCells(doc, [cell(7, 0)], { front: "double" });
-  doc = deleteCells(doc, [cell(7, 1), cell(7, 2), cell(8, 1), cell(8, 2)]);
+  return deleteCells(doc, [cell(7, 1), cell(7, 2), cell(8, 1), cell(8, 2)]);
+}
+
+test("U kitchen of the photo, built with the same steps as in the editor", () => {
+  const doc = uKitchen();
+  const col = (i: number) => doc.columns[i];
+  const cell = (i: number, row: number) => col(i).cells[row].id;
 
   assert.equal(planShape(doc), "u", "two corners are a U, however long the sides");
   assert.equal(findUnsupportedBoards(doc).length, 0);
@@ -194,4 +201,63 @@ test("Cocina: an upper cabinet, a block with its own depth, takes doors split wh
 
   const first = setWideFront(three, wideFrontRows(three)[0].front.id, { first: 40 });
   assert.deepEqual(blockLeafWidths(first, upper.id), [40, 24.1, 24.1]);
+});
+
+test("exploded view: boards leave from one reference and never cross, at the end or on the way", () => {
+  // The space a board takes in the room; a quarter turn swaps width and depth.
+  const space = (b: Box3D) => {
+    const turned = Math.abs(Math.round((b.yaw ?? 0) / (Math.PI / 2))) % 2 === 1;
+    const size = turned ? [b.size[2], b.size[1], b.size[0]] : b.size;
+    return [0, 1, 2].map((a) => [b.pos[a] - size[a] / 2, b.pos[a] + size[a] / 2]);
+  };
+  // Pairs of boards that run into each other by more than a millimeter.
+  const crossing = (boxes: Box3D[]) => {
+    const spaces = boxes.map(space);
+    const pairs: string[] = [];
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        if ([0, 1, 2].every((a) => spaces[i][a][0] < spaces[j][a][1] - 0.001 && spaces[j][a][0] < spaces[i][a][1] - 0.001)) {
+          pairs.push(`${boxes[i].id} x ${boxes[j].id}`);
+        }
+      }
+    }
+    return pairs;
+  };
+
+  const doc = uKitchen();
+  const built = planAssembly(doc, buildAssembly(doc, "closed"));
+  const as = crossing(built);
+  for (const factor of [0.25, 0.5, 1]) {
+    const apart = expandAssembly(built, factor);
+    assert.deepEqual(crossing(apart).filter((pair) => !as.includes(pair)), [], `no new crossing at ${factor}`);
+  }
+  const apart = expandAssembly(built);
+  // Drawers aside (their boards travel together), nothing touches anything.
+  const loose = apart.filter((b) => !b.role.startsWith("drawer"));
+  assert.deepEqual(crossing(loose), []);
+
+  // The reference: the middle of the piece, on the floor.
+  const before = assemblyBounds(built);
+  const after = assemblyBounds(apart);
+  assert.ok(after.min[1] >= before.min[1], "nothing goes under the floor");
+  assert.ok(after.size.every((v, a) => v > before.size[a]), "bigger on every axis");
+  for (const [i, b] of built.entries()) {
+    if (b.role.startsWith("drawer")) continue;
+    // Each board moves along the line from the reference through its own middle.
+    const ref = [before.center[0], before.min[1], before.center[2]];
+    const ratio = [0.5, 0.4, 0.5];
+    for (const a of [0, 1, 2]) {
+      assert.ok(Math.abs(apart[i].pos[a] - b.pos[a] - (b.pos[a] - ref[a]) * ratio[a]) < 1e-9, `${b.id} axis ${a}`);
+    }
+  }
+  // A drawer keeps its shape: its boards move by one and the same step.
+  const first = built.find((b) => b.role.startsWith("drawer"))!;
+  const same = (b: Box3D) =>
+    b.role.startsWith("drawer") && (["run", "column", "cell", "drawer"] as const).every((k) => b.meta?.[k] === first.meta?.[k]);
+  const drawer = built.map((b, i) => [b, apart[i]] as const).filter(([b]) => same(b));
+  assert.ok(drawer.length >= 4);
+  const step = (pair: readonly [Box3D, Box3D]) => [0, 1, 2].map((a) => Math.round((pair[1].pos[a] - pair[0].pos[a]) * 1e6));
+  for (const pair of drawer) assert.deepEqual(step(pair), step(drawer[0]));
+  // As built comes back untouched.
+  assert.deepEqual(expandAssembly(built, 0).map((b) => b.pos), built.map((b) => b.pos));
 });

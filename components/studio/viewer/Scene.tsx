@@ -128,9 +128,10 @@ export default function Scene({
     const all = buildAssembly(doc, mode === "open" ? "open" : "closed");
     // Removed boards stay visible (ghosted) only in the exploded view, where
     // they can be put back; the assembled views show the piece as built.
-    const laid = mode === "expanded" ? expandAssembly(all) : withoutRemovedBoards(doc, all);
     // Runs after a corner are built unfolded; place them around the corner here.
-    return planAssembly(doc, laid).map(mirrorForView);
+    const placed = planAssembly(doc, mode === "expanded" ? all : withoutRemovedBoards(doc, all));
+    // The piece comes apart as it stands in the room, corners included.
+    return (mode === "expanded" ? expandAssembly(placed) : placed).map(mirrorForView);
   }, [doc, mode]);
 
   // Boards that rest on nothing are drawn in red.

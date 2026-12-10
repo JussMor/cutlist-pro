@@ -2048,93 +2048,52 @@ export function assemblyBounds(boxes: Box3D[]): Bounds {
 
 const isDrawer = (b: Box3D): boolean => b.role.startsWith("drawer");
 const drawerKey = (b: Box3D): string =>
-  `${b.meta?.column ?? 0}-${b.meta?.cell ?? 0}-${b.meta?.drawer ?? 0}`;
+  `${b.meta?.run ?? 0}-${b.meta?.column ?? 0}-${b.meta?.cell ?? 0}-${b.meta?.drawer ?? 0}`;
 
-const isSide = (b: Box3D): boolean => b.role === "side";
-
-/** Largest extent along `axis` over the boxes matched by `pick` (0 if none). */
-function maxExtent(
-  boxes: Box3D[],
-  pick: (b: Box3D) => boolean,
-  axis: 0 | 1 | 2,
-): number {
-  let m = 0;
-  for (const b of boxes) if (pick(b)) m = Math.max(m, b.size[axis]);
-  return m;
-}
-
-interface ExpandCtx {
-  center: [number, number, number];
-  D: number;
-  R: number;
-  drawerOffsetZ: Map<string, number>;
-}
-
-function expandedOffset(box: Box3D, ctx: ExpandCtx): [number, number, number] {
-  const { center: C, D, R } = ctx;
-  const z = box.pos[2];
-
-  if (isDrawer(box)) {
-    const dz = ctx.drawerOffsetZ.get(drawerKey(box)) ?? -D * 0.65 - z;
-    return [0, 0, dz];
-  }
-
-  switch (box.role) {
-    case "door":
-      return [0, 0, -D * 0.85 - z];
-    case "side": {
-      if (!box.meta?.side) return [0, 0, 0];
-      const sx = box.meta.side === "left" ? -1 : 1;
-      return [sx * R * 0.18, 0, 0];
-    }
-    case "back":
-      return [0, 0, D * 0.6];
-    case "deck":
-    case "shelf":
-      return [0, 0, C[2] - z];
-    default:
-      return [0, 0, 0];
-  }
-}
-
-// Extra vertical gap added between stacked modules in expanded view
-const MODULE_EXPAND_GAP = 0.30; // 30 cm
+/** How far apart the boards stand in the exploded view: 1 is the piece as built. */
+const EXPLODE_PLAN = 1.5; // across and in depth
+const EXPLODE_UP = 1.4;
 
 /**
- * Gentle exploded layout for inspection. Covering parts pull toward the viewer;
- * structural parts stay near their assembled positions. Drawers translate as
- * rigid units. When there are multiple stacked modules, each module above the
- * first is lifted by MODULE_EXPAND_GAP so they read as separate carcasses.
+ * Exploded layout for inspection. Every board moves straight away from one
+ * reference point, the middle of the piece on the floor, and its distance to
+ * that point grows by the same ratio for all of them. Boards that stood apart
+ * on one axis stand farther apart on that axis, so no two boards cross, at
+ * the end or on the way there (`factor` runs from 0, as built, to 1). Nothing
+ * goes under the floor. A drawer moves as one box.
+ *
+ * Works on the piece as it stands in the room: for a piece with corners, call
+ * it after planAssembly, so its sides move away from each other too.
  */
 export function expandAssembly(boxes: Box3D[], factor = 1): Box3D[] {
-  const { center, size } = assemblyBounds(boxes);
-  const D = Math.max(maxExtent(boxes, isSide, 2), size[2] * 0.8, 0.1);
-  const R = Math.max(size[0], size[1], 0.3);
+  if (boxes.length === 0) return boxes;
+  const { center, min } = assemblyBounds(boxes);
+  const ref = [center[0], min[1], center[2]];
+  const grow = [
+    (EXPLODE_PLAN - 1) * factor,
+    (EXPLODE_UP - 1) * factor,
+    (EXPLODE_PLAN - 1) * factor,
+  ];
 
-  const doorPlane = -0.85 * D;
-  const drawerRearZ = new Map<string, number>();
-  for (const b of boxes) {
-    if (!isDrawer(b)) continue;
-    const k = drawerKey(b);
-    const rear = b.pos[2] + b.size[2] / 2;
-    drawerRearZ.set(k, Math.max(drawerRearZ.get(k) ?? -Infinity, rear));
+  // The middle of each drawer: its five boards follow it together.
+  const drawers = new Map<string, Box3D[]>();
+  for (const box of boxes) {
+    if (!isDrawer(box)) continue;
+    const list = drawers.get(drawerKey(box)) ?? [];
+    list.push(box);
+    drawers.set(drawerKey(box), list);
   }
-  const drawerOffsetZ = new Map<string, number>();
-  for (const [k, rear] of drawerRearZ) drawerOffsetZ.set(k, doorPlane - rear);
-
-  const ctx: ExpandCtx = { center, D, R, drawerOffsetZ };
+  const drawerCenter = new Map<string, [number, number, number]>();
+  for (const [key, parts] of drawers) drawerCenter.set(key, assemblyBounds(parts).center);
 
   return boxes.map((box) => {
-    const [dx, dy, dz] = expandedOffset(box, ctx);
-    // Lift each stacked module above module 0 by MODULE_EXPAND_GAP so
-    // the two carcasses visually separate in the exploded view.
-    const moduleGap = (box.meta?.module ?? 0) * MODULE_EXPAND_GAP * factor;
+    const from = isDrawer(box) ? drawerCenter.get(drawerKey(box))! : box.pos;
     return {
       ...box,
       pos: [
-        box.pos[0] + dx * factor,
-        box.pos[1] + dy * factor + moduleGap,
-        box.pos[2] + dz * factor,
+        box.pos[0] + (from[0] - ref[0]) * grow[0],
+        box.pos[1] + (from[1] - ref[1]) * grow[1],
+        box.pos[2] + (from[2] - ref[2]) * grow[2],
       ],
     };
   });

@@ -481,6 +481,29 @@ Limits:
 - Only the first leaf has a free width. Three or more leaves with three different widths are not built.
 - Push-open (no handles) and individual feet are still missing; the kick board stands in for the feet.
 
+### Exploded view: one reference, no crossing boards (Dec. 9, 2026)
+
+The owner's note, with a screenshot of the U kitchen exploded: the boards should leave toward a reference, with motion, and never run into each other "y se vuelva una sopa". **Built and tested locally. Not committed, not deployed.**
+
+What the user sees:
+
+- Every board moves straight away from one point: the middle of the piece, on the floor.
+- The sides of an L or a U move away from each other. Modules separate. Inside a module the boards separate.
+- The boards glide there. No board crosses another on the way or at the end.
+- A drawer moves as one box. Nothing goes under the floor.
+
+Decisions:
+
+- `expandAssembly` in `lib/studio/geometry.ts` scales the middle of each board about the reference: 1.5 across and in depth, 1.4 in height. Board sizes stay.
+- **Why no board crosses:** two boards that stand apart on one axis stand farther apart on that axis after the same scaling. The viewer glides every board at one rate, so each moment of the motion is the same scaling with a smaller ratio.
+- The viewer explodes the piece as it stands in the room, after `planAssembly`. The old layout exploded the unfolded sides and moved each role by a fixed amount of the whole piece: side boards crossed neighboring modules and the doors of facing sides met in the middle of a U.
+
+Limits:
+
+- Gaps grow with the distance from the reference. A long piece ends 1.5 times as long.
+- A drawer stays closed as a box. Its five boards are not separated.
+- A door in front of a shallow block moves forward a few centimeters only.
+
 ### Doors on one block (Dec. 9, 2026)
 
 The owner's note: "Puertas a lo ancho" is useful and belonged to joined blocks only; every block should have it. **Deployed to production, Dec. 9, 2026** (commit `71bfd0c`, frontend version `d40da2dd`).
