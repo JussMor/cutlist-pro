@@ -16,6 +16,9 @@ import {
   normalizeStudioTitle,
   planShape,
   removeWideFront,
+  canSplitDoors,
+  setBlockDoors,
+  updateCells,
   runDepthCm,
   runWidthCm,
   setBoardsRemoved,
@@ -35,6 +38,7 @@ import {
 } from "@/lib/studio/document";
 import {
   assemblyBounds,
+  blockLeafWidths,
   buildAssembly,
   planAssembly,
   planFootprints,
@@ -850,4 +854,61 @@ test("wide doors: cut at a joint, undone, and dropped when the blocks stop linin
   assert.equal(wideFrontRows(toggleSpanningFront(all, "B", "b2", "b3")).length, 0);
   // A document without wide doors builds exactly as it always did.
   assert.deepEqual(buildAssembly({ ...base, globals: { ...base.globals, wideFronts: [] } }), buildAssembly(base));
+});
+
+test("doors of one block: any block that takes a door can have several", () => {
+  const base = wardrobe();
+  const leaves = (d: StudioDocument, cellId: string) =>
+    buildAssembly(d, "closed").filter((b) => b.role === "door" && b.key?.includes(`/${cellId}/door/`)).sort((a, b) => a.pos[0] - b.pos[0]);
+  const dividers = (d: StudioDocument, cellId: string) =>
+    buildAssembly(d).filter((b) => b.role === "divider-panel" && b.key?.includes(`/${cellId}/`));
+
+  // Every block with a door takes a set; drawers keep their own fronts.
+  for (const id of ["a1", "a2", "b2", "b3", "c2", "c3"]) assert.ok(canSplitDoors(base, id), id);
+  assert.equal(canSplitDoors(base, "b1"), false);
+  assert.equal(setBlockDoors(base, "b1", 3), base);
+  assert.equal(setBlockDoors(base, "a1", 1), base, "one door is the block's own door");
+
+  // Two doors on the tall block alone: one division under the split.
+  const [one] = leaves(base, "a1");
+  const two = setBlockDoors(base, "a1", 2);
+  const row = wideFrontRows(two)[0];
+  assert.deepEqual(row.cells.map((c) => c.id), ["a1"]);
+  assert.equal(row.widthCm, 34); // 35.5 less one 1.5 board
+  assert.deepEqual(blockLeafWidths(two, "a1"), [17, 17]);
+  const [l, r] = leaves(two, "a1");
+  // The one door kept its 3 mm reveal at the free edge; the pair meets in the middle.
+  assert.ok(near(lo(l, 0), lo(one, 0)) && near(hi(r, 0), hi(one, 0) + 0.003), "the pair covers what the one door covered");
+  assert.ok(near(l.size[1], one.size[1]));
+  assert.deepEqual([l.meta?.side, r.meta?.side], ["left", "right"]);
+  const [division] = dividers(two, "a1");
+  assert.equal(dividers(two, "a1").length, 1);
+  assert.ok(near(division.pos[0], lo(l, 0) + 0.17), "the division stands where the doors meet");
+  // The rest of the piece is as it was: same sides, decks and backs, other doors untouched.
+  const carcass = (d: StudioDocument) => describeBoxes(buildAssembly(d).filter((b) => CARCASS.has(b.role)));
+  assert.deepEqual(carcass(two), carcass(base));
+  assert.deepEqual(describeBoxes(leaves(two, "c2")), describeBoxes(leaves(base, "c2")));
+  // Its boards carry the block's own keys, so colors and banding follow the block.
+  assert.ok(buildAssembly(two).filter((b) => b.key?.includes("/a1/")).every((b) => b.key!.startsWith("A/a1/")));
+
+  // Three doors, the first one as typed; the others share the rest.
+  const three = setWideFront(setBlockDoors(two, "a1", 3), row.front.id, { first: 10 });
+  assert.deepEqual(blockLeafWidths(three, "a1"), [10, 12, 12]);
+  assert.equal(dividers(three, "a1").length, 2);
+  // Shelves are built once per bay.
+  const shelved = updateCells(three, ["a1"], { interior: "shelf", shelfCount: 2 });
+  assert.equal(buildAssembly(shelved).filter((b) => b.role === "shelf" && b.key?.includes("/a1/")).length, 6);
+  assert.equal(new Set(buildAssembly(shelved).map((b) => b.id)).size, buildAssembly(shelved).length, "ids stay unique");
+
+  // Back to one door: the set is gone and the block is built as before.
+  const back = setBlockDoors(three, "a1", 1);
+  assert.equal(back.globals.wideFronts, undefined);
+  assert.deepEqual(describeBoxes(buildAssembly(back)), describeBoxes(buildAssembly(base)));
+  assert.deepEqual(blockLeafWidths(base, "a1"), null);
+
+  // A block with doors of its own still joins its neighbor: one set over both.
+  const joined = toggleWideJoint(setBlockDoors(base, "a2", 3), "a2", "b3");
+  assert.deepEqual(wideFrontRows(joined).map((r) => [r.cells.map((c) => c.id).join("+"), r.front.doors]), [["a2+b3", 3]]);
+  // Cut apart again, each block goes back to its own door.
+  assert.equal(toggleWideJoint(joined, "a2", "b3").globals.wideFronts, undefined);
 });

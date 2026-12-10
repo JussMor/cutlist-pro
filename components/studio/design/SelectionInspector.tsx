@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import {
   cellFaces,
+  canSplitDoors,
   cellFront,
   cellInterior,
   type CellAlign,
@@ -44,7 +45,7 @@ import {
   wideLeafWidths,
   isKneeBlock,
 } from "@/lib/studio/document";
-import { blockSlotWidth, boardLabel, boardsOfCell } from "@/lib/studio/geometry";
+import { blockLeafWidths, blockSlotWidth, boardLabel, boardsOfCell } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
@@ -172,6 +173,7 @@ export function SelectionInspector() {
   const toggleSpanningFront = useStudioStore((s) => s.toggleSpanningFront);
   const setWideFront = useStudioStore((s) => s.setWideFront);
   const removeWideFront = useStudioStore((s) => s.removeWideFront);
+  const setBlockDoors = useStudioStore((s) => s.setBlockDoors);
   const toggleOpenJoint = useStudioStore((s) => s.toggleOpenJoint);
   const toggleNoCarcass = useStudioStore((s) => s.toggleNoCarcass);
   const toggleCellActive = useStudioStore((s) => s.toggleCellActive);
@@ -285,14 +287,19 @@ export function SelectionInspector() {
   const wideRow =
     wideFrontRows(doc).find((row) => cells.length > 0 && cells.every((c) => row.cells.some((r) => r.id === c.id))) ??
     null;
-  const wideLeaves = wideRow ? wideLeafWidths(wideRow) : [];
+  // One block with doors of its own: its widths are measured on the piece as built.
+  const ownLeaves = wideRow?.cells.length === 1 ? blockLeafWidths(doc, wideRow.cells[0].id) : null;
+  const wideLeaves = ownLeaves ?? (wideRow ? wideLeafWidths(wideRow) : []);
+  const wideWidth = ownLeaves ? Math.round(ownLeaves.reduce((a, b) => a + b, 0) * 10) / 10 : wideRow?.widthCm ?? 0;
+  // Any block that takes a door can have several, split where the user says.
+  const canSplit = !wideRow && single != null && canSplitDoors(doc, single.id);
 
   return (
     <div className="space-y-2">
       {wideRow && (
         <div className="space-y-2 rounded-2xl bg-[#1b1918] p-2" data-testid="wide-front">
           <p className="px-1 text-[13px] text-[#a8a39d]">
-            Puertas a lo ancho · {wideRow.widthCm.toLocaleString("es")} cm
+            Puertas a lo ancho · {wideWidth.toLocaleString("es")} cm
           </p>
           <div className="grid grid-cols-2 gap-2">
             <StepTile
@@ -300,7 +307,11 @@ export function SelectionInspector() {
               value={wideLeaves.length}
               min={1}
               max={WIDE_FRONT_MAX_DOORS}
-              onChange={(v) => setWideFront(wideRow.front.id, { doors: v })}
+              onChange={(v) =>
+                wideRow.cells.length === 1
+                  ? setBlockDoors(wideRow.cells[0].id, v)
+                  : setWideFront(wideRow.front.id, { doors: v })
+              }
               testId="wide-doors"
             />
             {wideLeaves.length > 1 && (
@@ -334,9 +345,21 @@ export function SelectionInspector() {
               onClick={() => removeWideFront(wideRow.front.id)}
               className="h-11 rounded-2xl bg-[#242221] text-sm font-medium text-[#e7e4df] transition-colors hover:bg-[#2f2d2b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
             >
-              Una puerta por bloque
+              {wideRow.cells.length === 1 ? "Una puerta" : "Una puerta por bloque"}
             </button>
           </div>
+        </div>
+      )}
+      {canSplit && single && (
+        <div className="rounded-2xl bg-[#1b1918] p-2" data-testid="block-doors">
+          <StepTile
+            label="Puertas a lo ancho"
+            value={1}
+            min={1}
+            max={WIDE_FRONT_MAX_DOORS}
+            onChange={(v) => setBlockDoors(single.id, v)}
+            testId="block-doors-count"
+          />
         </div>
       )}
 

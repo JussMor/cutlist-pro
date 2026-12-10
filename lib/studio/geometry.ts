@@ -29,7 +29,7 @@ import {
   wideFrontRows,
   wideLeafWidths,
 } from "./document";
-import type { CellFaces, CellFront, StudioCell, StudioColumn, StudioDocument, StudioSpan } from "./document";
+import type { CellFaces, CellFront, StudioCell, StudioColumn, StudioDocument, StudioSpan, WideFront } from "./document";
 
 export type BoxRole =
   | "deck"
@@ -628,6 +628,58 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
   }
 }
 
+/**
+ * A block with its own set of doors: leaves as wide as asked, a division
+ * under every place two leaves meet, and what is inside built once per bay.
+ * Returns false, and builds nothing, when the block has no set or stands
+ * partly behind the next side of a corner (its front then fits what is in view).
+ */
+function addLeafSet(boxes: Box3D[], cell: StudioCell, front: WideFront | undefined, ctx: CellCtx): boolean {
+  if (!front || frontInView(ctx.cx, ctx.innerW, ctx.frontLimit) !== undefined) return false;
+  const { cx, innerW, bottom, top, D, t, ci, idx, state } = ctx;
+  const gap = 0.003;
+  const ch = Math.max(0.02, top - bottom);
+  const cyc = (bottom + top) / 2;
+  const widths = wideLeafWidths({ front, widthCm: innerW * 100 });
+  const edges = [cx - innerW / 2];
+  for (const w of widths) edges.push(edges[edges.length - 1] + w / 100);
+  const from = boxes.length;
+
+  for (let k = 1; k < widths.length; k++) {
+    boxes.push({
+      id: `divider-${ci}-${idx}-l${k}`,
+      role: "divider-panel",
+      pos: [edges[k], cyc, (D - t) / 2],
+      size: [t, ch, D - t],
+      color: ROLE_COLORS["divider-panel"],
+    });
+  }
+  widths.forEach((_, k) => {
+    const xl = edges[k] + (k > 0 ? t / 2 : 0);
+    const xr = edges[k + 1] - (k < widths.length - 1 ? t / 2 : 0);
+    addCellContent(boxes, cell, {
+      cx: (xl + xr) / 2, innerW: Math.max(0.02, xr - xl), bottom, top, D, t, ci,
+      idx: 200000 + idx * 10 + k, state, skipFront: true,
+    });
+  });
+  const frontThickness = frontT(cell, t);
+  widths.forEach((_, k) => {
+    // The last of several leaves hangs from the far side; the others from their left.
+    const hinge = k > 0 && k === widths.length - 1 ? "right" : "left";
+    boxes.push(
+      doorBox(
+        `door-${ci}-${idx}-l${k}`,
+        hinge === "left" ? edges[k] : edges[k + 1],
+        edges[k + 1] - edges[k] - gap, cyc, ch - gap, frontThickness, hinge, state,
+      ),
+    );
+  });
+  for (let i = from; i < boxes.length; i++) {
+    boxes[i] = { ...boxes[i], meta: { ...(boxes[i].meta ?? {}), column: ci, cell: idx } };
+  }
+  return true;
+}
+
 interface BlockCtx {
   faces: Required<CellFaces>;
   xL: number; // slot limits (meters)
@@ -640,6 +692,8 @@ interface BlockCtx {
   idx: number;
   state: AssemblyState;
   frontLimit?: number;
+  /** The block's own set of doors (a WideFront over this block alone). */
+  leafSet?: WideFront;
 }
 
 /**
@@ -712,7 +766,7 @@ function addIndependentBlock(
     addSplitFrontInView(boxes, cell, {
       cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx, gap: 0.003, state, inset: cell.frontSpec?.inset,
     }, frontLimit);
-  } else {
+  } else if (!addLeafSet(boxes, cell, ctx.leafSet, cellCtx)) {
     addCellContent(boxes, cell, cellCtx);
   }
   const dz = D - d;
@@ -781,6 +835,20 @@ export function blockSlotWidth(doc: StudioDocument, cellId: string): number | nu
   const lo = Math.min(...sides.map((b) => b.pos[0] - b.size[0] / 2));
   const hi = Math.max(...sides.map((b) => b.pos[0] + b.size[0] / 2));
   return Math.round((hi - lo) * 1000) / 10;
+}
+
+/**
+ * Width in centimeters of each door of a block that has its own set of doors,
+ * left to right, measured on the piece as built. Null when the block has none.
+ */
+export function blockLeafWidths(doc: StudioDocument, cellId: string): number[] | null {
+  const col = doc.columns.find((c) => c.cells.some((x) => x.id === cellId));
+  if (!col) return null;
+  const leaves = buildAssembly(doc, "closed")
+    .filter((b) => b.role === "door" && b.key?.startsWith(`${col.id}/${cellId}/door/`) && /-l\d+(@|$)/.test(b.id))
+    .sort((a, b) => a.pos[0] - b.pos[0]);
+  if (leaves.length === 0) return null;
+  return leaves.map((b) => Math.round((b.size[0] + 0.003) * 1000) / 10);
 }
 
 export interface CellBoard {
@@ -1071,7 +1139,10 @@ function buildRun(
   for (const col of doc.columns) for (const c of col.cells) facesById.set(c.id, cellFaces(col, c));
   // ── Doors across columns: the blocks under one set of doors are one
   //    compartment. No upright between them; its divisions follow the doors.
-  const wideRows = wideFrontRows(doc);
+  //    One block with a set of its own keeps its box (see addLeafSet).
+  const doorSets = wideFrontRows(doc);
+  const wideRows = doorSets.filter((row) => row.cells.length > 1);
+  const leafSets = new Map(doorSets.filter((row) => row.cells.length === 1).map((row) => [row.cells[0].id, row.front]));
   const wideCells = new Set<string>();
   /** Per boundary between columns: the heights where a wide row has no upright. */
   const wideJoints = new Map<number, { y0: number; y1: number }[]>();
@@ -1443,6 +1514,7 @@ function buildRun(
             xL: slotEdge(ci, -1, y0, y1) - (ci === 0 && cell.depth != null && reachLeft ? reachLeft(y0, y1, cm(cell.depth)) : 0),
             xR: slotEdge(ci, 1, y0, y1),
             y0, y1, D, t, ci, idx: globalIdx, state, frontLimit: frontLimit(ci, y0, y1),
+            leafSet: leafSets.get(cell.id),
           });
           cellBoundsMap.set(cell.id, { ...block, ci });
           tagCellBoards();
@@ -1476,11 +1548,12 @@ function buildRun(
             );
           }
         } else {
-          addCellContent(boxes, cell, {
+          const content: CellCtx = {
             cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state,
             skipFront: spanSkipCells.has(cell.id),
             frontLimit: frontLimit(ci, nominalY[localIdx], nominalY[localIdx + 1]),
-          });
+          };
+          if (!addLeafSet(boxes, cell, leafSets.get(cell.id), content)) addCellContent(boxes, cell, content);
         }
         tagCellBoards();
       });

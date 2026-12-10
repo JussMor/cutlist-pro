@@ -11,16 +11,20 @@ import { findUnsupportedBoards, hangsOnWall } from "@/lib/studio/checks";
 import { computeDespiece } from "@/lib/studio/despiece";
 import {
   addColumn,
+  canSplitDoors,
   createStudioDocument,
   deleteCells,
   planShape,
+  setBlockDoors,
+  setWideFront,
   spanLevelCm,
   toggleColumnTurn,
   updateCells,
   updateColumnWidth,
+  wideFrontRows,
   type StudioDocument,
 } from "@/lib/studio/document";
-import { buildAssembly, planAssembly, type Box3D } from "@/lib/studio/geometry";
+import { blockLeafWidths, buildAssembly, planAssembly, type Box3D } from "@/lib/studio/geometry";
 import { applyStarter } from "@/lib/studio/starters";
 
 const blank = (): StudioDocument => createStudioDocument("kitchen");
@@ -163,4 +167,31 @@ test("corner module too thin to open gets a filler strip; an open front stays op
   // Straight again, the door is whole.
   const straight = toggleColumnTurn(doc, doc.columns[1].id);
   assert.equal(cm(of(straight, first).filter((b) => b.role === "door")[0].size[0]), 57.9);
+});
+
+test("Cocina: an upper cabinet, a block with its own depth, takes doors split where the user says", () => {
+  const kitchen = applyStarter(blank(), "kitchen");
+  const wide = updateColumnWidth(kitchen, [kitchen.columns[0].id], 90);
+  const upper = wide.columns[0].cells[2];
+  assert.equal(upper.depth, 35);
+  assert.ok(canSplitDoors(wide, upper.id), "own depth is no reason to refuse");
+  assert.equal(canSplitDoors(wide, wide.columns[0].cells[1].id), false, "free wall takes no door");
+
+  const doors = (d: StudioDocument) => of(d, upper.id).filter((b) => b.role === "door").sort((a, b) => a.pos[0] - b.pos[0]);
+  const [one] = doors(wide);
+  const three = setBlockDoors(wide, upper.id, 3);
+  const leaves = doors(three);
+  assert.equal(leaves.length, 3);
+  assert.deepEqual(blockLeafWidths(three, upper.id), [29.4, 29.4, 29.4]); // the 88.2 cm opening of the box, in three
+  assert.deepEqual([lo(leaves[0], 0), hi(leaves[2], 0)], [lo(one, 0), hi(one, 0) + 0.3]); // the one door kept a 3 mm reveal
+  assert.deepEqual(leaves.map((b) => [lo(b, 2), hi(b, 2)]), leaves.map(() => [lo(one, 2), hi(one, 2)]), "on the face of the shallow box");
+  const divisions = of(three, upper.id).filter((b) => b.role === "divider-panel");
+  assert.equal(divisions.length, 2);
+  assert.ok(divisions.every((b) => hi(b, 2) <= 58 && lo(b, 2) >= 58 - 35), "inside the 35 cm box");
+  // The cut list gains two divisions, two doors, and a shelf in each new bay.
+  const qty = (d: StudioDocument) => computeDespiece(d).panels.reduce((n, p) => n + p.qty, 0);
+  assert.equal(qty(three), qty(wide) + 6);
+
+  const first = setWideFront(three, wideFrontRows(three)[0].front.id, { first: 40 });
+  assert.deepEqual(blockLeafWidths(first, upper.id), [40, 24.1, 24.1]);
 });

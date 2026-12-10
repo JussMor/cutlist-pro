@@ -53,6 +53,7 @@ import {
   wideFrontRows,
   setWideFront as setWideFrontMut,
   removeWideFront as removeWideFrontMut,
+  setBlockDoors as setBlockDoorsMut,
   toggleOpenJoint as toggleOpenJointMut,
   toggleSubGridCell as toggleSubGridCellMut,
   updateBandingOverride as updateBandingOverrideMut,
@@ -163,6 +164,8 @@ interface StudioState {
   toggleWideJoint: (leftCellId: string, rightCellId: string) => void;
   setWideFront: (id: string, patch: { doors?: number; first?: number | null }) => void;
   removeWideFront: (id: string) => void;
+  /** Doors of one block: two or more split it under each joint; one goes back to its own door. */
+  setBlockDoors: (cellId: string, doors: number) => void;
   toggleOpenJoint: (leftColId: string, rightColId: string) => void;
   toggleNoCarcass: (colId: string) => void;
   /** Put a corner before this column, or take it away. */
@@ -407,6 +410,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }),
   setWideFront: (id, patch) => set((s) => ({ doc: setWideFrontMut(s.doc, id, patch) })),
   removeWideFront: (id) => set((s) => ({ doc: removeWideFrontMut(s.doc, id) })),
+  setBlockDoors: (cellId, doors) => set((s) => ({ doc: setBlockDoorsMut(s.doc, cellId, doors) })),
   toggleOpenJoint: (leftColId, rightColId) =>
     set((s) => ({ doc: toggleOpenJointMut(s.doc, leftColId, rightColId) })),
   toggleNoCarcass: (colId) =>

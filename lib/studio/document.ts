@@ -192,13 +192,14 @@ export interface StudioColumn {
 }
 
 /**
- * Doors that run across neighboring columns and split where the user says,
- * not where the columns meet (a storage band over a wardrobe: two doors over
- * three columns). They replace the door of each block they cover.
+ * Doors that split where the user says, not where the columns meet. Over
+ * neighboring columns (a storage band over a wardrobe: two doors over three
+ * columns) or over one block alone (three doors on one wide block). They
+ * replace the door of each block they cover.
  */
 export interface WideFront {
   id: string;
-  cells: string[]; // one block per neighboring column, left to right, on one level
+  cells: string[]; // one block, or one per neighboring column, left to right, on one level
   doors: number;   // leaves, 1 to WIDE_FRONT_MAX_DOORS
   first?: number;  // cm: width of the first leaf; the others share the rest. Omitted = all equal
 }
@@ -1045,7 +1046,12 @@ export interface WideFrontRow {
   front: WideFront;
   columns: number[]; // column indexes, consecutive
   cells: StudioCell[];
-  widthCm: number;   // from the first opening's left edge to the last one's right edge
+  /**
+   * From the first opening's left edge to the last one's right edge. For one
+   * block with its own size it is the size as typed; the builder measures the
+   * real opening (see blockLeafWidths in geometry.ts).
+   */
+  widthCm: number;
 }
 
 function locateCell(doc: StudioDocument, cellId: string) {
@@ -1062,7 +1068,8 @@ function locateCell(doc: StudioDocument, cellId: string) {
 
 /** Blocks, left to right, that one set of doors can cover; null when they cannot. */
 function wideRow(doc: StudioDocument, front: WideFront): WideFrontRow | null {
-  if (front.cells.length < 2 || new Set(front.cells).size !== front.cells.length) return null;
+  if (front.cells.length < 1 || new Set(front.cells).size !== front.cells.length) return null;
+  const solo = front.cells.length === 1;
   const shared = new Set((doc.globals.spanningFronts ?? []).flatMap((key) => key.split("/").slice(1)));
   const found = front.cells.map((id) => locateCell(doc, id));
   if (found.some((f) => !f)) return null;
@@ -1070,7 +1077,8 @@ function wideRow(doc: StudioDocument, front: WideFront): WideFrontRow | null {
   for (let i = 0; i < spots.length; i++) {
     const { ci, cell, bottom } = spots[i];
     const col = doc.columns[ci];
-    if (cell.active === false || isIndependentCell(cell) || col.noCarcass) return null;
+    // A block with its own size keeps its own box: it takes doors alone, never joined.
+    if (cell.active === false || col.noCarcass || (!solo && isIndependentCell(cell))) return null;
     if (cellInterior(cell) === "drawer" || shared.has(cell.id)) return null;
     if ((cell.subgrid?.cols ?? 1) > 1 || (cell.subgrid?.rows ?? 1) > 1) return null;
     if (i === 0) continue;
@@ -1079,8 +1087,10 @@ function wideRow(doc: StudioDocument, front: WideFront): WideFrontRow | null {
     if (Math.abs(bottom - spots[0].bottom) > 0.05) return null;
     if (Math.abs(cell.height - spots[0].cell.height) > 0.05) return null;
   }
-  const widthCm =
-    spots.reduce((sum, s) => sum + doc.columns[s.ci].width, 0) - doc.globals.thickness / 10;
+  const own = solo && isIndependentCell(spots[0].cell);
+  const widthCm = own
+    ? (spots[0].cell.width ?? doc.columns[spots[0].ci].width) - (2 * doc.globals.thickness) / 10
+    : spots.reduce((sum, s) => sum + doc.columns[s.ci].width, 0) - doc.globals.thickness / 10;
   return { front, columns: spots.map((s) => s.ci), cells: spots.map((s) => s.cell), widthCm: round1(widthCm) };
 }
 
@@ -1098,7 +1108,7 @@ export function wideFrontRows(doc: StudioDocument): WideFrontRow[] {
 }
 
 /** Width in cm of each leaf, left to right. They add up to the width of the row. */
-export function wideLeafWidths(row: WideFrontRow): number[] {
+export function wideLeafWidths(row: Pick<WideFrontRow, "front" | "widthCm">): number[] {
   const n = Math.max(1, Math.min(WIDE_FRONT_MAX_DOORS, Math.round(row.front.doors) || 1));
   if (n === 1) return [row.widthCm];
   const rest = n - 1;
@@ -1176,6 +1186,28 @@ export function setWideFront(
   else if (patch.first != null && Number.isFinite(patch.first)) next.first = round1(Math.max(WIDE_LEAF_MIN_CM, patch.first));
   if (next.doors === front.doors && next.first === front.first) return doc;
   return withWideFronts(doc, current.map((f) => (f.id === id ? next : f)));
+}
+
+/** True when this block can take doors of its own count and widths. */
+export function canSplitDoors(doc: StudioDocument, cellId: string): boolean {
+  return wideRow(doc, { id: "", cells: [cellId], doors: 2 }) != null;
+}
+
+/**
+ * Doors of one block: two or more make a set of its own (a division under
+ * every place two doors meet); one takes the block back to its own door.
+ * A block that already shares doors with its neighbors changes that set.
+ */
+export function setBlockDoors(doc: StudioDocument, cellId: string, doors: number): StudioDocument {
+  const n = Math.max(1, Math.min(WIDE_FRONT_MAX_DOORS, Math.round(doors) || 1));
+  const row = wideFrontRows(doc).find((r) => r.cells.some((c) => c.id === cellId));
+  if (row) {
+    return row.cells.length === 1 && n === 1 ? removeWideFront(doc, row.front.id) : setWideFront(doc, row.front.id, { doors: n });
+  }
+  if (n < 2 || !canSplitDoors(doc, cellId)) return doc;
+  // Sets that can no longer be built are dropped on the way, this block's first.
+  const kept = (doc.globals.wideFronts ?? []).filter((f) => !f.cells.includes(cellId));
+  return withWideFronts(doc, [...kept, { id: genId("wide"), cells: [cellId], doors: n }]);
 }
 
 /** Back to one door per block. */

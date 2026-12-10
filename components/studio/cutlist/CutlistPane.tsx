@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Plus, RefreshCw, Scissors, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, FileDown, Plus, RefreshCw, Scissors, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Swatch, SheetPicker } from "@/components/studio/materials/SheetPicker";
@@ -19,6 +19,7 @@ import {
   toSavedOptimization,
   unplacedParts,
 } from "@/lib/studio/cutplan";
+import { buildCutReportHtml } from "@/lib/studio/cutReport";
 import { DEFAULT_CUT_SETUP, type CutSetup, type StudioDocument } from "@/lib/studio/document";
 import { melamineColor, sheetIdForGroup, shortSheetName } from "@/lib/studio/materials";
 import { migrateStudioDocument } from "@/lib/studio/migrate";
@@ -232,6 +233,25 @@ export function CutlistPane() {
     }
   }
 
+  /** The cut sheet as a document of its own, in a new tab: saved as PDF or as a file from there. */
+  const openReport = () => {
+    const html = buildCutReportHtml({
+      title: doc.title,
+      docId: doc.id,
+      generatedAt: Date.now(),
+      plan,
+      setup,
+      kerfCm: kerf,
+      bandingType: pricing.bandingType,
+      saved,
+      stale,
+      missing,
+      extras: extraList.map((e) => ({ title: e.title, quantity: e.quantity })),
+    });
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    if (!window.open(url, "_blank")) setError("El navegador bloqueó la ventana del reporte. Permite las ventanas emergentes.");
+  };
+
   const changeSetup = (patch: Partial<CutSetup>) => {
     setCutSetup(patch);
     persist();
@@ -307,6 +327,17 @@ export function CutlistPane() {
         <span className="truncate">
           {optimizing ? "Optimizando…" : stale ? "Volver a optimizar" : "Optimizar corte"}
         </span>
+      </button>
+      <button
+        type="button"
+        aria-label="Descargar hoja de corte"
+        title="Descargar hoja de corte"
+        data-testid="cut-report"
+        disabled={!ready || plan.parts.length === 0}
+        onClick={openReport}
+        className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#161514] text-[#d7d2c8] hover:bg-[#262423] disabled:opacity-50"
+      >
+        <FileDown className="size-5" />
       </button>
       {settings}
     </div>

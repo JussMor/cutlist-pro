@@ -472,7 +472,7 @@ Decisions:
 - Model: `globals.wideFronts` (`WideFront { id, cells, doors, first? }`).
 - **The joined blocks are one compartment.** The uprights of the columns stop under its floor. Its floor and its top are one board each. It has one back. A division stands under every place two doors meet: two doors, one division.
 - What is inside (shelves, rail) comes from the first block and is built once per compartment, as wide as that compartment.
-- A set is valid when its blocks sit in neighboring columns of one side, on one level, with one height, and none holds drawers, is split, is a hole, has its own size, or shares a door upward. A set that stops being valid is ignored and each block is built on its own again.
+- A joined set is valid when its blocks sit in neighboring columns of one side, on one level, with one height, and none holds drawers, is split, is a hole, has its own size, or shares a door upward. A set over one block is described under "Doors on one block". A set that stops being valid is ignored and each block is built on its own again.
 - The last of several leaves hangs from the far side; the others hang from their left.
 
 Limits:
@@ -480,6 +480,61 @@ Limits:
 - A division always follows a door split. Two doors over one open space with no division is not built.
 - Only the first leaf has a free width. Three or more leaves with three different widths are not built.
 - Push-open (no handles) and individual feet are still missing; the kick board stands in for the feet.
+
+### Doors on one block (Dec. 9, 2026)
+
+The owner's note: "Puertas a lo ancho" is useful and belonged to joined blocks only; every block should have it. **Built and tested locally. Not committed, not deployed.**
+
+What the user sees:
+
+- Any block that takes a door shows one tile, "Puertas a lo ancho", at 1. One tap on "+" gives the block two doors.
+- From two doors on, the block shows the tiles of a joined set: "Puertas" (1 to 6), "Primera puerta" (cm), "Puertas iguales", and "Una puerta".
+- Back at one door the block returns to its own door and its Door buttons.
+- The joint button still joins the block with its neighbor. The joined set keeps the number of doors.
+
+Decisions:
+
+- Model: the same `globals.wideFronts`. A `WideFront` with one block in `cells` is a set of its own (`setBlockDoors`, `canSplitDoors` in `lib/studio/document.ts`). No migration: saved projects hold no such set.
+- The block keeps its own box. `addLeafSet` in `lib/studio/geometry.ts` adds a division under each door joint, builds the inside once per bay, and hangs the leaves. Board keys stay under the block (`<column>/<block>/...`), so colors and banding follow it.
+- **A block with its own depth or width takes a set alone.** Kitchen upper cabinets are the case. The leaves and divisions sit in the shallow box.
+- "Primera puerta" reads the piece as built (`blockLeafWidths`), so an upper that runs into a corner shows its real opening.
+
+Limits:
+
+- Drawer blocks, split blocks ("Dividir"), holes, and blocks that share a door upward take no set. A split block keeps its one leaf per part.
+- A block with its own size joins no neighbor. It takes doors alone.
+- At a corner, a block that stands partly behind the next side keeps the front that fits the part in view; its set is ignored there.
+- The front drawing spreads the leaves over the column width. A block narrower than its column is drawn wider than built.
+
+### Cut sheet report (Dec. 9, 2026)
+
+The owner asked for a downloadable, very detailed cut sheet with the Panelex Center logo. **Built and tested locally. Not committed, not deployed.**
+
+What the user sees:
+
+- One button beside "Optimizar corte" in the Cutlist tab (`cut-report`). It opens the report in a new tab.
+- The report has two buttons: "Guardar como PDF o imprimir" (the browser's print dialog) and "Descargar archivo" (the report as one `.html` file).
+- Head: logo, "Hoja de corte", project, date, project code. Warnings: no optimization, out-of-date optimization, parts that did not fit.
+- Summary tiles: sheets, parts, part types, part area, use, waste, cuts, cut length, banding meters, total price.
+- Setup: sheet size, cut order, grain, saw thickness, banding type, date of the optimization, projects cut along.
+- "Planchas a usar": sheets per melamine with parts and use.
+- "Lista de piezas": every part with code, length, width, thickness, quantity, banded edges (glyph and text), banding meters, area, and a box to tick. Grouped by melamine, with totals.
+- One page per sheet: a numbered drawing with banded edges and offcut hatching, a table of its parts with position and rotation, a second drawing with the cuts numbered, and the cut list with position and length.
+- Four signature lines and a footer. Printed pages carry the project name and "Página n de m".
+
+Decisions:
+
+- `lib/studio/cutReport.ts` builds one self-contained HTML document from the cut plan and the saved optimization with string templates. The same input gives the same document. No library was added and no LLM is involved.
+- PDF comes from the browser's print dialog. A PDF library was not added.
+- Text from the project is escaped in the markup and in the page footer.
+- The logo is loaded from the company website (`REPORT_BRAND.logoUrl`). The repository holds no copy. Without a connection the report prints the company name alone.
+- Use and waste in the report count the parts placed on the sheets.
+
+Limits:
+
+- The report needs an optimization for the sheet pages. Without one it lists the parts and says so.
+- The Cutlist tab shows waste from the optimizer's figure, which counts parts that did not fit as used. With parts left out, the tab and the report differ.
+- A cut step names the part it frees and the position of the cut. It does not name the strip it is cut from.
 
 ### Phase 4 as built: differences from Sections 7 and 8
 
