@@ -366,7 +366,7 @@ The owner's report, with a photo of a room door: a door has an inner and an oute
 
 The owner's request, with a photo of a wall-to-wall study nook: research 50 desks and 50 vanities in melamine and make Escritorio able to build them. The research was done in Google Images at the owner's request. The catalog, the counts and the remaining gaps are in `docs/research/desk-vanity-models.md`.
 
-**Built and tested locally. Not committed or deployed.**
+**Deployed to production, Dec. 9, 2026** (commit `ca4edc6`, frontend version `901160ab`).
 
 - **The top keeps its height.** The top of the desk starter is tied to the block it sits on (`StudioSpan.onCellId`). Blocks added above stand on the top; a column added beside goes under it. The top follows the block when its height changes. Any board that crosses the top is cut in two, and both parts reach the cut list (`insertWorktop` in `lib/studio/geometry.ts`).
 - **Desk-aware "+".** Beside a tied top, "+" adds a drawer pedestal 40 cm wide and as tall as the top. Above it, "+" adds an open block 40 cm high and 25 cm deep (`addColumn`, `addCell` in `lib/studio/document.ts`).
@@ -377,7 +377,7 @@ The owner's request, with a photo of a wall-to-wall study nook: research 50 desk
 
 ### Study nook from the owner's photo: four gaps closed (Dec. 9, 2026)
 
-The owner's request: build the wall-to-wall study nook of the photo, fix what blocks it, keep the creation controls minimal. **Built and tested locally. Not committed or deployed.**
+The owner's request: build the wall-to-wall study nook of the photo, fix what blocks it, keep the creation controls minimal. **Deployed to production, Dec. 9, 2026** (commit `ca4edc6`, frontend version `901160ab`).
 
 The piece: a 180 cm desk zone (knee space, two drawers side by side under the top, open work zone, shallow shelf niche, upper cabinet with four doors) and a 45 cm tower (door cabinet below, open shelves above). It was built in the local editor from the "Escritorio" starter with the controls alone and saved as "Centro de estudio de la foto". `tests/desk.test.ts` rebuilds it with the same steps.
 

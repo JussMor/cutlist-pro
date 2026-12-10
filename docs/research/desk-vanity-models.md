@@ -64,7 +64,7 @@ Reading of the table:
 | Curves, arches, diagonal corner tops, slanted legs | 18 models marked | Outside a rectangular cut list |
 | Fold-down, lift-up and sliding parts | 5 models | Hardware-driven |
 
-Closed on Dec. 9, 2026 (local build): the top's columns are chosen with the "Cubre" chips of the Tapa panel; drawers go under the top in one step (Inside → Drawers on the knee block); a split block holds drawers side by side; a double door on a block split in three or more parts is one leaf per part. The study nook of the owner's photo is rebuilt in `tests/desk.test.ts`.
+Closed on Dec. 9, 2026 (commit `ca4edc6`): the top's columns are chosen with the "Cubre" chips of the Tapa panel; drawers go under the top in one step (Inside → Drawers on the knee block); a split block holds drawers side by side; a double door on a block split in three or more parts is one leaf per part. The study nook of the owner's photo is rebuilt in `tests/desk.test.ts`.
 
 ## Desks
 
