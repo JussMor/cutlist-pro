@@ -202,8 +202,8 @@ export function GridCell({
                 key={sc.id}
                 type="button"
                 data-testid="facade-subcell"
-                title={scInactive ? "Llenar esta parte" : "Vaciar esta parte"}
-                aria-label={scInactive ? "Llenar esta parte" : "Vaciar esta parte"}
+                title={scInactive ? "Llenar esta parte" : "Dejar hueca esta parte"}
+                aria-label={scInactive ? "Llenar esta parte" : "Dejar hueca esta parte"}
                 aria-pressed={!scInactive}
                 onClick={(e) => {
                   e.stopPropagation();

@@ -478,14 +478,16 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
   for (let r = 0; r < rows - 1; r++) {
     for (let c = 0; c < cols; c++) {
       if (!isSubActive(r, c) && !isSubActive(r + 1, c)) continue;
-      const cLeft = cx - innerW / 2 + c * subW;
-      const cCx = cLeft + subW / 2;
+      // The board runs from side to side of its part: up to the block's own
+      // side at the edge, up to the face of the divider between two parts.
+      const x0 = cx - innerW / 2 + c * subW + (c > 0 ? t / 2 : 0);
+      const x1 = cx - innerW / 2 + (c + 1) * subW - (c < cols - 1 ? t / 2 : 0);
       const y = bottom + (r + 1) * subH;
       boxes.push({
         id: `sg-hdiv-${ci}-${idx}-r${r}-c${c}`,
         role: "shelf",
-        pos: [cCx, y, D / 2],
-        size: [Math.max(0.01, subW - t), t, D - t],
+        pos: [(x0 + x1) / 2, y, D / 2],
+        size: [Math.max(0.01, x1 - x0), t, D - t],
         color: ROLE_COLORS["shelf"],
         meta: { column: ci, cell: metaCell },
       });

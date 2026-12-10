@@ -356,7 +356,8 @@ The owner's report: options in "Inside" repeat what "Dividir" does, doubt about 
 - **Split blocks keep one back.** A split block with every part filled keeps its single back (`hasEmptiedPart` in `lib/studio/geometry.ts`). One back per part appears only once a part is emptied. This changes the cut list of saved projects that have a fully filled split block.
 - **"Vaciar" stays.** It is the one-tap hole of the approved grid design: the block's boards go, the space stays, neighbors keep theirs, and "Rellenar" brings the block back with its settings. Switching the five Caja boards off reaches almost the same boards in five taps.
 - **Undo and redo.** `store/studioStore.ts` keeps up to 100 designs. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y) work anywhere outside a text field; two arrows sit next to the Design/Cutlist tabs (`components/studio/HistoryButtons.tsx`). Changes under 350 ms apart are one step. The project name and the saved cut result are never undone. History is per session and per project.
-- **Still overlapping.** "Shelves" and Dividir · A lo alto draw the same thing. Shelves builds full-width boards; A lo alto builds boards 1.5 cm narrower than the space.
+- **Still overlapping.** "Shelves" and Dividir · A lo alto draw the same thing. Shelves are loose boards 2 cm short of the front; A lo alto builds fixed boards that make parts a tap can turn into a hole.
+- **Follow-up, built locally, not deployed.** The button "Vaciar" is named "Hueco" ("Empty" in Inside is a box with nothing in it; "Hueco" is no box). A lo alto boards now span the full width of their part: up to the block's side at the edge, up to the divider's face between two parts. They were 1.5 cm short in a block split only a lo alto. Golden `grid-voids-subgrid` changed with it (37.8 → 38.5 cm).
 
 ### 3D view: measure tags and motion (Dec. 9, 2026)
 

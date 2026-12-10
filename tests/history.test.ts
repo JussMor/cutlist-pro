@@ -48,6 +48,18 @@ test("the retired Appliance option built nothing, as Empty", () => {
   assert.deepEqual(cutList(piece({ interior: "appliance" })), cutList(piece({ interior: "empty" })));
 });
 
+test("Dividir a lo alto: the boards span the full width of the space", () => {
+  const widths = (doc: StudioDocument) =>
+    computeDespiece(doc)
+      .panels.filter((p) => p.role === "horizontal-deck" && p.width < 45)
+      .map((p) => `${p.height} x${p.qty}`);
+  // Same length as the shelves of the Shelves option: nothing is left open at the sides.
+  assert.deepEqual(widths(setSubGrid(piece({}), "a2", 1, 3)), widths(piece({ interior: "shelf", shelfCount: 2 })));
+  assert.deepEqual(widths(setSubGrid(piece({}), "a2", 1, 3)), ["58.5 x2"]);
+  // With a divider in the middle each board stops at the divider's face: (58.5 - 1.5) / 2.
+  assert.deepEqual(widths(setSubGrid(piece({}), "a2", 2, 2)), ["28.5 x2"]);
+});
+
 test("a split block keeps one back until a part is emptied", () => {
   const backs = (doc: StudioDocument) =>
     computeDespiece(doc).panels.filter((p) => p.role === "back-panel").reduce((n, p) => n + p.qty, 0);

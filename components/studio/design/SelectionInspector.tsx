@@ -690,7 +690,7 @@ export function SelectionInspector() {
           </div>
           {hasActiveSubgrid && (
             <p className="mt-2 text-xs leading-5 text-[#a8a39d]" data-testid="block-split-hint">
-              Toca una parte en el dibujo para vaciarla o volver a llenarla.
+              Toca una parte en el dibujo para dejarla hueca o volver a llenarla.
             </p>
           )}
         </div>
@@ -750,7 +750,7 @@ export function SelectionInspector() {
             <RemoveGlyph kind={single.active === false ? "fill" : "empty"} />
             <span className="min-w-0">
               <span className="block text-sm font-medium text-[#e7e4df]">
-                {single.active === false ? "Rellenar" : "Vaciar"}
+                {single.active === false ? "Rellenar" : "Hueco"}
               </span>
               <span className="block text-xs leading-4 text-[#a8a39d]">
                 {single.active === false ? "Vuelve el bloque" : "El espacio queda"}
