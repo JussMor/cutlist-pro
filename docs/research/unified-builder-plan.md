@@ -349,7 +349,7 @@ Limits:
 
 ### Melamine colors and the Cutlist tab (Dec. 9, 2026)
 
-The owner's report: changing the melamine color was listed as working, yet the optimization ignored it, results were lost on reload, and "Otros muebles en este cálculo" was poor UI. **Built and tested locally. Not committed or deployed.**
+The owner's report: changing the melamine color was listed as working, yet the optimization ignored it, results were lost on reload, and "Otros muebles en este cálculo" was poor UI. **Deployed to production, Dec. 9, 2026** (commit `8ca0062`, frontend version `3b7f48e2`).
 
 **Cause.** The old tab merged sheets by catalog family and size before optimizing. Every melamine shares one family ("TABLEROS / MELAMINA") and one size, so all colors collapsed into the first sheet. Color choices and results lived in component state only.
 
