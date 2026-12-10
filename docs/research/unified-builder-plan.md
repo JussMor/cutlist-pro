@@ -483,7 +483,7 @@ Limits:
 
 ### Exploded view: one reference, no crossing boards (Dec. 9, 2026)
 
-The owner's note, with a screenshot of the U kitchen exploded: the boards should leave toward a reference, with motion, and never run into each other "y se vuelva una sopa". **Built and tested locally. Not committed, not deployed.**
+The owner's note, with a screenshot of the U kitchen exploded: the boards should leave toward a reference, with motion, and never run into each other "y se vuelva una sopa". **Deployed to production, Dec. 9, 2026** (commit `94c9901`, frontend version `5c333ed8`).
 
 What the user sees:
 
