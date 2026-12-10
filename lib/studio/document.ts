@@ -67,6 +67,14 @@ export interface StudioSpan {
   thickness?: number;    // mm. Default: globals.thickness (trim: 12)
   height?: number;       // cm. Plinth height (default 10) or trim width (default 7)
   overhang?: number;     // mm on the front and both sides. Top only.
+  /**
+   * Top only: the block the board sits on. The board stays at the top of that
+   * block, and blocks added above it stand on the board (a desk with shelves
+   * over it, a vanity with its mirror tower). Omitted = on top of the piece.
+   */
+  onCellId?: string;
+  /** Top only, cm. Set by geometry for the sides of a corner; never stored. */
+  at?: number;
   sides?: 1 | 2;         // trim only: front, or front and back
 }
 export type SpanKind = "top" | "plinth" | "trim";
@@ -207,6 +215,11 @@ export interface StudioGlobals {
   wideFronts?: WideFront[];    // doors that run across neighboring columns (see WideFront)
   openJoints?: string[];       // "${leftColId}:${rightColId}" — no separator panel between adjacent columns
   removedBoards?: string[];    // Box3D.key of boards removed one by one (see geometry.ts)
+  /**
+   * The piece hangs on the wall. A board that reaches the wall counts as
+   * held, so a floating desk or shelf is not reported as unsupported.
+   */
+  wallMounted?: boolean;
 }
 
 export interface ManualPanel {
@@ -361,7 +374,17 @@ export function addColumn(
 ): StudioDocument {
   const columns = [...doc.columns];
   const idx = Math.max(0, Math.min(atIndex, columns.length));
-  columns.splice(idx, 0, createColumn(1));
+  const column = createColumn(1);
+  // Beside a worktop the new column is what goes under it: a drawer pedestal
+  // as tall as the top, so the top runs over it.
+  const worktop = tiedTop(doc);
+  if (worktop) {
+    column.width = PEDESTAL_WIDTH;
+    column.cells = [
+      { id: genId("cell"), interior: "drawer", front: "none", drawerCount: 3, height: spanLevelCm(doc, worktop) },
+    ];
+  }
+  columns.splice(idx, 0, column);
   return touch({ ...doc, columns });
 }
 
@@ -374,7 +397,16 @@ export function addCell(
     if (col.id !== columnId) return col;
     const cells = [...col.cells];
     const idx = atIndex == null ? cells.length : Math.max(0, Math.min(atIndex, cells.length));
-    cells.splice(idx, 0, createCell());
+    const cell = createCell();
+    // On a worktop the new block is what stands on it: open shelves, shallower
+    // than the top so the work surface stays free.
+    const worktop = tiedTop(doc);
+    const below = cells.slice(0, idx).reduce((y, c) => y + c.height, 0);
+    if (worktop && idx === cells.length && below >= spanLevelCm(doc, worktop) - 0.05) {
+      cell.height = HUTCH_HEIGHT;
+      if (doc.globals.depth > HUTCH_DEPTH) cell.depth = HUTCH_DEPTH;
+    }
+    cells.splice(idx, 0, cell);
     return { ...col, cells };
   });
   return touch({ ...doc, columns });
@@ -746,6 +778,152 @@ export function setBoardsRemoved(doc: StudioDocument, keys: string[], removed: b
     else next.delete(key);
   }
   return touch({ ...doc, globals: { ...doc.globals, removedBoards: [...next] } });
+}
+
+/** Sizes of what the editor adds around a worktop (cm). */
+export const PEDESTAL_WIDTH = 40;
+export const HUTCH_HEIGHT = 40;
+export const HUTCH_DEPTH = 25;
+
+/** The top board tied to a block (a worktop), if the piece has one. */
+export function tiedTop(doc: Pick<StudioDocument, "spans" | "columns">): StudioSpan | undefined {
+  const top = (doc.spans ?? []).find((s) => s.kind === "top" && s.onCellId != null);
+  if (!top) return undefined;
+  return doc.columns.some((c) => c.cells.some((cell) => cell.id === top.onCellId)) ? top : undefined;
+}
+
+/** Height of the drawers the editor hangs under a top (cm). */
+export const DRAWER_BAND_HEIGHT = 12;
+
+/** True for the block a worktop sits on when it is knee space: open at the floor, or a void. */
+export function isKneeBlock(doc: Pick<StudioDocument, "spans" | "columns">, cellId: string): boolean {
+  const top = tiedTop(doc);
+  if (!top || top.onCellId !== cellId) return false;
+  const cell = doc.columns.flatMap((c) => c.cells).find((c) => c.id === cellId);
+  return cell != null && (cell.active === false || cell.faces?.bottom === false);
+}
+
+/**
+ * Drawers under the top of a desk: the knee block gives its upper part to a
+ * low drawer block, and the top moves onto it. The knee space stays below.
+ * Returns the document and the id of the new block (null when it does not apply).
+ */
+export function addDrawerBand(doc: StudioDocument, cellId: string): { doc: StudioDocument; cellId: string | null } {
+  const top = tiedTop(doc);
+  if (!top || !isKneeBlock(doc, cellId)) return { doc, cellId: null };
+  const band: StudioCell = {
+    id: genId("cell"),
+    interior: "drawer",
+    drawerCount: 1,
+    front: "none",
+    height: DRAWER_BAND_HEIGHT,
+  };
+  let done = false;
+  const columns = doc.columns.map((column) => {
+    const i = column.cells.findIndex((c) => c.id === cellId);
+    if (i < 0) return column;
+    const knee = column.cells[i];
+    if (knee.height < DRAWER_BAND_HEIGHT + 20) return column;
+    done = true;
+    const cells = [...column.cells];
+    // The knee block gets its top board back: it is the floor of the drawers.
+    cells[i] = {
+      ...knee,
+      height: Math.round((knee.height - DRAWER_BAND_HEIGHT) * 10) / 10,
+      faces: knee.faces ? { ...knee.faces, top: undefined } : undefined,
+    };
+    cells.splice(i + 1, 0, band);
+    return { ...column, cells };
+  });
+  if (!done) return { doc, cellId: null };
+  const spans = (doc.spans ?? []).map((s) => (s.id === top.id ? { ...s, onCellId: band.id } : s));
+  return { doc: touch({ ...doc, columns, spans }), cellId: band.id };
+}
+
+/**
+ * Add a column to, or take it off, what a top covers. The covered columns stay
+ * one stretch; the column of the block the top sits on always stays covered.
+ */
+export function toggleSpanColumn(doc: StudioDocument, id: string, index: number): StudioDocument {
+  const span = (doc.spans ?? []).find((s) => s.id === id);
+  if (!span || index < 0 || index >= doc.columns.length) return doc;
+  let [a, b] = spanColumnRange(doc, span);
+  const anchor = doc.columns.findIndex((c) => c.cells.some((cell) => cell.id === span.onCellId));
+  if (index < a) a = index;
+  else if (index > b) b = index;
+  else if (index === anchor || a === b) return doc;
+  else if (index === a) a += 1;
+  else if (index === b) b -= 1;
+  else if (anchor >= 0 && anchor < index) b = index - 1;
+  else a = index + 1;
+  const last = doc.columns.length - 1;
+  return updateSpan(doc, id, {
+    fromColumnId: a === 0 ? undefined : doc.columns[a].id,
+    toColumnId: b === last ? undefined : doc.columns[b].id,
+  });
+}
+
+/** First and last column a span covers. */
+export function spanColumnRange(doc: Pick<StudioDocument, "columns">, span: StudioSpan): [number, number] {
+  const last = doc.columns.length - 1;
+  const from = doc.columns.findIndex((c) => c.id === span.fromColumnId);
+  const to = doc.columns.findIndex((c) => c.id === span.toColumnId);
+  const a = from < 0 ? 0 : from;
+  return [a, to < 0 ? last : Math.max(a, to)];
+}
+
+/**
+ * Heights (cm from the floor of the carcass) where a top board can sit: the
+ * top of every block of the columns it covers, lowest first.
+ */
+export function spanLevels(doc: Pick<StudioDocument, "columns">, span: StudioSpan): { at: number; cellId: string }[] {
+  const [a, b] = spanColumnRange(doc, span);
+  const seen = new Map<number, string>();
+  for (const column of doc.columns.slice(a, b + 1)) {
+    let y = 0;
+    for (const cell of column.cells) {
+      y += cell.height;
+      const at = Math.round(y * 10) / 10;
+      if (!seen.has(at)) seen.set(at, cell.id);
+    }
+  }
+  return [...seen.entries()].map(([at, cellId]) => ({ at, cellId })).sort((x, y) => x.at - y.at);
+}
+
+/** Height (cm) of the upper face of a top board. */
+export function spanLevelCm(doc: Pick<StudioDocument, "columns">, span: StudioSpan): number {
+  if (span.onCellId) {
+    for (const column of doc.columns) {
+      let y = 0;
+      for (const cell of column.cells) {
+        y += cell.height;
+        if (cell.id === span.onCellId) return Math.round(y * 10) / 10;
+      }
+    }
+  }
+  const levels = spanLevels(doc, span);
+  return levels.length > 0 ? levels[levels.length - 1].at : 0;
+}
+
+/** True when a top board has blocks above it. */
+export function isSpanBelowTop(doc: Pick<StudioDocument, "columns">, span: StudioSpan): boolean {
+  const levels = spanLevels(doc, span);
+  return levels.length > 0 && spanLevelCm(doc, span) < levels[levels.length - 1].at - 0.05;
+}
+
+/** Move a top board one block boundary down (-1) or up (+1). It then stays on that block. */
+export function stepSpanLevel(doc: StudioDocument, id: string, delta: number): StudioDocument {
+  const span = (doc.spans ?? []).find((s) => s.id === id);
+  if (!span) return doc;
+  const levels = spanLevels(doc, span);
+  if (levels.length === 0) return doc;
+  const now = spanLevelCm(doc, span);
+  let i = 0;
+  levels.forEach((level, k) => {
+    if (Math.abs(level.at - now) < Math.abs(levels[i].at - now)) i = k;
+  });
+  const next = levels[Math.min(levels.length - 1, Math.max(0, i + delta))];
+  return updateSpan(doc, id, { onCellId: next.cellId });
 }
 
 /** The span of a kind, if the piece has one. The editor keeps one per kind. */

@@ -220,6 +220,33 @@ export function GridCell({
                     : "border-[#ffb800]/35 bg-transparent hover:bg-[#ffb800]/5",
                 )}
               >
+                {/* Each filled part holds its own drawers. */}
+                {!scInactive && interior === "drawer" && (
+                  <span className="pointer-events-none absolute inset-x-0.5 inset-y-1 flex flex-col-reverse gap-0.5">
+                    {Array.from({ length: drawerCount }).map((_, i) => (
+                      <span key={i} className="relative min-h-0 flex-1" style={{ background: pal.front }}>
+                        <span className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 gap-1.5">
+                          <span className="size-1 rounded-full" style={{ background: pal.knob }} />
+                          <span className="size-1 rounded-full" style={{ background: pal.knob }} />
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                )}
+                {/* A door on a split block: one leaf per part across. */}
+                {!scInactive && interior !== "drawer" && !hideFront && front !== "none" && (
+                  <span
+                    className="pointer-events-none absolute inset-x-0.5 inset-y-1"
+                    style={{ background: pal.front, opacity: 0.9 }}
+                  >
+                    {front === "double" && (
+                      <Knob
+                        color={pal.knob}
+                        className={cn("top-1/2 -translate-y-1/2", sc.col % 2 === 0 ? "right-1.5" : "left-1.5")}
+                      />
+                    )}
+                  </span>
+                )}
                 {scInactive && (
                   <svg className="absolute inset-0 h-full w-full opacity-25" xmlns="http://www.w3.org/2000/svg">
                     <defs>

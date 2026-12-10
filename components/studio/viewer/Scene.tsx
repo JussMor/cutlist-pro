@@ -162,7 +162,8 @@ export default function Scene({
       ? 0.05 + 0.4 * Math.min(1, Math.max(0, (box.pos[1] - bounds.min[1]) / Math.max(bounds.size[1], 0.01)))
       : 0;
   const radius = Math.max(...bounds.size, 0.6);
-  const floorY = bounds.min[1];
+  // The floor stays at the floor: a piece hung on the wall is drawn in the air.
+  const floorY = Math.min(0, bounds.min[1]);
   // The shadow is baked once; re-bake when the silhouette can have changed.
   const layoutKey = `${mode}:${boxes.length}:${bounds.size
     .map((v) => v.toFixed(3))

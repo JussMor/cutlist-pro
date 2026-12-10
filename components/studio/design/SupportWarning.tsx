@@ -1,9 +1,9 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
 
-import { findUnsupportedBoards } from "@/lib/studio/checks";
+import { findUnsupportedBoards, hangsOnWall } from "@/lib/studio/checks";
 import { boardLabel } from "@/lib/studio/geometry";
 import { useStudioStore } from "@/store/studioStore";
 
@@ -16,8 +16,34 @@ const MAX_LISTED = 8;
  */
 export function SupportWarning() {
   const doc = useStudioStore((s) => s.doc);
+  const setGlobals = useStudioStore((s) => s.setGlobals);
   const boards = useMemo(() => findUnsupportedBoards(doc), [doc]);
-  if (boards.length === 0) return null;
+  const onWall = useMemo(() => hangsOnWall(doc), [doc]);
+  // Would the wall hold what floats? Only then is "it hangs on the wall" offered.
+  const wallHelps = useMemo(
+    () =>
+      boards.length > 0 &&
+      !doc.globals.wallMounted &&
+      findUnsupportedBoards({ ...doc, globals: { ...doc.globals, wallMounted: true } }).length < boards.length,
+    [doc, boards],
+  );
+  if (boards.length === 0) {
+    // Hung on the wall: say so, with the way back.
+    if (!onWall) return null;
+    return (
+      <button
+        type="button"
+        data-testid="support-wall-mounted"
+        aria-pressed
+        title="El mueble va colgado en la pared. Toca para quitar"
+        onClick={() => setGlobals({ wallMounted: false })}
+        className="flex h-11 w-full items-center gap-2 rounded-2xl bg-[#ffb800]/15 px-3.5 text-sm font-medium text-[#ffb800] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
+      >
+        <Check className="size-4 shrink-0" />
+        Colgado en la pared
+      </button>
+    );
+  }
 
   // "Lateral x2" instead of the same label twice.
   const counts = new Map<string, number>();
@@ -48,6 +74,16 @@ export function SupportWarning() {
           ))}
           {rows.length > MAX_LISTED && <li>y {rows.length - MAX_LISTED} más</li>}
         </ul>
+        {wallHelps && (
+          <button
+            type="button"
+            data-testid="support-hang-on-wall"
+            onClick={() => setGlobals({ wallMounted: true })}
+            className="mt-2.5 flex h-11 w-full items-center justify-center rounded-2xl bg-[#ffb800] px-3.5 text-sm font-semibold text-[#1b1a19] transition-colors hover:bg-[#ffc533] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            Va colgado en la pared
+          </button>
+        )}
       </div>
     </details>
   );

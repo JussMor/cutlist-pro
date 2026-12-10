@@ -84,13 +84,16 @@ function piece(
 /** Two legs and a top. */
 export function deskStarter(doc: StudioDocument, p: Partial<DeskStarter> = {}): StudioDocument {
   const d = { ...DESK_STARTER, ...p };
-  return piece(
+  const desk = piece(
     doc,
     d.width - d.thickness / 10,
     { height: d.height, interior: "empty", front: "none", faces: { bottom: false, back: false, top: false } },
     { depth: d.depth, thickness: d.thickness },
     [{ kind: "top", thickness: d.topThickness }],
   );
+  // The top is tied to the legs: blocks added above stand on it (shelves, a mirror tower).
+  const legs = desk.columns[0].cells[0].id;
+  return { ...desk, spans: desk.spans?.map((s) => ({ ...s, onCellId: legs })) };
 }
 
 /** The boards of a door's inner frame. The floor and the back stay open. */

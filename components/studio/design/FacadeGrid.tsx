@@ -22,7 +22,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import {
   cellFront,
   doorColumnIndex,
+  isSpanBelowTop,
   MAX_MODULE_HEIGHT_CM,
+  spanColumnRange,
+  spanLevelCm,
   SPAN_DEFAULTS,
   spanOf,
   wideFrontRows,
@@ -245,6 +248,28 @@ export function FacadeGrid() {
   const trimCm = trim ? (trim.height ?? SPAN_DEFAULTS.trimWidth) : 0;
   const trimPx = Math.max(5, Math.round(trimCm * scale));
   const openOutline = "outline-2 outline-offset-2 outline-white";
+  // A worktop: the top sits on a block and other blocks stand on it.
+  const topRange = top ? spanColumnRange(doc, top) : [0, -1];
+  // Drawn column by column when blocks stand on it or it covers part of the piece.
+  const topBelow =
+    top != null && (isSpanBelowTop(doc, top) || topRange[0] > 0 || topRange[1] < doc.columns.length - 1);
+  const topLevel = top ? spanLevelCm(doc, top) : 0;
+  /** Pixels from the floor of a column up to the worktop. */
+  const levelPx = (cells: StudioCell[]) => {
+    let y = 0;
+    let px = 0;
+    for (const c of cells) {
+      if (y + c.height <= topLevel + 0.05) {
+        y += c.height;
+        px += cellPx(c.height, scale);
+      } else {
+        px += Math.round(((topLevel - y) / c.height) * cellPx(c.height, scale));
+        y = topLevel;
+        break;
+      }
+    }
+    return y < topLevel - 0.05 ? px + Math.round((topLevel - y) * scale) : px;
+  };
   const trimBorders = {
     borderStyle: "solid",
     borderTopWidth: trimHidden.has("head") ? 0 : trimPx,
@@ -453,6 +478,29 @@ export function FacadeGrid() {
                 borderRight: ownsRight ? (rightOff ? noUpright : upright) : undefined,
               }}
             >
+              {/* Worktop: one bar per column at its height, blocks above stand on it. */}
+              {top && topBelow && ci >= topRange[0] && ci <= topRange[1] && (
+                <button
+                  type="button"
+                  aria-label="Tapa. Cambiar medidas"
+                  data-testid="facade-span-top"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selectSpan("top");
+                  }}
+                  className={cn(
+                    "absolute z-10 before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-white",
+                    activeSpan === "top" && openOutline,
+                  )}
+                  style={{
+                    bottom: levelPx(col.cells) - Math.round(topPx / 2),
+                    height: topPx,
+                    left: -UPRIGHT_PX,
+                    right: -UPRIGHT_PX,
+                    background: pal.frame,
+                  }}
+                />
+              )}
               {/* Casing of the door: drawn on its own column, outside the uprights. */}
               {trimOnDoor && ci === doorIndex && (
                 <div
@@ -901,7 +949,7 @@ export function FacadeGrid() {
         );
       })}
       {/* ── Top board: one bar across the piece, on its tallest column ── */}
-      {top && (
+      {top && !topBelow && (
         <button
           type="button"
           aria-label="Tapa. Cambiar medidas"

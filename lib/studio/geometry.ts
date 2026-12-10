@@ -25,10 +25,11 @@ import {
   doorColumnIndex,
   isIndependentCell,
   runDepthCm,
+  spanLevelCm,
   wideFrontRows,
   wideLeafWidths,
 } from "./document";
-import type { CellFaces, CellFront, StudioCell, StudioColumn, StudioDocument } from "./document";
+import type { CellFaces, CellFront, StudioCell, StudioColumn, StudioDocument, StudioSpan } from "./document";
 
 export type BoxRole =
   | "deck"
@@ -337,6 +338,29 @@ function addFront(boxes: Box3D[], front: CellFront, ctx: FrontCtx): void {
   }
 }
 
+/**
+ * Front of a split block. A double door on a block split in three or more
+ * parts across is one leaf per part: each leaf has a divider or a side to
+ * hinge on (four doors on a wide upper cabinet). Any other case is the
+ * block's one front, as before.
+ */
+function addSplitFront(boxes: Box3D[], cell: StudioCell, ctx: FrontCtx): void {
+  const cols = cell.subgrid?.cols ?? 1;
+  const front = cellFront(cell);
+  if (front !== "double" || cols < 3) {
+    addFront(boxes, front, ctx);
+    return;
+  }
+  const { cx, innerW, cyc, ch, t, ci, idx, gap, state } = ctx;
+  const w = innerW / cols;
+  for (let c = 0; c < cols; c += 1) {
+    const left = cx - innerW / 2 + c * w;
+    const hinge = c % 2 === 0 ? "left" : "right";
+    const leaf = doorBox(`door-${ci}-${idx}-p${c}`, hinge === "left" ? left : left + w, w - gap, cyc, ch - gap, t, hinge, state);
+    boxes.push(ctx.inset ? { ...leaf, pos: [leaf.pos[0], leaf.pos[1], leaf.pos[2] + t] } : leaf);
+  }
+}
+
 function addFrontBoards(boxes: Box3D[], front: CellFront, ctx: FrontCtx): void {
   const { cx, innerW, cyc, ch, top, t, ci, idx, gap, state } = ctx;
   switch (front) {
@@ -509,6 +533,29 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
     }
   }
 
+  // Drawers in a split block: every filled part gets its own stack, so two
+  // drawers sit side by side under a desk top with a divider between them.
+  if (cellInterior(cell) === "drawer") {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!isSubActive(r, c)) continue;
+        const x0 = cx - innerW / 2 + c * subW + (c > 0 ? t / 2 : 0);
+        const x1 = cx - innerW / 2 + (c + 1) * subW - (c < cols - 1 ? t / 2 : 0);
+        const y0 = bottom + r * subH + (r > 0 ? t / 2 : 0);
+        const y1 = bottom + (r + 1) * subH - (r < rows - 1 ? t / 2 : 0);
+        const first = boxes.length;
+        addCellContent(
+          boxes,
+          { ...cell, subgrid: undefined, front: "none" },
+          { ...ctx, cx: (x0 + x1) / 2, innerW: Math.max(0.02, x1 - x0), bottom: y0, top: y1, skipFront: true },
+        );
+        for (let i = first; i < boxes.length; i += 1) {
+          boxes[i] = { ...boxes[i], id: `${boxes[i].id}-p${r}-${c}` };
+        }
+      }
+    }
+  }
+
   // Every part filled: the block's own single back covers them all.
   if (!hasEmptiedPart(cell)) return;
 
@@ -612,7 +659,7 @@ function addIndependentBlock(
   const cellCtx: CellCtx = { cx, innerW, bottom, top, D: d, t, ci, idx, state };
   if (cell.subgrid) {
     addSubgridContent(boxes, cell, cellCtx);
-    addFront(boxes, cellFront(cell), {
+    addSplitFront(boxes, cell, {
       cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx, gap: 0.003, state, inset: cell.frontSpec?.inset,
     });
   } else {
@@ -778,13 +825,17 @@ export function buildAssembly(
   if (runs.length <= 1) return buildRun(doc, state);
 
   const offsets = runOffsets(doc, runs);
+  // A top tied to a block keeps that height on every side of a corner.
+  const tiedSpans = doc.spans?.map((s) =>
+    s.kind === "top" && s.onCellId ? { ...s, at: spanLevelCm(doc, s) } : s,
+  );
   const out: Box3D[] = [];
   let firstColumn = 0;
   runs.forEach((columns, r) => {
     // Every side is built at its own depth. After a corner, the top board
     // starts where the top of the side before ends.
     const depth = runDepthCm(doc, r, columns);
-    const side = { ...doc, columns, globals: { ...doc.globals, depth } };
+    const side = { ...doc, columns, globals: { ...doc.globals, depth }, spans: tiedSpans };
     for (const b of buildRun(side, state, r > 0)) {
       const meta = { ...b.meta, run: r };
       if (meta.column != null) meta.column += firstColumn;
@@ -1311,7 +1362,7 @@ function buildRun(
         if (cell.subgrid) {
           addSubgridContent(boxes, cell, { cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state });
           if (!spanSkipCells.has(cell.id)) {
-            addFront(boxes, cellFront(cell), { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx: globalIdx, gap: 0.003, state, inset: cell.frontSpec?.inset });
+            addSplitFront(boxes, cell, { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx: globalIdx, gap: 0.003, state, inset: cell.frontSpec?.inset });
           }
         } else {
           addCellContent(boxes, cell, {
@@ -1553,6 +1604,95 @@ function finishDoorFrame(doc: StudioDocument, boxes: Box3D[], xs: number[], t: n
   strip(2, "head", [(x0 + x1) / 2, clearH - t / 2, z], [Math.max(0.01, x1 - x0 - 2 * t), t, depth]);
 }
 
+/** Height (m) of the upper face of a top board: the top of the block it sits on, else `H`. */
+function topLevel(doc: StudioDocument, span: StudioSpan, H: number): number {
+  if (span.onCellId) {
+    for (const col of doc.columns) {
+      let y = 0;
+      for (const cell of col.cells) {
+        y += cellH(cell);
+        if (cell.id === span.onCellId) return Math.min(H, y);
+      }
+    }
+  }
+  return span.at != null ? Math.min(H, Math.max(0.01, cm(span.at))) : H;
+}
+
+/** Boards that stand on a worktop and are stretched down to it when the deck under them goes. */
+const STANDS_ON_TOP = new Set<BoxRole>(["side", "back", "divider-panel", "fixed-panel"]);
+
+/**
+ * A top board with blocks above it: a worktop. The board runs over the blocks
+ * under it and the blocks above stand on it.
+ * - The deck at that height is replaced by the board.
+ * - A board that crosses it is cut in two: the lower part ends under the
+ *   board, the upper part starts on it.
+ * - At the end of the piece the board covers the side. Next to a column it
+ *   does not cover, it stops at that column's side when the side goes on up
+ *   (a desk between towers).
+ */
+function insertWorktop(
+  input: Box3D[],
+  span: StudioSpan,
+  p: {
+    a: number; b: number; last: number; xs: number[];
+    level: number; T: number; o: number; t: number; D: number; afterCorner: boolean;
+  },
+): Box3D[] {
+  const { a, b, last, xs, level, T, o, t, D, afterCorner } = p;
+  const lo = (x: Box3D, axis: 0 | 1 | 2) => x.pos[axis] - x.size[axis] / 2;
+  const hi = (x: Box3D, axis: 0 | 1 | 2) => x.pos[axis] + x.size[axis] / 2;
+  const upright = (x: Box3D) => !x.rotation || x.rotation.every((r) => r === 0);
+  const cut = level - T;
+  const EPS = 1e-4;
+  // Does the side on a column boundary go on above the board?
+  const sideGoesUp = (x: number) =>
+    input.some(
+      (s) => s.role === "side" && upright(s) && Math.abs(s.pos[0] - x) < t / 2 && hi(s, 1) > level + EPS && lo(s, 1) < level,
+    );
+  const stopLeft = a > 0 && sideGoesUp(xs[a]);
+  const stopRight = b < last && sideGoesUp(xs[b + 1]);
+  const x0 = stopLeft ? xs[a] + t / 2 : xs[a] - t / 2;
+  const x1 = stopRight ? xs[b + 1] - t / 2 : xs[b + 1] + t / 2;
+  const oL = stopLeft ? 0 : o;
+  const oR = stopRight ? 0 : o;
+  const join = afterCorner && !stopLeft ? t - 2 * o : 0;
+
+  const boxes = input.flatMap((box): Box3D[] => {
+    if (!upright(box) || box.pos[0] < x0 - EPS || box.pos[0] > x1 + EPS) return [box];
+    const bottom = lo(box, 1);
+    const top = hi(box, 1);
+    if (box.role === "deck") return bottom < level - EPS && top > cut + EPS ? [] : [box];
+    if (!CLIPPED_BY_TOP.has(box.role) || top <= cut + EPS) return [box];
+    const resize = (y0: number, y1: number, upper: boolean): Box3D => ({
+      ...box,
+      ...(upper ? { id: `${box.id}~up`, key: box.key ? `${box.key}~up` : undefined } : {}),
+      pos: [box.pos[0], (y0 + y1) / 2, box.pos[2]],
+      size: [box.size[0], y1 - y0, box.size[2]],
+    });
+    if (bottom >= level - EPS) {
+      // The deck it stood on is gone: it stands on the board now.
+      return STANDS_ON_TOP.has(box.role) && bottom > level + EPS && bottom <= level + t / 2 + 0.001
+        ? [resize(level, top, false)]
+        : [box];
+    }
+    const parts: Box3D[] = [];
+    const hasLower = cut - bottom >= 0.005;
+    if (hasLower) parts.push(resize(bottom, cut, false));
+    if (top - level >= 0.005) parts.push(resize(level, top, hasLower));
+    return parts;
+  });
+  boxes.push({
+    id: `span-top-${span.id}`,
+    key: `span/${span.id}/top`,
+    role: "top",
+    pos: [(x0 - oL + x1 + oR) / 2 - join / 2, level - T / 2, (D - o) / 2],
+    size: [x1 - x0 + oL + oR + join, T, D + o],
+    color: ROLE_COLORS.top,
+  });
+  return boxes;
+}
+
 /** Roles a top board may shorten: upright boards that would otherwise poke through it. */
 const CLIPPED_BY_TOP = new Set<BoxRole>(["side", "back", "door", "fixed-panel", "divider-panel", "drawer-front"]);
 
@@ -1581,6 +1721,8 @@ function applySpans(
     return rangeOfColumns(a, b);
   };
   const rangeOfColumns = (a: number, b: number) => ({
+    a,
+    b,
     x0: xs[a] - t / 2,
     x1: xs[b + 1] + t / 2,
     H: Math.max(...colTop.slice(a, b + 1)),
@@ -1593,9 +1735,15 @@ function applySpans(
 
   for (const span of spans) {
     if (span.kind !== "top") continue;
-    const { x0, x1, H } = rangeOf(span);
+    const { a, b: bCol, x0, x1, H } = rangeOf(span);
     const T = Math.max(0.003, mm(span.thickness ?? doc.globals.thickness));
     const o = Math.max(0, mm(span.overhang ?? 0));
+    const level = topLevel(doc, span, H);
+    // Blocks above it, or a neighbor it does not cover that may go on up: a worktop.
+    if (level < H - 1e-4 || a > 0 || bCol < last) {
+      boxes = insertWorktop(boxes, span, { a, b: bCol, last, xs, level, T, o, t, D, afterCorner });
+      continue;
+    }
     const cut = H - T;
     // After a corner the side stands one board clear of the fronts before it.
     // Its top closes that gap, so the two tops meet edge to edge.

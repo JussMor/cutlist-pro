@@ -42,6 +42,7 @@ import {
   WIDE_FRONT_MAX_DOORS,
   wideFrontRows,
   wideLeafWidths,
+  isKneeBlock,
 } from "@/lib/studio/document";
 import { blockSlotWidth, boardLabel, boardsOfCell } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
@@ -167,6 +168,7 @@ export function SelectionInspector() {
   const patch = useStudioStore((s) => s.patchSelection);
   const setWidth = useStudioStore((s) => s.setSelectionWidth);
   const remove = useStudioStore((s) => s.deleteSelection);
+  const addDrawerBand = useStudioStore((s) => s.addDrawerBand);
   const toggleSpanningFront = useStudioStore((s) => s.toggleSpanningFront);
   const setWideFront = useStudioStore((s) => s.setWideFront);
   const removeWideFront = useStudioStore((s) => s.removeWideFront);
@@ -435,23 +437,31 @@ export function SelectionInspector() {
       </div>
       <div className="grid grid-cols-[64px_1fr] items-center gap-x-3 gap-y-2 text-xs">
         {/* Interior type */}
-        <label className={cn("text-[#8f8a85]", hasActiveSubgrid && "opacity-40")}>Inside</label>
+        <label className="text-[#8f8a85]">Inside</label>
         <Select
-          value={interiorValue}
-          onValueChange={(v) =>
+          // A split block is made of its parts: they stay open, or each one holds drawers.
+          value={hasActiveSubgrid ? (interiors[0] === "drawer" ? "drawer" : "empty") : interiorValue}
+          onValueChange={(v) => {
+            // Under a desk top the knee space stays: drawers go right under the top.
+            if (v === "drawer" && cells.length === 1 && isKneeBlock(doc, cells[0].id)) {
+              addDrawerBand(cells[0].id);
+              return;
+            }
             patch({
               interior: v as CellInterior,
-              ...(v === "drawer" ? { drawerCount: 2 } : {}),
+              ...(v === "drawer" ? { drawerCount: hasActiveSubgrid ? 1 : 2 } : {}),
               ...(v === "shelf" ? { shelfCount: 1 } : {}),
-            })
-          }
-          disabled={hasActiveSubgrid}
+            });
+          }}
         >
-          <SelectTrigger className={cn("border-[#ffb800]", hasActiveSubgrid && "opacity-40 cursor-not-allowed")}>
+          <SelectTrigger className="border-[#ffb800]" data-testid="block-interior">
             <SelectValue placeholder="mixed" />
           </SelectTrigger>
           <SelectContent>
-            {[...INTERIORS, ...RETIRED_INTERIORS.filter((t) => interiors.includes(t.value))].map((t) => (
+            {(hasActiveSubgrid
+              ? INTERIORS.filter((t) => t.value === "empty" || t.value === "drawer")
+              : [...INTERIORS, ...RETIRED_INTERIORS.filter((t) => interiors.includes(t.value))]
+            ).map((t) => (
               <SelectItem key={t.value} value={t.value}>
                 {t.label}
               </SelectItem>
@@ -460,9 +470,9 @@ export function SelectionInspector() {
         </Select>
 
         {/* Door type */}
-        <label className={cn("text-[#8f8a85]", hasActiveSubgrid && "opacity-40")}>Door</label>
+        <label className="text-[#8f8a85]">Door</label>
         <div
-          className={cn("flex gap-1", (hasActiveSubgrid || wideRow) && "opacity-40 pointer-events-none")}
+          className={cn("flex gap-1", wideRow && "opacity-40 pointer-events-none")}
           title={wideRow ? "Este bloque lleva puertas a lo ancho" : undefined}
         >
           {FRONTS.map(({ value, label, Icon }) => (
@@ -472,6 +482,7 @@ export function SelectionInspector() {
               title={label}
               aria-label={label}
               aria-pressed={frontValue === value}
+              data-testid={`block-front-${value}`}
               onClick={() => patch({ front: value })}
               className={cn(
                 "flex flex-1 items-center justify-center rounded-md border py-1.5 transition-colors",

@@ -362,6 +362,33 @@ The owner's report, with a photo of a room door: a door has an inner and an oute
 - **The frames never leave the door.** The door is a column of the piece (`doorColumnIndex` in `lib/studio/document.ts`). Columns added beside it leave it a door: its frame, its stop and its casing stay around that column, in the 3D view, the cut list and the front view.
 - **Hiding one part.** "Tapa marco" has chips for Izquierda, Arriba and Derecha; "Marco" opens Izquierda, Arriba, Derecha and Batiente. A tap hides that part (on every wall face for the casing) and takes it off the cut list; another tap brings it back. The frame stays on with its sizes (`lib/studio/doorParts.ts`, `components/studio/design/FrameParts.tsx`). The long press on a board in the exploded 3D view works on these boards too.
 
+### Desk and vanity: a top that keeps its height, pieces hung on the wall (Dec. 9, 2026)
+
+The owner's request, with a photo of a wall-to-wall study nook: research 50 desks and 50 vanities in melamine and make Escritorio able to build them. The research was done in Google Images at the owner's request. The catalog, the counts and the remaining gaps are in `docs/research/desk-vanity-models.md`.
+
+**Built and tested locally. Not committed or deployed.**
+
+- **The top keeps its height.** The top of the desk starter is tied to the block it sits on (`StudioSpan.onCellId`). Blocks added above stand on the top; a column added beside goes under it. The top follows the block when its height changes. Any board that crosses the top is cut in two, and both parts reach the cut list (`insertWorktop` in `lib/studio/geometry.ts`).
+- **Desk-aware "+".** Beside a tied top, "+" adds a drawer pedestal 40 cm wide and as tall as the top. Above it, "+" adds an open block 40 cm high and 25 cm deep (`addColumn`, `addCell` in `lib/studio/document.ts`).
+- **Altura.** The Tapa panel shows the height of the top with two arrows that move it block by block (`stepSpanLevel`). The front drawing shows the top at that height.
+- **Next to a taller column it does not cover, the top stops at that column's side.** No control picks the covered columns yet; the rule is tested.
+- **Hung on the wall.** A piece whose boards rest on nothing shows the support warning. The warning now offers "Va colgado en la pared" when the wall would hold those boards (`globals.wallMounted`, `lib/studio/checks.ts`). A hung piece shows "Colgado en la pared", with a tap to undo. The 3D floor stays at floor level, so a hung piece is drawn in the air.
+- **Old pieces are untouched.** A top without `onCellId` stays on top of the piece, as before.
+
+### Study nook from the owner's photo: four gaps closed (Dec. 9, 2026)
+
+The owner's request: build the wall-to-wall study nook of the photo, fix what blocks it, keep the creation controls minimal. **Built and tested locally. Not committed or deployed.**
+
+The piece: a 180 cm desk zone (knee space, two drawers side by side under the top, open work zone, shallow shelf niche, upper cabinet with four doors) and a 45 cm tower (door cabinet below, open shelves above). It was built in the local editor from the "Escritorio" starter with the controls alone and saved as "Centro de estudio de la foto". `tests/desk.test.ts` rebuilds it with the same steps.
+
+- **Drawers under the top, one step.** Inside → Drawers on the knee block of a desk adds a 12 cm drawer block right under the top and moves the top onto it (`addDrawerBand`, `isKneeBlock` in `lib/studio/document.ts`). The knee space stays below. The new block comes selected.
+- **Drawers side by side.** A split block set to Drawers builds one drawer stack in every filled part (`addSubgridContent` in `lib/studio/geometry.ts`). Dividir · A lo ancho is the count. Inside offers Empty and Drawers on a split block.
+- **One door per part.** A double door on a block split in three or more parts across is one leaf per part (`addSplitFront`). Two parts or fewer keep the two leaves. The Door buttons work on split blocks.
+- **Which columns the top covers.** The Tapa panel shows one chip per column under "Cubre" (`span-top-column-N`, `toggleSpanColumn`). The covered columns stay one stretch. The column of the block the top sits on stays covered.
+- **A new block comes selected.** "+" above a block or beside the piece selects what it added (`addColumn`, `addCellToColumn` in `store/studioStore.ts`).
+- **Behavior change for saved pieces.** A saved split block with Drawers gains drawers in its parts. A saved block split in three or more across with a double door gets one leaf per part. No golden project carries either case.
+- **Limits.** The LED strip and the slat back of the niche are not boards. The support check passes by contact: the tower holds the desk zone in the model, and the real piece is fixed to both walls.
+
 ### Block panel: repeated options removed, undo added (Dec. 9, 2026)
 
 The owner's report: options in "Inside" repeat what "Dividir" does, doubt about "Vaciar", and no Ctrl+Z. **Deployed to production, Dec. 9, 2026** (commit `594e715`, frontend version `fef7124f`).

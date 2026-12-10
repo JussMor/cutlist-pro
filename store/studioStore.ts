@@ -36,6 +36,9 @@ import {
   setBoardsRemoved as setBoardsRemovedMut,
   toggleRemovedBoard as toggleRemovedBoardMut,
   setCellsFace as setCellsFaceMut,
+  addDrawerBand as addDrawerBandMut,
+  toggleSpanColumn as toggleSpanColumnMut,
+  stepSpanLevel as stepSpanLevelMut,
   toggleSpan as toggleSpanMut,
   setPlanShape as setPlanShapeMut,
   setRunDepth as setRunDepthMut,
@@ -146,6 +149,12 @@ interface StudioState {
   /** Add or remove the top, plinth or trim that runs across the piece. */
   toggleSpan: (kind: SpanKind) => void;
   updateSpan: (id: string, patch: Partial<Omit<StudioSpan, "id" | "kind">>) => void;
+  /** Move a top board one block down (-1) or up (+1). */
+  stepSpanLevel: (id: string, delta: number) => void;
+  /** Take a column in or out of what a top covers. */
+  toggleSpanColumn: (id: string, index: number) => void;
+  /** Hang drawers under the top, above the knee block, and select them. */
+  addDrawerBand: (cellId: string) => void;
   setSubGrid: (cellId: string, cols: number, rows: number) => void;
   toggleSubGridCell: (cellId: string, row: number, col: number) => void;
   toggleMergedDeck: (leftColId: string, rightColId: string, mi: number, j: number) => void;
@@ -304,9 +313,21 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setRunDepth: (index, depth) => set((s) => ({ doc: setRunDepthMut(s.doc, index, depth) })),
   setRunWidth: (index, width) => set((s) => ({ doc: setRunWidthMut(s.doc, index, width) })),
 
-  addColumn: (atIndex) => set((s) => ({ doc: addColumnMut(s.doc, atIndex) })),
+  // A new block comes selected: its sizes and options are one tap closer.
+  addColumn: (atIndex) =>
+    set((s) => {
+      const doc = addColumnMut(s.doc, atIndex);
+      const before = new Set(s.doc.columns.map((c) => c.id));
+      const added = doc.columns.find((c) => !before.has(c.id));
+      return { doc, selection: added?.cells[0] ? [added.cells[0].id] : s.selection, activeSpan: null };
+    }),
   addCellToColumn: (columnId, atIndex) =>
-    set((s) => ({ doc: addCellMut(s.doc, columnId, atIndex) })),
+    set((s) => {
+      const doc = addCellMut(s.doc, columnId, atIndex);
+      const before = new Set(s.doc.columns.flatMap((c) => c.cells.map((cell) => cell.id)));
+      const added = doc.columns.flatMap((c) => c.cells).find((cell) => !before.has(cell.id));
+      return { doc, selection: added ? [added.id] : s.selection, activeSpan: null };
+    }),
 
   patchSelection: (patch) => {
     const clamped =
@@ -361,6 +382,13 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set((s) => ({ doc: setCellsFaceMut(s.doc, s.selection, face, on) })),
   toggleSpan: (kind) => set((s) => ({ doc: toggleSpanMut(s.doc, kind) })),
   updateSpan: (id, patch) => set((s) => ({ doc: updateSpanMut(s.doc, id, patch) })),
+  stepSpanLevel: (id, delta) => set((s) => ({ doc: stepSpanLevelMut(s.doc, id, delta) })),
+  toggleSpanColumn: (id, index) => set((s) => ({ doc: toggleSpanColumnMut(s.doc, id, index) })),
+  addDrawerBand: (cellId) =>
+    set((s) => {
+      const next = addDrawerBandMut(s.doc, cellId);
+      return next.cellId ? { doc: next.doc, selection: [next.cellId] } : {};
+    }),
   setSubGrid: (cellId, cols, rows) =>
     set((s) => ({ doc: setSubGridMut(s.doc, cellId, cols, rows) })),
   toggleSubGridCell: (cellId, row, col) =>
