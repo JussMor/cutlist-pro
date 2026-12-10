@@ -349,7 +349,7 @@ Limits:
 
 ### Door with its frames; Columna and the plinth chip removed (Dec. 9, 2026)
 
-The owner's report, with a photo of a room door: a door has an inner and an outer frame and the builder made neither; "Tapa" and "Marco" belong to a door only; the plinth chip should go; the Columna starter is of no use. **Built and tested locally. Not committed or deployed.**
+The owner's report, with a photo of a room door: a door has an inner and an outer frame and the builder made neither; "Tapa" and "Marco" belong to a door only; the plinth chip should go; the Columna starter is of no use. **Deployed Dec. 9, 2026** (commit `8ccf923`, frontend version `c41003b4`).
 
 - **Door starter.** One tap makes the door of the photo: the leaf, the inner frame ("Marco": two legs and a head, as deep as the wall, 10 cm) and the casing on both faces of the wall ("Tapa marco", 7 cm), laid over the edge of the frame. The 82.5 x 203 cm size is the clear opening; the leaf is that minus its 3 mm reveal. The leaf hangs inside the frame (`FrontSpec.inset`). All ordinary boards: the frame is the block's two sides and top, the casing is the `trim` span.
 - **Door chips.** "Marco" and "Tapa marco" show only on a door piece. A door is read from its boards (`isDoorPiece` in `lib/studio/starters.ts`): one block, a hinged leaf, open at the floor and at the back. Nothing is stored about it. "Marco" off and on again keeps the opening, so the leaf is never recut (`setDoorFrame`).
