@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, ChevronLeft } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { columnRuns } from "@/lib/studio/document";
 import { useStudioStore } from "@/store/studioStore";
@@ -10,6 +10,7 @@ import { Viewer3D } from "../viewer/Viewer3D";
 import { FacadeGrid } from "./FacadeGrid";
 import { GlobalControlsBar } from "./GlobalControlsBar";
 import { PlanStrip, RunInspector } from "./PlanStrip";
+import { ResizeHandle, useSplit } from "./ResizeHandle";
 import { SelectionInspector } from "./SelectionInspector";
 import { SpanInspector } from "./SpanInspector";
 import { SupportWarning } from "./SupportWarning";
@@ -23,6 +24,14 @@ export function DesignPane() {
     s.activeRun != null && s.activeRun < columnRuns(s.doc).length ? s.activeRun : null,
   );
   const [mobileView, setMobileView] = useState<"2d" | "3d">("2d");
+  // Three areas the user can resize: the drawing over the controls (phone and
+  // desktop each keep their own) and, on desktop, the editor beside the 3D view.
+  const mobileRows = useSplit("studio.split.mobile.rows", 0.45, 0.2, 0.85);
+  const desktopRows = useSplit("studio.split.desktop.rows", 0.45, 0.2, 0.85);
+  const desktopCols = useSplit("studio.split.desktop.cols", 0.5, 0.3, 0.75);
+  const mobileRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const desktopRef = useRef<HTMLDivElement>(null);
   // One set of controls at a time: the block, the open board, the open side
   // of the plan, or the piece.
   const controls = hasSelection ? (
@@ -38,14 +47,23 @@ export function DesignPane() {
   return (
     <div className="h-full">
       {/* ── Mobile: one panel at a time (< lg) ── */}
-      <div className="flex h-full flex-col lg:hidden">
+      <div ref={mobileRef} className="flex h-full flex-col lg:hidden">
         {mobileView === "2d" ? (
           <>
-            {/* The drawing keeps part of the screen while a block is open: the
-                controls scroll, the piece stays in view. */}
-            <div className="min-h-[45%] flex-1 overflow-auto">
+            {/* The drawing keeps the share the user set while a block is open:
+                the controls scroll, the piece stays in view. It also takes any
+                room the controls leave. */}
+            <div className="min-h-0 overflow-auto" style={{ flex: `1 0 ${mobileRows.share * 100}%` }}>
               <FacadeGrid />
             </div>
+            <ResizeHandle
+              orientation="row"
+              containerRef={mobileRef}
+              split={mobileRows}
+              label="Tamaño del dibujo y los controles"
+              testId="design-resize-rows"
+              className="-my-1"
+            />
             {!hasSelection && <PlanStrip />}
             <div className="m-2 flex min-h-0 shrink flex-col gap-2 rounded-3xl bg-[#1f1d1c] p-2">
               <div className="min-h-0 space-y-2 overflow-y-auto">
@@ -82,18 +100,38 @@ export function DesignPane() {
       </div>
 
       {/* ── Desktop: side by side (≥ lg) ── */}
-      <div className="hidden h-full lg:grid lg:grid-cols-2">
-        <div className="relative flex min-h-0 flex-col">
-          <div className="min-h-[45%] flex-1 overflow-auto">
+      <div ref={desktopRef} className="hidden h-full lg:flex">
+        <div
+          ref={editorRef}
+          className="relative flex min-h-0 min-w-0 flex-col"
+          style={{ width: `${desktopCols.share * 100}%` }}
+        >
+          <div className="min-h-0 overflow-auto" style={{ flex: `1 0 ${desktopRows.share * 100}%` }}>
             <FacadeGrid />
           </div>
+          <ResizeHandle
+            orientation="row"
+            containerRef={editorRef}
+            split={desktopRows}
+            label="Tamaño del dibujo y los controles"
+            testId="design-resize-desktop-rows"
+            className="-my-1"
+          />
           {!hasSelection && <PlanStrip />}
           <div className="m-2 min-h-0 shrink space-y-2 overflow-y-auto rounded-3xl bg-[#1f1d1c] p-2">
             <SupportWarning />
             {controls}
           </div>
         </div>
-        <div className="relative m-2 ml-0 min-h-[340px] overflow-hidden rounded-2xl bg-[#161514]">
+        <ResizeHandle
+          orientation="col"
+          containerRef={desktopRef}
+          split={desktopCols}
+          label="Tamaño del editor y la vista 3D"
+          testId="design-resize-cols"
+          className="-mx-1"
+        />
+        <div className="relative m-2 ml-0 min-h-[340px] min-w-0 flex-1 overflow-hidden rounded-2xl bg-[#161514]">
           <Viewer3D />
         </div>
       </div>
