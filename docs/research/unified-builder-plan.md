@@ -349,7 +349,7 @@ Limits:
 
 ### Doors across columns (Dec. 9, 2026)
 
-Test case from the owner: a 130 x 200 cm wardrobe from a photo. Three columns below (a tall door; two doors over three drawers) and a storage band on top with two doors whose split matches neither column joint. The builder reproduced everything except that band: a door and its uprights belonged to the columns, so the band came out with three doors and two uprights. The owner's correction: the band has one division, and it sits under the door split. **Built and tested locally. Not committed or deployed.**
+Test case from the owner: a 130 x 200 cm wardrobe from a photo. Three columns below (a tall door; two doors over three drawers) and a storage band on top with two doors whose split matches neither column joint. The builder reproduced everything except that band: a door and its uprights belonged to the columns, so the band came out with three doors and two uprights. The owner's correction: the band has one division, and it sits under the door split. **Deployed to production, Dec. 9, 2026** (commit `b75314d`, frontend version `d42f5abb`).
 
 What the user sees:
 
