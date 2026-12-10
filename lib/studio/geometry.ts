@@ -84,6 +84,12 @@ const mm = (v: number) => v / 1000;
 const cm = (v: number) => v / 100;
 const cellH = (c: StudioCell) => Math.max(0.02, cm(c.height));
 const isCellActive = (c: StudioCell) => c.active !== false;
+/**
+ * A split block with an emptied part gets one back per filled part, so the hole
+ * is open at the rear. With every part filled it keeps its single back.
+ */
+const hasEmptiedPart = (c: StudioCell) =>
+  c.subgrid?.cells.some((s) => s.active === false) ?? false;
 
 function getCellAtY(mod: ModuleSegment, y: number): StudioCell | null {
   let cur = mod.startY;
@@ -486,6 +492,9 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
     }
   }
 
+  // Every part filled: the block's own single back covers them all.
+  if (!hasEmptiedPart(cell)) return;
+
   // Back panels for each active subcell
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -568,8 +577,8 @@ function addIndependentBlock(
   if (faces.bottom) deckAt(y0 + t / 2, 0);
   if (faces.top) deckAt(y0 + h - t / 2, 1);
 
-  // Subgrid cells make their own per-subcell backs, as in a shared cell.
-  if (!cell.subgrid && faces.back) {
+  // A split block with an emptied part makes its own per-part backs, as in a shared cell.
+  if (!hasEmptiedPart(cell) && faces.back) {
     boxes.push({
       id: `back-${ci}-${idx}`,
       role: "back",
@@ -1266,9 +1275,9 @@ function buildRun(
 
         const isGroupedBack = groupedBackSkip.has(`${ci}/${globalIdx}`);
 
-        // Back panel: skip for noCarcass, grouped columns, or subgrid cells
-        // (subgrid generates its own per-subcell backs; grouped gets a spanning back)
-        if (!col.noCarcass && !isGroupedBack && !cell.subgrid && face(cell, "back")) {
+        // Back panel: skip for noCarcass, grouped columns, or a split block with an
+        // emptied part (it makes one back per filled part; grouped gets a spanning back)
+        if (!col.noCarcass && !isGroupedBack && !hasEmptiedPart(cell) && face(cell, "back")) {
           boxes.push({
             id: `back-${ci}-${globalIdx}`,
             role: "back",

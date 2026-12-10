@@ -78,6 +78,13 @@ interface StudioState {
   renderMode: RenderMode;
   colorMode: ColorMode;
   selection: string[]; // selected cell ids
+  /** Designs to go back to, oldest first, and the ones undone since. */
+  past: StudioDocument[];
+  future: StudioDocument[];
+  /** Counts undo and redo steps: fields that keep their own text re-read on it. */
+  historyTick: number;
+  undo: () => void;
+  redo: () => void;
   /** The whole-piece board (top, plinth, frame) whose sizes are open. */
   activeSpan: SpanKind | null;
   /** The side of the piece (see columnRuns) whose sizes are open. */
@@ -190,12 +197,61 @@ function selectedColumnIds(doc: StudioDocument, selection: string[]): string[] {
   return Array.from(ids);
 }
 
+// ── Undo and redo ────────────────────────────────────────────────────────────
+// Every change to the design keeps the design it replaced. The name of the
+// project and its saved cut result are not design: they are never undone.
+const HISTORY_LIMIT = 100;
+/** Changes closer together than this are one step: typing "130" is one undo. */
+const HISTORY_MERGE_MS = 350;
+const NOT_DESIGN = new Set(["title", "updatedAt", "optimization"]);
+let restoring = false;
+let lastHistoryAt = 0;
+
+function designChanged(a: StudioDocument, b: StudioDocument): boolean {
+  const x = a as unknown as Record<string, unknown>;
+  const y = b as unknown as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) {
+    if (!NOT_DESIGN.has(key) && x[key] !== y[key]) return true;
+  }
+  return false;
+}
+
+function stepHistory(
+  set: (patch: Partial<StudioState>) => void,
+  get: () => StudioState,
+  direction: "undo" | "redo",
+): void {
+  const { past, future, doc, selection, historyTick } = get();
+  const target = direction === "undo" ? past[past.length - 1] : future[0];
+  if (!target) return;
+  const cellIds = new Set(target.columns.flatMap((c) => c.cells.map((cell) => cell.id)));
+  restoring = true;
+  try {
+    set({
+      doc: { ...target, title: doc.title, optimization: doc.optimization, updatedAt: Date.now() },
+      past: direction === "undo" ? past.slice(0, -1) : [...past, doc],
+      future: direction === "undo" ? [doc, ...future] : future.slice(1),
+      selection: selection.filter((id) => cellIds.has(id)),
+      activeSpan: null,
+      activeRun: null,
+      historyTick: historyTick + 1,
+    });
+  } finally {
+    restoring = false;
+  }
+}
+
 export const useStudioStore = create<StudioState>((set, get) => ({
   doc: createStudioDocument(),
   activeTab: "design",
   renderMode: "open",
   colorMode: "colored",
   selection: [],
+  past: [],
+  future: [],
+  historyTick: 0,
+  undo: () => stepHistory(set, get, "undo"),
+  redo: () => stepHistory(set, get, "redo"),
   activeSpan: null, activeRun: null,
   saving: false,
 
@@ -399,3 +455,23 @@ function toRecord(state: StudioState): StudioDocRecord {
 }
 
 export type { StudioColumn };
+
+useStudioStore.subscribe((state, prev) => {
+  if (state.doc === prev.doc || restoring) return;
+  // Another project: its history starts empty.
+  if (state.doc.id !== prev.doc.id) {
+    if (state.past.length > 0 || state.future.length > 0) {
+      useStudioStore.setState({ past: [], future: [] });
+    }
+    return;
+  }
+  if (!designChanged(state.doc, prev.doc)) return;
+  const now = Date.now();
+  const sameStep = state.past.length > 0 && now - lastHistoryAt < HISTORY_MERGE_MS;
+  lastHistoryAt = now;
+  if (sameStep && state.future.length === 0) return;
+  useStudioStore.setState({
+    past: sameStep ? state.past : [...state.past, prev.doc].slice(-HISTORY_LIMIT),
+    future: [],
+  });
+});

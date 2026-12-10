@@ -55,6 +55,13 @@ const INTERIORS: { value: CellInterior; label: string }[] = [
   { value: "shelf", label: "Shelves" },
   { value: "drawer", label: "Drawers" },
   { value: "hanging", label: "Hanging" },
+];
+/**
+ * No longer offered. "Divider" built the same boards as Dividir · A lo ancho,
+ * and "Appliance" built none, exactly as "Empty". A block saved with one of
+ * them still shows it, so old projects stay readable and can be changed.
+ */
+const RETIRED_INTERIORS: { value: CellInterior; label: string }[] = [
   { value: "divider", label: "Divider" },
   { value: "appliance", label: "Appliance" },
 ];
@@ -170,6 +177,7 @@ export function SelectionInspector() {
   const setGlobals = useStudioStore((s) => s.setGlobals);
   const toggleRemovedBoard = useStudioStore((s) => s.toggleRemovedBoard);
   const setFace = useStudioStore((s) => s.setSelectionFace);
+  const historyTick = useStudioStore((s) => s.historyTick);
 
   if (selection.length === 0) return null;
 
@@ -340,7 +348,7 @@ export function SelectionInspector() {
           value={widthShown}
           muted={!ownWidth}
           testId="block-width"
-          key={`w-${selection.join(",")}`}
+          key={`w-${selection.join(",")}-${historyTick}`}
           onChange={(v) => (ownWidth ? patch({ width: v }) : setWidth(v))}
           action={
             canOwn ? (
@@ -366,7 +374,7 @@ export function SelectionInspector() {
           min={5}
           value={heightValue}
           testId="block-height"
-          key={`h-${selection.join(",")}`}
+          key={`h-${selection.join(",")}-${historyTick}`}
           onChange={(v) => patch({ height: v })}
         />
         <MeasureTile
@@ -377,7 +385,7 @@ export function SelectionInspector() {
           value={depthShown}
           muted={!ownDepth}
           testId="block-depth"
-          key={`d-${selection.join(",")}`}
+          key={`d-${selection.join(",")}-${historyTick}`}
           onChange={(v) => (ownDepth ? patch({ depth: v }) : setGlobals({ depth: v }))}
           action={
             canOwn ? (
@@ -435,7 +443,6 @@ export function SelectionInspector() {
               interior: v as CellInterior,
               ...(v === "drawer" ? { drawerCount: 2 } : {}),
               ...(v === "shelf" ? { shelfCount: 1 } : {}),
-              ...(v === "divider" ? { dividerCount: 1 } : {}),
             })
           }
           disabled={hasActiveSubgrid}
@@ -444,7 +451,7 @@ export function SelectionInspector() {
             <SelectValue placeholder="mixed" />
           </SelectTrigger>
           <SelectContent>
-            {INTERIORS.map((t) => (
+            {[...INTERIORS, ...RETIRED_INTERIORS.filter((t) => interiors.includes(t.value))].map((t) => (
               <SelectItem key={t.value} value={t.value}>
                 {t.label}
               </SelectItem>
@@ -490,7 +497,7 @@ export function SelectionInspector() {
               data-testid="block-front-thickness"
               defaultValue={frontThicknesses.length === 1 ? (frontThicknesses[0] ?? "") : ""}
               placeholder={String(doc.globals.thickness)}
-              key={`ft-${selection.join(",")}`}
+              key={`ft-${selection.join(",")}-${historyTick}`}
               onChange={(e) => {
                 const v = parseFloat(e.target.value);
                 patch({ frontSpec: Number.isNaN(v) || v < 3 ? undefined : { thickness: v } });
@@ -540,7 +547,7 @@ export function SelectionInspector() {
               min={1}
               defaultValue={drawerCountValue ?? ""}
               placeholder="mixed"
-              key={`d-${selection.join(",")}`}
+              key={`d-${selection.join(",")}-${historyTick}`}
               onChange={(e) => {
                 const v = parseInt(e.target.value, 10);
                 if (!Number.isNaN(v)) patch({ drawerCount: Math.max(1, v) });
@@ -559,7 +566,7 @@ export function SelectionInspector() {
               min={0}
               defaultValue={shelfCountValue ?? ""}
               placeholder="mixed"
-              key={`s-${selection.join(",")}`}
+              key={`s-${selection.join(",")}-${historyTick}`}
               onChange={(e) => {
                 const v = parseInt(e.target.value, 10);
                 if (!Number.isNaN(v)) patch({ shelfCount: Math.max(0, v) });
@@ -578,7 +585,7 @@ export function SelectionInspector() {
               min={1}
               defaultValue={dividerCountValue ?? ""}
               placeholder="mixed"
-              key={`div-${selection.join(",")}`}
+              key={`div-${selection.join(",")}-${historyTick}`}
               onChange={(e) => {
                 const v = parseInt(e.target.value, 10);
                 if (!Number.isNaN(v)) patch({ dividerCount: Math.max(1, v) });

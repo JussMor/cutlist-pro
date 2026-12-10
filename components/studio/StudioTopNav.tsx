@@ -14,6 +14,7 @@ import { isValidStudioTitle } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
+import { HistoryButtons, useHistoryKeys } from "./HistoryButtons";
 import { StudioTabs } from "./StudioTabs";
 
 export function StudioTopNav() {
@@ -26,6 +27,8 @@ export function StudioTopNav() {
   const save = useStudioStore((s) => s.save);
   const publish = useStudioStore((s) => s.publish);
   const saving = useStudioStore((s) => s.saving);
+
+  useHistoryKeys();
 
   const titleValid = isValidStudioTitle(title);
   const [status, setStatus] = useState<{ msg: string; warn: boolean } | null>(
@@ -233,9 +236,10 @@ export function StudioTopNav() {
           </div>
           {saveButton}
         </div>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
           <StudioTabs />
-          {statusNode}
+          <HistoryButtons />
+          <span className="ml-auto">{statusNode}</span>
         </div>
       </div>
 
@@ -252,6 +256,7 @@ export function StudioTopNav() {
           {moreMenu}
         </div>
         <StudioTabs />
+        <HistoryButtons />
         <div className="ml-auto flex items-center gap-2">
           {statusNode}
           {saveButton}

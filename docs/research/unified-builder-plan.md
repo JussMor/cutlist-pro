@@ -347,6 +347,17 @@ Limits:
 - The "Total" tile is hidden on a piece with a corner. "Largo" of each side replaces it.
 - Project thumbnails still draw a piece with a corner unfolded.
 
+### Block panel: repeated options removed, undo added (Dec. 9, 2026)
+
+The owner's report: options in "Inside" repeat what "Dividir" does, doubt about "Vaciar", and no Ctrl+Z. **Built and tested locally. Not committed or deployed.**
+
+- **Removed from Inside: "Divider".** It built the same divider boards as Dividir · A lo ancho. A block saved with it still shows it and still builds.
+- **Removed from Inside: "Appliance".** It built no boards, exactly as "Empty". A block saved with it still shows it.
+- **Split blocks keep one back.** A split block with every part filled keeps its single back (`hasEmptiedPart` in `lib/studio/geometry.ts`). One back per part appears only once a part is emptied. This changes the cut list of saved projects that have a fully filled split block.
+- **"Vaciar" stays.** It is the one-tap hole of the approved grid design: the block's boards go, the space stays, neighbors keep theirs, and "Rellenar" brings the block back with its settings. Switching the five Caja boards off reaches almost the same boards in five taps.
+- **Undo and redo.** `store/studioStore.ts` keeps up to 100 designs. Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (or Ctrl+Y) work anywhere outside a text field; two arrows sit next to the Design/Cutlist tabs (`components/studio/HistoryButtons.tsx`). Changes under 350 ms apart are one step. The project name and the saved cut result are never undone. History is per session and per project.
+- **Still overlapping.** "Shelves" and Dividir · A lo alto draw the same thing. Shelves builds full-width boards; A lo alto builds boards 1.5 cm narrower than the space.
+
 ### 3D view: measure tags and motion (Dec. 9, 2026)
 
 The owner's report: the measure pop-ups of the exploded view were intrusive, and adding modules or changing mode felt cold. **Deployed to production, Dec. 9, 2026** (commit `67cdc0f`, frontend version `ffc8be0e`).
