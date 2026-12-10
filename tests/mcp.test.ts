@@ -10,6 +10,7 @@ import test from "node:test";
 
 import type { StockSheet } from "@/lib/domain/types";
 import { PHOTO_GUIDE } from "@/lib/mcp/guide";
+import { gptOpenApi, GPT_ROUTES, matchGptRoute } from "@/lib/mcp/openapi";
 import { handleRpc, TOOLS, type Backend } from "@/lib/mcp/server";
 import { documentToSpec, specToDocument, summarizeDocument, validateSpec, type DesignSpec } from "@/lib/mcp/spec";
 import type { StudioDocument } from "@/lib/studio/document";
@@ -203,6 +204,33 @@ test("the materials list carries the colors the app draws", async () => {
   assert.match(habana?.color_hex ?? "", /^#[0-9a-f]{6}$/);
 });
 
+test("the custom GPT gets every MCP tool as an action, under the same name", () => {
+  const doc = gptOpenApi("https://api.test/");
+  assert.equal(doc.servers[0].url, "https://api.test");
+  const ops = Object.values(doc.paths).flatMap((p) => Object.values(p as Record<string, { operationId: string; description: string }>));
+  assert.deepEqual(ops.map((o) => o.operationId).sort(), TOOLS.map((t) => t.name).sort());
+  for (const o of ops) assert.ok(o.description.length <= 300, `${o.operationId} description is too long for ChatGPT`);
+  assert.deepEqual(GPT_ROUTES.map((r) => r.tool).sort(), TOOLS.map((t) => t.name).sort());
+});
+
+test("REST calls map to the tool and its arguments", () => {
+  const q = (s: string) => new URLSearchParams(s);
+  assert.deepEqual(matchGptRoute("GET", "/gpt/materials", q("in_stock_only=true"), null), {
+    tool: "list_materials",
+    args: { in_stock_only: true },
+  });
+  assert.deepEqual(matchGptRoute("GET", "/gpt/designs", q("query=foto&limit=5"), null), {
+    tool: "list_designs",
+    args: { query: "foto", limit: 5 },
+  });
+  assert.deepEqual(matchGptRoute("PUT", "/gpt/designs/studio-1", q(""), { spec: { columns: [] } }), {
+    tool: "update_design",
+    args: { spec: { columns: [] }, id: "studio-1" },
+  });
+  assert.equal(matchGptRoute("POST", "/gpt/designs", q(""), { title: "X" })?.tool, "create_design");
+  assert.equal(matchGptRoute("DELETE", "/gpt/designs/studio-1", q(""), null), null);
+});
+
 test("the example in the guide is a valid spec", () => {
   const example = PHOTO_GUIDE.slice(PHOTO_GUIDE.indexOf("{\n"), PHOTO_GUIDE.lastIndexOf("}") + 1);
   const spec = JSON.parse(example) as DesignSpec;
@@ -212,7 +240,7 @@ test("the example in the guide is a valid spec", () => {
 });
 
 test("the Claude skill and the ChatGPT instructions carry the same guide as the server", () => {
-  for (const file of ["integrations/claude/photo-to-cutlist/SKILL.md", "integrations/chatgpt/instructions.md"]) {
+  for (const file of ["integrations/claude/skills/photo-to-cutlist/SKILL.md", "integrations/chatgpt/instructions.md"]) {
     const text = readFileSync(file, "utf8");
     assert.ok(text.includes(PHOTO_GUIDE.trim()), `${file} must contain lib/mcp/guide.ts verbatim (run: npm run mcp:guides)`);
   }

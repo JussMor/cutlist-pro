@@ -14,8 +14,9 @@ import { migrateStudioDocument, type StoredStudioDocument } from "../lib/studio/
 import { Env } from "./env";
 import { fetchOdooSheets } from "./odoo";
 import { getStudioDoc, getStudioDocs, upsertStudioDoc } from "./studio-repo";
+import { bearerOf, sameSecret } from "./token";
 
-const DEFAULT_APP_URL = "https://cutlist-pro-frontend.jussmor.workers.dev";
+export const DEFAULT_APP_URL = "https://cutlist-pro-frontend.jussmor.workers.dev";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -29,23 +30,13 @@ const reply = (body: unknown, status = 200) =>
     headers: { ...CORS, ...(body == null ? {} : { "Content-Type": "application/json" }) },
   });
 
-/** Same length and same characters, without stopping at the first difference. */
-function sameSecret(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
 function authorized(req: Request, path: string, token: string): boolean {
   const fromPath = path.startsWith("/mcp/") ? decodeURIComponent(path.slice(5)) : "";
-  const header = req.headers.get("Authorization") ?? "";
-  const fromHeader = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  return sameSecret(fromPath, token) || sameSecret(fromHeader, token);
+  return sameSecret(fromPath, token) || sameSecret(bearerOf(req), token);
 }
 
 /** The MCP tools on the Worker's own bindings: no HTTP round trip to /api. */
-function workerBackend(env: Env): Backend {
+export function workerBackend(env: Env): Backend {
   return {
     listSheets: () => fetchOdooSheets(env),
     listDesigns: async () =>

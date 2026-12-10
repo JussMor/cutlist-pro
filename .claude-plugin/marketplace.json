@@ -1,0 +1,12 @@
+{
+  "name": "cutlist-pro",
+  "owner": { "name": "JussMor" },
+  "description": "Claude Code plugins for CutList Pro",
+  "plugins": [
+    {
+      "name": "cutlist-pro",
+      "source": "./integrations/claude",
+      "description": "Turn a furniture photo into a CutList Pro project with its cut list."
+    }
+  ]
+}

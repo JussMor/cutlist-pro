@@ -13,6 +13,7 @@ import {
 
 import { Env } from "./env";
 import { json } from "./http";
+import { handleGpt, isGptPath } from "./gpt";
 import { handleMcp, isMcpPath } from "./mcp";
 import { fetchOdooSheets } from "./odoo";
 import {
@@ -32,6 +33,8 @@ export default {
 
     // MCP server for Claude and ChatGPT (workers/mcp.ts): its own auth and CORS.
     if (isMcpPath(path)) return handleMcp(req, env, path);
+    // The same tools as REST actions for a custom GPT (workers/gpt.ts).
+    if (isGptPath(path)) return handleGpt(req, env, path, url);
 
     if (req.method === "OPTIONS") return json({ ok: true });
 
@@ -50,6 +53,7 @@ export default {
             "DELETE /api/studio/:id",
             "POST /api/optimize",
             "POST /mcp/:token  (MCP for Claude and ChatGPT)",
+            "GET  /gpt/openapi.json  (actions for a custom GPT)",
           ],
         });
       }

@@ -63,7 +63,7 @@ const BLOCK_SCHEMA = {
   },
 } as const;
 
-const SPEC_SCHEMA = {
+export const SPEC_SCHEMA = {
   type: "object",
   required: ["columns"],
   properties: {
@@ -176,7 +176,8 @@ export interface ServerContext {
   appUrl: string;
 }
 
-class ToolError extends Error {}
+/** A mistake the caller can fix (bad spec, unknown id): reported as a tool error, not a crash. */
+export class ToolError extends Error {}
 
 const linkOf = (ctx: ServerContext, id: string) => `${ctx.appUrl.replace(/\/$/, "")}/studio/${id}`;
 
@@ -196,9 +197,10 @@ function checkedSpec(spec: unknown): DesignSpec {
   return spec as DesignSpec;
 }
 
-type Args = Record<string, unknown>;
+export type Args = Record<string, unknown>;
 
-async function runTool(name: string, args: Args, ctx: ServerContext): Promise<unknown> {
+/** Run one tool. Shared by the MCP route and the REST actions of the custom GPT. */
+export async function runTool(name: string, args: Args, ctx: ServerContext): Promise<unknown> {
   switch (name) {
     case "get_photo_guide":
       return { guide: PHOTO_GUIDE };

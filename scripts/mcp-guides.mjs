@@ -28,7 +28,7 @@ rmSync(out, { force: true });
 
 const START = "<!-- guide:start (generated from lib/mcp/guide.ts by npm run mcp:guides) -->";
 const END = "<!-- guide:end -->";
-const files = ["integrations/claude/photo-to-cutlist/SKILL.md", "integrations/chatgpt/instructions.md"];
+const files = ["integrations/claude/skills/photo-to-cutlist/SKILL.md", "integrations/chatgpt/instructions.md"];
 
 for (const file of files) {
   const path = join(root, file);

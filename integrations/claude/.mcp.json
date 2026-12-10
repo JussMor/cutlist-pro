@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "cutlist-pro": {
+      "type": "http",
+      "url": "https://cutlist-pro.jussmor.workers.dev/mcp",
+      "headers": {
+        "Authorization": "Bearer ${user_config.api_token}"
+      }
+    }
+  }
+}
