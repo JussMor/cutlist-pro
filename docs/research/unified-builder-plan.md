@@ -391,7 +391,7 @@ The piece: a 180 cm desk zone (knee space, two drawers side by side under the to
 
 ### Kitchens: "Cocina" starter, repeated modules, uppers that meet at the corner (Dec. 9, 2026)
 
-The owner's request, with a photo of a U kitchen in melamine: build kitchens. **Built and tested locally. Not committed or deployed.**
+The owner's request, with a photo of a U kitchen in melamine: build kitchens. **Deployed to production, Dec. 9, 2026** (commit `bb39606`, frontend version `11374195`). Three models were uploaded to production the same day through `POST /api/studio`, with the owner's permission: "Cocina en U de la foto" (`studio-mxgxtjuu-2`), "Centro de estudio de la foto" (`studio-mxgye9bd-1`) and "Prueba ropero 130x200" (`studio-mxgscwhd-2`).
 
 The U kitchen of the photo was built in the local editor with the controls alone and saved as "Cocina en U de la foto": nine modules on three sides, one countertop, one toe kick, upper cabinets on two walls, none under the window. `tests/kitchen.test.ts` rebuilds it with the same steps.
 
