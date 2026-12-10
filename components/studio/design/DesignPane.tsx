@@ -41,19 +41,23 @@ export function DesignPane() {
       <div className="flex h-full flex-col lg:hidden">
         {mobileView === "2d" ? (
           <>
-            <div className="min-h-0 flex-1 overflow-auto">
+            {/* The drawing keeps part of the screen while a block is open: the
+                controls scroll, the piece stays in view. */}
+            <div className="min-h-[36%] flex-1 overflow-auto">
               <FacadeGrid />
             </div>
             {!hasSelection && <PlanStrip />}
-            <div className="m-2 space-y-2 rounded-3xl bg-[#1f1d1c] p-2">
-              <SupportWarning />
-              {controls}
-              {/* Toggle to 3D */}
+            <div className="m-2 flex min-h-0 shrink flex-col gap-2 rounded-3xl bg-[#1f1d1c] p-2">
+              <div className="min-h-0 space-y-2 overflow-y-auto">
+                <SupportWarning />
+                {controls}
+              </div>
+              {/* Toggle to 3D: always in reach, below whatever scrolls */}
               <button
                 type="button"
                 onClick={() => setMobileView("3d")}
                 data-testid="design-show-3d"
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#2a2827] text-sm font-medium text-[#f2efea] transition-colors hover:bg-[#353230] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
+                className="flex h-12 w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#2a2827] text-sm font-medium text-[#f2efea] transition-colors hover:bg-[#353230] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
               >
                 <Box className="size-4" />
                 Ver en 3D
@@ -80,11 +84,11 @@ export function DesignPane() {
       {/* ── Desktop: side by side (≥ lg) ── */}
       <div className="hidden h-full lg:grid lg:grid-cols-2">
         <div className="relative flex min-h-0 flex-col">
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div className="min-h-[36%] flex-1 overflow-auto">
             <FacadeGrid />
           </div>
           {!hasSelection && <PlanStrip />}
-          <div className="m-2 space-y-2 rounded-3xl bg-[#1f1d1c] p-2">
+          <div className="m-2 min-h-0 shrink space-y-2 overflow-y-auto rounded-3xl bg-[#1f1d1c] p-2">
             <SupportWarning />
             {controls}
           </div>

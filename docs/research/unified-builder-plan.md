@@ -347,6 +347,32 @@ Limits:
 - The "Total" tile is hidden on a piece with a corner. "Largo" of each side replaces it.
 - Project thumbnails still draw a piece with a corner unfolded.
 
+### Doors across columns (Dec. 9, 2026)
+
+Test case from the owner: a 130 x 200 cm wardrobe from a photo. Three columns below (a tall door; two doors over three drawers) and a storage band on top with two doors whose split matches neither column joint. The builder reproduced everything except that band: a door and its uprights belonged to the columns, so the band came out with three doors and two uprights. The owner's correction: the band has one division, and it sits under the door split. **Built and tested locally. Not committed or deployed.**
+
+What the user sees:
+
+- With a block selected, a round button appears on the joint with the block beside it. One tap joins the two blocks. A second tap cuts them apart at that joint.
+- The joined blocks are one compartment. One tap selects all of them.
+- Two tiles: "Puertas" (1 to 6) and "Primera puerta" (cm). The other doors share the rest of the width. "Puertas iguales" resets the split. "Una puerta por bloque" removes the set.
+- The front view draws the compartment as it is built: long floor and top, the division under each door split, the leaves.
+- The drawing keeps at least 36 % of the pane while a block is open; the controls scroll.
+
+Decisions:
+
+- Model: `globals.wideFronts` (`WideFront { id, cells, doors, first? }`).
+- **The joined blocks are one compartment.** The uprights of the columns stop under its floor. Its floor and its top are one board each. It has one back. A division stands under every place two doors meet: two doors, one division.
+- What is inside (shelves, rail) comes from the first block and is built once per compartment, as wide as that compartment.
+- A set is valid when its blocks sit in neighboring columns of one side, on one level, with one height, and none holds drawers, is split, is a hole, has its own size, or shares a door upward. A set that stops being valid is ignored and each block is built on its own again.
+- The last of several leaves hangs from the far side; the others hang from their left.
+
+Limits:
+
+- A division always follows a door split. Two doors over one open space with no division is not built.
+- Only the first leaf has a free width. Three or more leaves with three different widths are not built.
+- Push-open (no handles) and individual feet are still missing; the kick board stands in for the feet.
+
 ### Phase 4 as built: differences from Sections 7 and 8
 
 - The notice and its "Convertir a bloques" button are removed. A project saved in an old mode is rebuilt from blocks when it opens. Section 7 planned to drop the guard with no replacement.

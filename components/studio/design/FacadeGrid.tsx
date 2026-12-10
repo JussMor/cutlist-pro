@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowLeftRight,
   ArrowUpDown,
   CornerDownRight,
   DoorClosed,
@@ -15,8 +16,16 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { cellFront, MAX_MODULE_HEIGHT_CM, SPAN_DEFAULTS, spanOf } from "@/lib/studio/document";
-import type { CellFace, SpanKind, StudioCell, StudioColumn } from "@/lib/studio/document";
+import {
+  cellFront,
+  MAX_MODULE_HEIGHT_CM,
+  SPAN_DEFAULTS,
+  spanOf,
+  wideFrontRows,
+  wideLeafWidths,
+  wideNeighbor,
+} from "@/lib/studio/document";
+import type { CellFace, SpanKind, StudioCell, StudioColumn, WideFrontRow } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
 import type { StarterKind } from "@/lib/studio/starters";
 import { useStudioStore } from "@/store/studioStore";
@@ -32,6 +41,7 @@ const COLUMN_PAD_PX = 6; // gap between an upright and the fronts
 const MIN_SCALE = 0.9; // px per cm
 const MAX_SCALE = 3.4;
 const ADD_PX = 32; // the "+" above a column
+const PANE_BG = "#121110"; // the page behind the drawing (see StudioApp)
 const COLUMN_GAP_PX = 8; // gap-2 between the parts of a column
 const FOOTER_PX = 72; // letter and width under a column
 const CHIP_ROW_PX = 48; // a row of whole-piece chips and its gap
@@ -189,6 +199,12 @@ export function FacadeGrid() {
   const { rootRef, scale } = useFitScale(doc.columns, plinthCm);
   const pal = FACADE_PALETTES[colorMode];
   const selSet = new Set(selection);
+  const toggleWideJoint = useStudioStore((s) => s.toggleWideJoint);
+  // Doors across columns: which row a block belongs to, and its place in it.
+  const wideByCell = new Map<string, { row: WideFrontRow; index: number }>();
+  for (const row of wideFrontRows(doc)) {
+    row.cells.forEach((cell, index) => wideByCell.set(cell.id, { row, index }));
+  }
   const spanningFronts = doc.globals.spanningFronts ?? [];
   const mergedDecks = doc.globals.mergedDecks ?? [];
   const openJoints = doc.globals.openJoints ?? [];
@@ -424,7 +440,7 @@ export function FacadeGrid() {
                       colorMode={colorMode}
                       selected={selSet.has(cell.id)}
                       onSelect={toggleSelect}
-                      hideFront={spanHideSet.has(cell.id)}
+                      hideFront={spanHideSet.has(cell.id) || wideByCell.has(cell.id)}
                       deckAbove={
                         !faceOff(cell, "top") ||
                         (col.cells[idx + 1] ? !faceOff(col.cells[idx + 1], "bottom") : false)
@@ -437,6 +453,140 @@ export function FacadeGrid() {
                 });
                 return elements;
               })()}
+
+              {/* ── Doors across columns: one compartment drawn over its blocks.
+                    Each column draws its own part: long decks, the divisions
+                    under the door splits, and the leaves. ── */}
+              {col.cells.map((cell, idx) => {
+                const wide = wideByCell.get(cell.id);
+                const off = cellOffsets[idx];
+                if (!wide || !off) return null;
+                const { row, index } = wide;
+                const lastIndex = row.cells.length - 1;
+                // Reach over the upright at a joint: there is none inside the row.
+                const left = index === 0 ? COLUMN_PAD_PX : ownsLeft ? -UPRIGHT_PX : 0;
+                const right = index === lastIndex ? COLUMN_PAD_PX : ownsRight ? -UPRIGHT_PX : 0;
+                const piecePx = widthPx + 2 * COLUMN_PAD_PX - left - right;
+                const colWidths = row.columns.map((c) => doc.columns[c].width);
+                const total = colWidths.reduce((a, b) => a + b, 0);
+                const start = colWidths.slice(0, index).reduce((a, b) => a + b, 0);
+                const end = start + colWidths[index];
+                const leaves = wideLeafWidths(row);
+                const toPx = (cm: number) => ((cm - start) / (end - start)) * piecePx;
+                // Where two leaves meet, in the same cm as the columns.
+                const edges = [0];
+                for (const cm of leaves) edges.push(edges[edges.length - 1] + (cm / row.widthCm) * total);
+                const LEAF_GAP = 4; // each side of a division
+                return (
+                  <div
+                    key={`wide-${cell.id}`}
+                    className="pointer-events-none absolute overflow-hidden"
+                    data-testid="facade-wide-front"
+                    style={{
+                      top: off.topPx,
+                      height: off.heightPx + DECK_PX,
+                      left,
+                      right,
+                      background: PANE_BG,
+                    }}
+                  >
+                    <span className="absolute inset-x-0 top-0" style={{ height: DECK_PX, background: pal.frame }} />
+                    <span className="absolute inset-x-0 bottom-0" style={{ height: DECK_PX, background: pal.frame }} />
+                    {edges.slice(1, -1).map((cm, k) =>
+                      cm > start - 1e-6 && cm < end + 1e-6 && (index === 0 || cm > start + 1e-6) ? (
+                        <span
+                          key={`division-${k}`}
+                          className="absolute"
+                          data-testid="facade-wide-division"
+                          style={{
+                            left: toPx(cm) - UPRIGHT_PX / 2,
+                            width: UPRIGHT_PX,
+                            top: DECK_PX,
+                            bottom: DECK_PX,
+                            background: pal.frame,
+                          }}
+                        />
+                      ) : null,
+                    )}
+                    {leaves.map((_, k) => {
+                      const a = edges[k];
+                      const b = edges[k + 1];
+                      if (b <= start || a >= end) return null;
+                      const x0 = toPx(Math.max(a, start)) + (a > start && k > 0 ? LEAF_GAP : 0);
+                      const x1 = toPx(Math.min(b, end)) - (b < end && k < leaves.length - 1 ? LEAF_GAP : 0);
+                      const hingeRight = k > 0 && k === leaves.length - 1;
+                      // The knob sits on the free edge, when that edge is over this column.
+                      const knobAt = hingeRight ? (a >= start ? x0 + 6 : null) : b <= end ? x1 - 12 : null;
+                      return (
+                        <span
+                          key={k}
+                          className="absolute"
+                          style={{
+                            top: DECK_PX + 6,
+                            bottom: DECK_PX + 6,
+                            left: x0,
+                            width: Math.max(0, x1 - x0),
+                            background: pal.front,
+                          }}
+                        >
+                          {knobAt != null && (
+                            <span
+                              className="absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full"
+                              style={{ left: knobAt - x0, background: pal.knob }}
+                            />
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+
+              {/* ── Join the doors of two neighboring blocks, or cut them apart ── */}
+              {nextCol &&
+                col.cells.map((cell, idx) => {
+                  const off = cellOffsets[idx];
+                  const neighbor = off ? wideNeighbor(doc, cell.id) : null;
+                  if (!off || !neighbor) return null;
+                  const mine = wideByCell.get(cell.id)?.row;
+                  const joined = mine !== undefined && mine === wideByCell.get(neighbor.id)?.row;
+                  // Contextual: shown beside the block in hand, and along the row of
+                  // doors that block belongs to. Nothing in hand, nothing drawn.
+                  const inHand =
+                    selSet.has(cell.id) ||
+                    selSet.has(neighbor.id) ||
+                    (joined && mine.cells.some((c) => selSet.has(c.id)));
+                  if (!inHand) return null;
+                  const label = joined
+                    ? "Separar las puertas en esta unión"
+                    : "Unir las puertas con el bloque de al lado";
+                  return (
+                    <button
+                      key={`wide-btn-${cell.id}`}
+                      type="button"
+                      title={label}
+                      aria-label={label}
+                      aria-pressed={joined}
+                      data-testid="facade-wide-door"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleWideJoint(cell.id, neighbor.id);
+                      }}
+                      className={cn(
+                        "absolute z-20 flex size-6 items-center justify-center rounded-full border transition-colors before:absolute before:-inset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+                        joined
+                          ? "border-[#ffb800] bg-[#2b2410] text-[#ffb800]"
+                          : "border-[#6b6763] bg-[#171615] text-[#e7e4df] hover:border-[#ffb800] hover:text-[#ffb800]",
+                      )}
+                      style={{
+                        top: off.topPx + off.heightPx / 2 - 12,
+                        right: -12 - (ownsRight ? UPRIGHT_PX / 2 : 0),
+                      }}
+                    >
+                      <ArrowLeftRight className="size-3" />
+                    </button>
+                  );
+                })}
 
               {/* ── Spanning-front overlays ── */}
               {spanOverlays.map(({ bottomIdx, topIdx, front }) => {

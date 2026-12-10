@@ -14,13 +14,20 @@ import {
   isValidStudioTitle,
   normalizeStudioTitle,
   planShape,
+  removeWideFront,
   runDepthCm,
   runWidthCm,
   setPlanShape,
   setRunDepth,
   setRunWidth,
   setTotalWidth,
+  setWideFront,
   toggleColumnTurn,
+  toggleSpanningFront,
+  toggleWideJoint,
+  wideFrontRows,
+  wideLeafWidths,
+  wideNeighbor,
   totalWidthCm,
   type StudioDocument,
 } from "@/lib/studio/document";
@@ -603,4 +610,151 @@ test("plan shape: straight, L and U from one tap", () => {
   const odd = toggleColumnTurn(flat, flat.columns[1].id);
   assert.equal(planShape(odd), null);
   assert.equal(setPlanShape(fixture("empty"), "l").columns.length, 0);
+});
+
+// ── Doors across columns: a storage band with its own split ────────────────
+
+/** A 130 cm wardrobe: tall door, two doors over drawers, a 43 cm band on top. */
+const wardrobe = (): StudioDocument => {
+  const door = (id: string, height: number, front: "left" | "right") => ({ id, height, interior: "empty" as const, front });
+  const drawers = (id: string) => ({ id, height: 56, interior: "drawer" as const, front: "none" as const, drawerCount: 3 });
+  return {
+    ...fixture("empty"),
+    globals: { depth: 50, thickness: 15, overhang: 0 },
+    columns: [
+      { id: "A", width: 35.5, cells: [door("a1", 152, "left"), door("a2", 43, "left")] },
+      { id: "B", width: 46.5, cells: [drawers("b1"), door("b2", 96, "left"), door("b3", 43, "left")] },
+      { id: "C", width: 46.5, cells: [drawers("c1"), door("c2", 96, "right"), door("c3", 43, "right")] },
+    ],
+  };
+};
+const doorsAt = (d: StudioDocument, y: number) =>
+  buildAssembly(d, "closed")
+    .filter((b) => b.role === "door" && lo(b, 1) < y && hi(b, 1) > y)
+    .sort((a, b) => a.pos[0] - b.pos[0]);
+
+test("wide doors: two doors over three columns, split where the user says", () => {
+  const base = wardrobe();
+  assert.equal(doorsAt(base, 1.75).length, 3, "one door per column to begin with");
+  assert.equal(wideNeighbor(base, "a2")?.id, "b3");
+  assert.equal(wideNeighbor(base, "a1"), null, "the tall door has no block of its height beside it");
+  assert.equal(wideNeighbor(base, "b1"), null, "drawers keep their own fronts");
+  assert.equal(wideNeighbor(base, "c3"), null, "last column");
+
+  // Join A+B, then B+C: one set of two doors over the whole band.
+  const two = toggleWideJoint(base, "a2", "b3");
+  assert.equal(wideFrontRows(two).length, 1);
+  assert.deepEqual(wideFrontRows(two)[0].cells.map((c) => c.id), ["a2", "b3"]);
+  const all = toggleWideJoint(two, "b3", "c3");
+  const [row] = wideFrontRows(all);
+  assert.deepEqual(row.cells.map((c) => c.id), ["a2", "b3", "c3"]);
+  assert.equal(row.widthCm, 127); // 35.5 + 46.5 + 46.5 less one 1.5 board
+  assert.deepEqual(wideLeafWidths(row), [63.5, 63.5]);
+
+  const equal = doorsAt(all, 1.75);
+  assert.equal(equal.length, 2);
+  assert.ok(near(lo(equal[0], 0), lo(doorsAt(base, 1.75)[0], 0)), "starts where the first door started");
+  assert.ok(near(hi(equal[1], 0), hi(doorsAt(base, 1.75)[2], 0)), "ends where the last door ended");
+  assert.ok(near(equal[0].size[0], 0.632) && near(equal[1].size[0], 0.632)); // 63.5 less the 3 mm reveal
+  assert.ok(near(equal[0].size[1], doorsAt(base, 1.75)[0].size[1]));
+  assert.deepEqual(equal.map((b) => b.meta?.side), ["left", "right"]);
+  // The doors below are untouched.
+  assert.equal(doorsAt(all, 1.0).length, 3);
+
+  // An irregular split: the first door 70 cm, the other takes the rest.
+  const uneven = setWideFront(all, row.front.id, { first: 70 });
+  assert.deepEqual(wideLeafWidths(wideFrontRows(uneven)[0]), [70, 57]);
+  const [d1, d2] = doorsAt(uneven, 1.75);
+  assert.ok(near(d1.size[0], 0.697) && near(d2.size[0], 0.567));
+  // The split falls inside column B: 70 cm is past the A|B joint (35.5) and short of B|C (82).
+  assert.ok(hi(d1, 0) > 0.355 && hi(d1, 0) < 0.82);
+
+  // Cut list: two top doors in place of three; nothing else moves.
+  const before = cutCounts(base);
+  const after = cutCounts(uneven);
+  const changed = (m: Map<string, number>, other: Map<string, number>) =>
+    [...m].filter(([k, n]) => other.get(k) !== n).map(([k, n]) => `${k} q${n}`).sort();
+  // Cut list: the band is one compartment. Out go its three backs, three
+  // doors, six short decks and the upper part of the two inner uprights.
+  assert.deepEqual(changed(before, after), [
+    "back-panel 34x40.7x1.5 q1", "back-panel 45x40.7x1.5 q2",
+    "door 33.7x40.4x1.5 q1", "door 44.7x40.4x1.5 q2",
+    "horizontal-deck 50x34x1.5 q3", "horizontal-deck 50x45x1.5 q8",
+    "vertical-side 50x195x1.5 q4",
+  ]);
+  // In come one back, two doors, a long floor and a long top, one division
+  // under the door split, and the two inner uprights cut under the long floor.
+  assert.deepEqual(changed(after, before), [
+    "back-panel 127x40.7x1.5 q1",
+    "door 56.7x40.4x1.5 q1", "door 69.7x40.4x1.5 q1",
+    "horizontal-deck 50x127x1.5 q2", "horizontal-deck 50x34x1.5 q1", "horizontal-deck 50x45x1.5 q4",
+    "vertical-side 48.5x40.7x1.5 q1", "vertical-side 50x151.3x1.5 q2", "vertical-side 50x195x1.5 q2",
+  ]);
+  // The division stands under the split, 70 cm from the inside of the left side.
+  const built = buildAssembly(uneven, "closed");
+  const [division] = built.filter((b) => b.key?.endsWith("/divider/0"));
+  assert.ok(near(division.pos[0], 0.0075 + 0.7));
+  assert.ok(near(hi(d1, 0) + 0.003, division.pos[0]), "the first door ends on the division");
+  // No upright of the columns below stands inside the band.
+  const inBand = built.filter((b) => b.role === "side" && hi(b, 1) > 1.6);
+  assert.deepEqual(inBand.map((b) => round(b.pos[0])).sort(), [0, 1.285]);
+  assert.equal(findUnsupportedBoards(uneven).length, 0);
+  const ids = buildAssembly(uneven).map((b) => b.id);
+  assert.equal(new Set(ids).size, ids.length);
+
+  // Door count: 1 to 6. One door has no split; three share what the first leaves.
+  const one = setWideFront(uneven, row.front.id, { doors: 1 });
+  assert.equal(wideFrontRows(one)[0].front.first, undefined);
+  assert.equal(doorsAt(one, 1.75).length, 1);
+  assert.equal(buildAssembly(one).filter((b) => b.key?.includes("/divider/")).length, 0);
+  assert.equal(buildAssembly(all).filter((b) => b.key?.includes("/divider/")).length, 1);
+  const three = setWideFront(uneven, row.front.id, { doors: 3 });
+  assert.deepEqual(wideLeafWidths(wideFrontRows(three)[0]), [70, 28.5, 28.5]);
+  assert.equal(doorsAt(three, 1.75).length, 3);
+  assert.equal(buildAssembly(three).filter((b) => b.key?.includes("/divider/")).length, 2);
+  // Shelves go in every compartment, each as wide as its compartment.
+  const shelved = { ...uneven, columns: uneven.columns.map((c) => ({ ...c, cells: c.cells.map((x) => (x.height === 43 ? { ...x, interior: "shelf" as const, shelfCount: 1 } : x)) })) };
+  const shelves = buildAssembly(shelved).filter((b) => b.key?.includes("/inside/")).sort((a, b) => a.pos[0] - b.pos[0]);
+  assert.equal(shelves.length, 2);
+  assert.ok(near(shelves[0].size[0], 0.7 - 0.0075) && near(shelves[1].size[0], 0.57 - 0.0075));
+  assert.equal(setWideFront(uneven, row.front.id, { doors: 99 }).globals.wideFronts?.[0].doors, 6);
+  assert.deepEqual(wideLeafWidths(wideFrontRows(setWideFront(uneven, row.front.id, { first: 500 }))[0]), [122, 5]);
+  assert.deepEqual(wideLeafWidths(wideFrontRows(setWideFront(uneven, row.front.id, { first: null }))[0]), [63.5, 63.5]);
+  assert.equal(setWideFront(uneven, row.front.id, { first: 70 }), uneven);
+  assert.equal(setWideFront(uneven, "nope", { doors: 3 }), uneven);
+});
+
+test("wide doors: cut at a joint, undone, and dropped when the blocks stop lining up", () => {
+  const base = wardrobe();
+  const all = toggleWideJoint(toggleWideJoint(base, "a2", "b3"), "b3", "c3");
+  const id = wideFrontRows(all)[0].front.id;
+
+  // A second tap on a joint cuts there. The side left with one block gets its own door back.
+  const cut = toggleWideJoint(all, "a2", "b3");
+  assert.deepEqual(wideFrontRows(cut).map((r) => r.cells.map((c) => c.id)), [["b3", "c3"]]);
+  assert.equal(doorsAt(cut, 1.75).length, 3); // A's own door + two across B and C
+  assert.equal(wideFrontRows(toggleWideJoint(cut, "b3", "c3")).length, 0);
+  assert.equal(toggleWideJoint(cut, "b3", "c3").globals.wideFronts, undefined);
+
+  // Removing the set gives back one door per block, exactly as before.
+  const undone = removeWideFront(all, id);
+  assert.deepEqual([...cutCounts(undone)].sort(), [...cutCounts(base)].sort());
+  assert.equal(removeWideFront(all, "nope"), all);
+
+  // Blocks that are not neighbors on one level cannot be joined.
+  assert.equal(toggleWideJoint(base, "a2", "c3"), base);
+  assert.equal(toggleWideJoint(base, "a1", "b2"), base);
+  assert.equal(toggleWideJoint(base, "b1", "c1"), base);
+
+  // A set whose blocks no longer line up is ignored, and each block shows its own door again.
+  const taller = { ...all, columns: all.columns.map((c) => (c.id === "A" ? { ...c, cells: [c.cells[0], { ...c.cells[1], height: 50 }] } : c)) };
+  assert.equal(wideFrontRows(taller).length, 0);
+  assert.equal(doorsAt(taller, 1.75).length, 3);
+  // The same when one block becomes a hole, turns a corner, or shares a door upward.
+  const hole = { ...all, columns: all.columns.map((c) => (c.id === "B" ? { ...c, cells: c.cells.map((x) => (x.id === "b3" ? { ...x, active: false } : x)) } : c)) };
+  assert.equal(wideFrontRows(hole).length, 0);
+  assert.equal(wideFrontRows(toggleColumnTurn(all, "C")).length, 0);
+  assert.equal(wideFrontRows(toggleSpanningFront(all, "B", "b2", "b3")).length, 0);
+  // A document without wide doors builds exactly as it always did.
+  assert.deepEqual(buildAssembly({ ...base, globals: { ...base.globals, wideFronts: [] } }), buildAssembly(base));
 });

@@ -34,6 +34,10 @@ import {
   toggleColumnTurn as toggleColumnTurnMut,
   setTotalWidth as setTotalWidthMut,
   toggleSpanningFront as toggleSpanningFrontMut,
+  toggleWideJoint as toggleWideJointMut,
+  wideFrontRows,
+  setWideFront as setWideFrontMut,
+  removeWideFront as removeWideFrontMut,
   toggleOpenJoint as toggleOpenJointMut,
   toggleSubGridCell as toggleSubGridCellMut,
   updateBandingOverride as updateBandingOverrideMut,
@@ -110,6 +114,10 @@ interface StudioState {
   toggleSubGridCell: (cellId: string, row: number, col: number) => void;
   toggleMergedDeck: (leftColId: string, rightColId: string, mi: number, j: number) => void;
   toggleSpanningFront: (colId: string, bottomCellId: string, topCellId: string) => void;
+  /** Doors across two neighboring blocks: join them, or cut the set at that joint. */
+  toggleWideJoint: (leftCellId: string, rightCellId: string) => void;
+  setWideFront: (id: string, patch: { doors?: number; first?: number | null }) => void;
+  removeWideFront: (id: string) => void;
   toggleOpenJoint: (leftColId: string, rightColId: string) => void;
   toggleNoCarcass: (colId: string) => void;
   /** Put a corner before this column, or take it away. */
@@ -180,10 +188,13 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setSelection: (selection) => set({ selection, activeSpan: null, activeRun: null }),
   toggleSelect: (id, additive) =>
     set((s) => {
-      if (!additive) return { selection: [id], activeSpan: null, activeRun: null };
+      // Blocks under one set of doors are one compartment: picked together.
+      const row = wideFrontRows(s.doc).find((r) => r.cells.some((c) => c.id === id));
+      const ids = row ? row.cells.map((c) => c.id) : [id];
+      if (!additive) return { selection: ids, activeSpan: null, activeRun: null };
       return s.selection.includes(id)
-        ? { selection: s.selection.filter((x) => x !== id), activeSpan: null, activeRun: null }
-        : { selection: [...s.selection, id], activeSpan: null, activeRun: null };
+        ? { selection: s.selection.filter((x) => !ids.includes(x)), activeSpan: null, activeRun: null }
+        : { selection: [...new Set([...s.selection, ...ids])], activeSpan: null, activeRun: null };
     }),
   clearSelection: () => set({ selection: [], activeSpan: null, activeRun: null }),
   selectSpan: (activeSpan) => set({ activeSpan, activeRun: null, selection: [] }),
@@ -244,6 +255,16 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set((s) => ({ doc: toggleMergedDeckMut(s.doc, leftColId, rightColId, mi, j) })),
   toggleSpanningFront: (colId, bottomCellId, topCellId) =>
     set((s) => ({ doc: toggleSpanningFrontMut(s.doc, colId, bottomCellId, topCellId) })),
+  toggleWideJoint: (leftCellId, rightCellId) =>
+    set((s) => {
+      const doc = toggleWideJointMut(s.doc, leftCellId, rightCellId);
+      if (doc === s.doc) return {};
+      // Keep in hand the row the first block ends up in (or that block alone).
+      const row = wideFrontRows(doc).find((r) => r.cells.some((c) => c.id === leftCellId));
+      return { doc, selection: row ? row.cells.map((c) => c.id) : [leftCellId] };
+    }),
+  setWideFront: (id, patch) => set((s) => ({ doc: setWideFrontMut(s.doc, id, patch) })),
+  removeWideFront: (id) => set((s) => ({ doc: removeWideFrontMut(s.doc, id) })),
   toggleOpenJoint: (leftColId, rightColId) =>
     set((s) => ({ doc: toggleOpenJointMut(s.doc, leftColId, rightColId) })),
   toggleNoCarcass: (colId) =>

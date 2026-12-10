@@ -39,6 +39,9 @@ import {
   type CellFace,
   type CellFront,
   type CellInterior,
+  WIDE_FRONT_MAX_DOORS,
+  wideFrontRows,
+  wideLeafWidths,
 } from "@/lib/studio/document";
 import { blockSlotWidth, boardLabel, boardsOfCell } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
@@ -158,6 +161,8 @@ export function SelectionInspector() {
   const setWidth = useStudioStore((s) => s.setSelectionWidth);
   const remove = useStudioStore((s) => s.deleteSelection);
   const toggleSpanningFront = useStudioStore((s) => s.toggleSpanningFront);
+  const setWideFront = useStudioStore((s) => s.setWideFront);
+  const removeWideFront = useStudioStore((s) => s.removeWideFront);
   const toggleOpenJoint = useStudioStore((s) => s.toggleOpenJoint);
   const toggleNoCarcass = useStudioStore((s) => s.toggleNoCarcass);
   const toggleCellActive = useStudioStore((s) => s.toggleCellActive);
@@ -266,8 +271,65 @@ export function SelectionInspector() {
     cells[0].active !== false &&
     ((cells[0].subgrid?.cols ?? 1) > 1 || (cells[0].subgrid?.rows ?? 1) > 1);
 
+  // Doors across columns: shown when every block in hand is under the same set.
+  const wideRow =
+    wideFrontRows(doc).find((row) => cells.length > 0 && cells.every((c) => row.cells.some((r) => r.id === c.id))) ??
+    null;
+  const wideLeaves = wideRow ? wideLeafWidths(wideRow) : [];
+
   return (
     <div className="space-y-2">
+      {wideRow && (
+        <div className="space-y-2 rounded-2xl bg-[#1b1918] p-2" data-testid="wide-front">
+          <p className="px-1 text-[13px] text-[#a8a39d]">
+            Puertas a lo ancho · {wideRow.widthCm.toLocaleString("es")} cm
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <StepTile
+              label="Puertas"
+              value={wideLeaves.length}
+              min={1}
+              max={WIDE_FRONT_MAX_DOORS}
+              onChange={(v) => setWideFront(wideRow.front.id, { doors: v })}
+              testId="wide-doors"
+            />
+            {wideLeaves.length > 1 && (
+              <MeasureTile
+                label="Primera puerta"
+                unit="cm"
+                size="md"
+                step={0.1}
+                min={5}
+                value={Math.round(wideLeaves[0] * 10) / 10}
+                muted={wideRow.front.first == null}
+                testId="wide-first"
+                key={`wf-${wideRow.front.id}-${wideLeaves.length}-${wideRow.front.first ?? "eq"}`}
+                onChange={(v) => setWideFront(wideRow.front.id, { first: v })}
+              />
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid="wide-equal"
+              disabled={wideRow.front.first == null}
+              onClick={() => setWideFront(wideRow.front.id, { first: null })}
+              className="h-11 rounded-2xl bg-[#242221] text-sm font-medium text-[#e7e4df] transition-colors hover:bg-[#2f2d2b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800] disabled:opacity-40 disabled:hover:bg-[#242221]"
+            >
+              Puertas iguales
+            </button>
+            <button
+              type="button"
+              data-testid="wide-remove"
+              onClick={() => removeWideFront(wideRow.front.id)}
+              className="h-11 rounded-2xl bg-[#242221] text-sm font-medium text-[#e7e4df] transition-colors hover:bg-[#2f2d2b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800]"
+            >
+              Una puerta por bloque
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ── Measures of the block: tap a number and type ── */}
       <div className="grid grid-cols-3 gap-2">
         <MeasureTile
@@ -392,7 +454,10 @@ export function SelectionInspector() {
 
         {/* Door type */}
         <label className={cn("text-[#8f8a85]", hasActiveSubgrid && "opacity-40")}>Door</label>
-        <div className={cn("flex gap-1", hasActiveSubgrid && "opacity-40 pointer-events-none")}>
+        <div
+          className={cn("flex gap-1", (hasActiveSubgrid || wideRow) && "opacity-40 pointer-events-none")}
+          title={wideRow ? "Este bloque lleva puertas a lo ancho" : undefined}
+        >
           {FRONTS.map(({ value, label, Icon }) => (
             <button
               key={value}

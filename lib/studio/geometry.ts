@@ -24,6 +24,8 @@ import {
   columnRuns,
   isIndependentCell,
   runDepthCm,
+  wideFrontRows,
+  wideLeafWidths,
 } from "./document";
 import type { CellFaces, CellFront, StudioCell, StudioColumn, StudioDocument } from "./document";
 
@@ -891,6 +893,27 @@ function buildRun(
   // Faces per cell (column.noCarcass and voids already resolved to "all off").
   const facesById = new Map<string, Required<CellFaces>>();
   for (const col of doc.columns) for (const c of col.cells) facesById.set(c.id, cellFaces(col, c));
+  // ── Doors across columns: the blocks under one set of doors are one
+  //    compartment. No upright between them; its divisions follow the doors.
+  const wideRows = wideFrontRows(doc);
+  const wideCells = new Set<string>();
+  /** Per boundary between columns: the heights where a wide row has no upright. */
+  const wideJoints = new Map<number, { y0: number; y1: number }[]>();
+  for (const row of wideRows) {
+    row.cells.forEach((cell, i) => {
+      wideCells.add(cell.id);
+      const faces = { ...facesById.get(cell.id)! };
+      if (i > 0) faces.left = false;
+      if (i < row.cells.length - 1) faces.right = false;
+      facesById.set(cell.id, faces);
+      if (i === 0) return;
+      const range = cellRanges[row.columns[i]].find((r) => r.cell.id === cell.id);
+      if (!range) return;
+      const list = wideJoints.get(row.columns[i]) ?? [];
+      list.push({ y0: range.y0, y1: range.y1 });
+      wideJoints.set(row.columns[i], list);
+    });
+  }
   const face = (c: StudioCell, f: keyof CellFaces) => facesById.get(c.id)?.[f] ?? true;
   const hasIndependent = (cells: (StudioCell | undefined)[]) =>
     cells.some((c) => c != null && independent.has(c.id));
@@ -1004,6 +1027,16 @@ function buildRun(
     skipDeck.add(`${hm.ciL}/${hm.mi}/${hm.j}`);
     skipDeck.add(`${hm.ciR}/${hm.mi}/${hm.j}`);
   }
+  // The floor and the top of a wide row are one long board each.
+  columnModules.forEach((modules, ci) =>
+    modules.forEach((mod, mi) =>
+      mod.cells.forEach((cell, j) => {
+        if (!wideCells.has(cell.id)) return;
+        skipDeck.add(`${ci}/${mi}/${j}`);
+        skipDeck.add(`${ci}/${mi}/${j + 1}`);
+      }),
+    ),
+  );
 
   // ── Spanning fronts: cells whose individual door is replaced by a joint panel ──
   // Key format: "${colId}/${bottomCellId}/${topCellId}"
@@ -1015,6 +1048,11 @@ function buildRun(
       spanSkipCells.add(parts[2]); // topCellId
     }
   }
+
+  // Doors across columns replace the door of every block they cover.
+  for (const id of wideCells) spanSkipCells.add(id);
+  // Deck levels around each block of a wide row (filled in the main loop).
+  const wideLevels = new Map<string, { below: number; above: number; hasBelow: boolean; hasAbove: boolean; mi: number }>();
 
   // Maps cell.id → its computed 3D bounds (filled during the main loop below)
   const cellBoundsMap = new Map<string, { bottom: number; top: number; cx: number; innerW: number; ci: number }>();
@@ -1053,14 +1091,22 @@ function buildRun(
       let segCount = 0;
       const metaSide = b === 0 ? "left" : b === xs.length - 1 ? "right" : undefined;
 
-      const emitSegment = (segEnd: number, idx: number) => {
-        const segH = segEnd - segStart!;
-        if (segH <= 0) return;
+      const emitSegment = (rawEnd: number, idx: number) => {
+        // Under a wide row its long floor deck rests on this upright, and over
+        // it the long top deck carries the next one: half a board each way.
+        let segFrom = segStart!;
+        let segEnd = rawEnd;
+        for (const band of wideJoints.get(b) ?? []) {
+          if (Math.abs(segEnd - band.y0) < 1e-6) segEnd -= t / 2;
+          if (Math.abs(segFrom - band.y1) < 1e-6) segFrom += t / 2;
+        }
+        const segH = segEnd - segFrom;
+        if (segH <= 0) { segStart = null; return; }
         boxes.push({
           id: `side-${b}-m${mi}-s${idx}`,
           key: `side/${leftCol?.id ?? ""}|${rightCol?.id ?? ""}/m${mi}/${segCount++}`,
           role: "side",
-          pos: [xs[b], segStart! + segH / 2, D / 2],
+          pos: [xs[b], segFrom + segH / 2, D / 2],
           size: [t, segH, D],
           color: ROLE_COLORS.side,
           meta: { side: metaSide, module: mi },
@@ -1171,6 +1217,20 @@ function buildRun(
 
         // Skip all panels for inactive (void) cells
         if (!isCellActive(cell)) {
+          cellBoundsMap.set(cell.id, { bottom, top, cx, innerW, ci });
+          return;
+        }
+
+        if (wideCells.has(cell.id)) {
+          // One compartment with its neighbors: decks, back, divisions, inside
+          // and doors are built for the whole row after this loop.
+          wideLevels.set(cell.id, {
+            below: deckCenters[localIdx],
+            above: deckCenters[localIdx + 1],
+            hasBelow: generateDeck(localIdx),
+            hasAbove: generateDeck(localIdx + 1),
+            mi,
+          });
           cellBoundsMap.set(cell.id, { bottom, top, cx, innerW, ci });
           return;
         }
@@ -1327,6 +1387,95 @@ function buildRun(
       boxes[i] = { ...boxes[i], key: `${colId}/${bottomCellId}~${topCellId}/door/${i - firstSpan}` };
     }
   }
+
+  // ── Doors across columns: one compartment, divided where the doors meet ──
+  wideRows.forEach((row, ri) => {
+    const bounds = row.cells.map((c) => cellBoundsMap.get(c.id));
+    const levels = row.cells.map((c) => wideLevels.get(c.id));
+    const first = bounds[0];
+    const last = bounds[bounds.length - 1];
+    const level = levels[0];
+    if (!first || !last || !level) return;
+    const { bottom, top, ci } = first;
+    const left = first.cx - first.innerW / 2;
+    const right = last.cx + last.innerW / 2;
+    const span = right - left;
+    const ch = Math.max(0.02, top - bottom);
+    const cyc = (bottom + top) / 2;
+    const base = `wide/${row.front.id}`;
+    const meta = { column: ci, columnRight: last.ci, module: level.mi };
+
+    // Floor and top: one board each, resting on whatever stands below.
+    (["below", "above"] as const).forEach((which, n) => {
+      const present = levels.some((l) => (which === "below" ? l?.hasBelow : l?.hasAbove));
+      if (!present) return;
+      boxes.push({
+        id: `deck-wide-${row.front.id}-${n}`,
+        key: `${base}/deck/${n}`,
+        role: "deck",
+        pos: [(left + right) / 2, level[which], D / 2],
+        size: [span, t, D],
+        color: ROLE_COLORS.deck,
+        meta: { ...meta, merged: true },
+      });
+    });
+
+    // One back for the whole row.
+    if (row.cells.some((c) => face(c, "back"))) {
+      boxes.push({
+        id: `back-wide-${row.front.id}`,
+        key: `${base}/back/0`,
+        role: "back",
+        pos: [(left + right) / 2, cyc, D - t / 2],
+        size: [span, ch, t],
+        color: ROLE_COLORS.back,
+        meta,
+      });
+    }
+
+    // Leaves, and one division under every place two leaves meet.
+    const widths = wideLeafWidths(row);
+    const edges = [left];
+    for (const cm of widths) edges.push(edges[edges.length - 1] + (cm / row.widthCm) * span);
+    for (let k = 1; k < widths.length; k++) {
+      boxes.push({
+        id: `divider-wide-${row.front.id}-${k}`,
+        key: `${base}/divider/${k - 1}`,
+        role: "divider-panel",
+        pos: [edges[k], cyc, (D - t) / 2],
+        size: [t, ch, D - t],
+        color: ROLE_COLORS["divider-panel"],
+        meta,
+      });
+    }
+
+    // What is inside (shelves, rail…) is the first block's, once per compartment.
+    widths.forEach((_, k) => {
+      const xl = edges[k] + (k > 0 ? t / 2 : 0);
+      const xr = edges[k + 1] - (k < widths.length - 1 ? t / 2 : 0);
+      const from = boxes.length;
+      addCellContent(boxes, row.cells[0], {
+        cx: (xl + xr) / 2, innerW: Math.max(0.02, xr - xl), bottom, top, D, t, ci,
+        idx: 100000 + ri * 100 + k, state, skipFront: true,
+      });
+      for (let i = from; i < boxes.length; i++) {
+        boxes[i] = { ...boxes[i], key: `${base}/inside/${k}/${i - from}`, meta: { ...(boxes[i].meta ?? {}), module: level.mi } };
+      }
+    });
+
+    const frontThickness = frontT(row.cells[0], t);
+    widths.forEach((_, i) => {
+      const w = edges[i + 1] - edges[i];
+      // The last of several leaves hangs from the far side; the others from their left.
+      const hinge = i > 0 && i === widths.length - 1 ? "right" : "left";
+      const door = doorBox(
+        `door-wide-${row.front.id}-${i}`,
+        hinge === "left" ? edges[i] : edges[i + 1],
+        w - gap, cyc, ch - gap, frontThickness, hinge, state,
+      );
+      boxes.push({ ...door, key: `${base}/door/${i}`, meta: { ...door.meta, column: ci } });
+    });
+  });
 
   return applySpans(doc, boxes, xs, t, D, afterCorner);
 }

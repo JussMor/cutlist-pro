@@ -180,6 +180,20 @@ export interface StudioColumn {
   depth?: number;
 }
 
+/**
+ * Doors that run across neighboring columns and split where the user says,
+ * not where the columns meet (a storage band over a wardrobe: two doors over
+ * three columns). They replace the door of each block they cover.
+ */
+export interface WideFront {
+  id: string;
+  cells: string[]; // one block per neighboring column, left to right, on one level
+  doors: number;   // leaves, 1 to WIDE_FRONT_MAX_DOORS
+  first?: number;  // cm: width of the first leaf; the others share the rest. Omitted = all equal
+}
+export const WIDE_FRONT_MAX_DOORS = 6;
+const WIDE_LEAF_MIN_CM = 5;
+
 export interface StudioGlobals {
   depth: number;     // centimeters
   thickness: number; // mm
@@ -187,6 +201,7 @@ export interface StudioGlobals {
   hiddenBackPanels?: string[]; // "${columnId}/${cellId}" keys for hidden fondos
   mergedDecks?: string[];      // "${leftColId}:${rightColId}/${mi}/${j}" — horizontal deck merges
   spanningFronts?: string[];   // "${colId}/${bottomCellId}/${topCellId}" — spanning door across two adj cells
+  wideFronts?: WideFront[];    // doors that run across neighboring columns (see WideFront)
   openJoints?: string[];       // "${leftColId}:${rightColId}" — no separator panel between adjacent columns
   removedBoards?: string[];    // Box3D.key of boards removed one by one (see geometry.ts)
 }
@@ -750,4 +765,151 @@ export function toggleOpenJoint(
     ? current.filter((k) => k !== key)
     : [...current, key];
   return touch({ ...doc, globals: { ...doc.globals, openJoints: next } });
+}
+
+// ── Doors across columns (WideFront) ────────────────────────────────────────
+
+/** A wide front that can be built: its blocks, in order, and the width it covers. */
+export interface WideFrontRow {
+  front: WideFront;
+  columns: number[]; // column indexes, consecutive
+  cells: StudioCell[];
+  widthCm: number;   // from the first opening's left edge to the last one's right edge
+}
+
+function locateCell(doc: StudioDocument, cellId: string) {
+  for (let ci = 0; ci < doc.columns.length; ci++) {
+    const idx = doc.columns[ci].cells.findIndex((c) => c.id === cellId);
+    if (idx >= 0) {
+      const cells = doc.columns[ci].cells;
+      const bottom = cells.slice(0, idx).reduce((sum, c) => sum + c.height, 0);
+      return { ci, idx, cell: cells[idx], bottom };
+    }
+  }
+  return null;
+}
+
+/** Blocks, left to right, that one set of doors can cover; null when they cannot. */
+function wideRow(doc: StudioDocument, front: WideFront): WideFrontRow | null {
+  if (front.cells.length < 2 || new Set(front.cells).size !== front.cells.length) return null;
+  const shared = new Set((doc.globals.spanningFronts ?? []).flatMap((key) => key.split("/").slice(1)));
+  const found = front.cells.map((id) => locateCell(doc, id));
+  if (found.some((f) => !f)) return null;
+  const spots = found as NonNullable<(typeof found)[number]>[];
+  for (let i = 0; i < spots.length; i++) {
+    const { ci, cell, bottom } = spots[i];
+    const col = doc.columns[ci];
+    if (cell.active === false || isIndependentCell(cell) || col.noCarcass) return null;
+    if (cellInterior(cell) === "drawer" || shared.has(cell.id)) return null;
+    if ((cell.subgrid?.cols ?? 1) > 1 || (cell.subgrid?.rows ?? 1) > 1) return null;
+    if (i === 0) continue;
+    // Next column, same side of any corner, same level and height.
+    if (ci !== spots[i - 1].ci + 1 || col.turn === true) return null;
+    if (Math.abs(bottom - spots[0].bottom) > 0.05) return null;
+    if (Math.abs(cell.height - spots[0].cell.height) > 0.05) return null;
+  }
+  const widthCm =
+    spots.reduce((sum, s) => sum + doc.columns[s.ci].width, 0) - doc.globals.thickness / 10;
+  return { front, columns: spots.map((s) => s.ci), cells: spots.map((s) => s.cell), widthCm: round1(widthCm) };
+}
+
+/** Every wide front that can be built. A block belongs to the first one that names it. */
+export function wideFrontRows(doc: StudioDocument): WideFrontRow[] {
+  const taken = new Set<string>();
+  const rows: WideFrontRow[] = [];
+  for (const front of doc.globals.wideFronts ?? []) {
+    const row = wideRow(doc, front);
+    if (!row || row.cells.some((c) => taken.has(c.id))) continue;
+    row.cells.forEach((c) => taken.add(c.id));
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** Width in cm of each leaf, left to right. They add up to the width of the row. */
+export function wideLeafWidths(row: WideFrontRow): number[] {
+  const n = Math.max(1, Math.min(WIDE_FRONT_MAX_DOORS, Math.round(row.front.doors) || 1));
+  if (n === 1) return [row.widthCm];
+  const rest = n - 1;
+  const first =
+    row.front.first == null
+      ? row.widthCm / n
+      : Math.max(WIDE_LEAF_MIN_CM, Math.min(row.widthCm - WIDE_LEAF_MIN_CM * rest, row.front.first));
+  return [first, ...Array.from({ length: rest }, () => (row.widthCm - first) / rest)];
+}
+
+/** The block beside this one, in the next column, that could share its doors. */
+export function wideNeighbor(doc: StudioDocument, cellId: string): StudioCell | null {
+  const spot = locateCell(doc, cellId);
+  const next = spot && doc.columns[spot.ci + 1];
+  if (!spot || !next) return null;
+  let bottom = 0;
+  for (const cell of next.cells) {
+    if (Math.abs(bottom - spot.bottom) <= 0.05) {
+      const pair: WideFront = { id: "", cells: [cellId, cell.id], doors: 2 };
+      return wideRow(doc, pair) ? cell : null;
+    }
+    bottom += cell.height;
+  }
+  return null;
+}
+
+const withWideFronts = (doc: StudioDocument, wideFronts: WideFront[]): StudioDocument =>
+  touch({ ...doc, globals: { ...doc.globals, wideFronts: wideFronts.length ? wideFronts : undefined } });
+
+/**
+ * Tap on the joint between two neighboring blocks: their doors become one set
+ * across both, or, when they already share one, the set is cut at that joint.
+ */
+export function toggleWideJoint(doc: StudioDocument, leftCellId: string, rightCellId: string): StudioDocument {
+  if (wideNeighbor(doc, leftCellId)?.id !== rightCellId) return doc;
+  const rows = wideFrontRows(doc);
+  const valid = rows.map((r) => r.front);
+  const a = valid.find((f) => f.cells.includes(leftCellId));
+  const b = valid.find((f) => f.cells.includes(rightCellId));
+  const others = valid.filter((f) => f !== a && f !== b);
+
+  if (a && a === b) {
+    // Cut here. A side left with one block goes back to its own door.
+    const at = a.cells.indexOf(rightCellId);
+    const parts = [a.cells.slice(0, at), a.cells.slice(at)].filter((cells) => cells.length > 1);
+    const kept = parts.map((cells, i) => ({
+      id: i === 0 ? a.id : genId("wide"),
+      cells,
+      doors: Math.min(a.doors, cells.length),
+    }));
+    return withWideFronts(doc, [...others, ...kept]);
+  }
+
+  const cells = [...(a?.cells ?? [leftCellId]), ...(b?.cells ?? [rightCellId])];
+  const joined: WideFront = { id: a?.id ?? b?.id ?? genId("wide"), cells, doors: a?.doors ?? b?.doors ?? 2 };
+  if (!wideRow(doc, joined)) return doc;
+  return withWideFronts(doc, [...others, joined]);
+}
+
+/** Number of leaves and width of the first one. `first: null` = all equal again. */
+export function setWideFront(
+  doc: StudioDocument,
+  id: string,
+  patch: { doors?: number; first?: number | null },
+): StudioDocument {
+  const current = doc.globals.wideFronts ?? [];
+  const front = current.find((f) => f.id === id);
+  if (!front) return doc;
+  const next: WideFront = { ...front };
+  if (patch.doors != null) {
+    next.doors = Math.max(1, Math.min(WIDE_FRONT_MAX_DOORS, Math.round(patch.doors)));
+    if (next.doors === 1) delete next.first;
+  }
+  if (patch.first === null) delete next.first;
+  else if (patch.first != null && Number.isFinite(patch.first)) next.first = round1(Math.max(WIDE_LEAF_MIN_CM, patch.first));
+  if (next.doors === front.doors && next.first === front.first) return doc;
+  return withWideFronts(doc, current.map((f) => (f.id === id ? next : f)));
+}
+
+/** Back to one door per block. */
+export function removeWideFront(doc: StudioDocument, id: string): StudioDocument {
+  const current = doc.globals.wideFronts ?? [];
+  if (!current.some((f) => f.id === id)) return doc;
+  return withWideFronts(doc, current.filter((f) => f.id !== id));
 }
