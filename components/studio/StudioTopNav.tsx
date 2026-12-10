@@ -23,7 +23,6 @@ export function StudioTopNav() {
   const docId = useStudioStore((s) => s.doc.id);
   const title = useStudioStore((s) => s.doc.title);
   const setTitle = useStudioStore((s) => s.setTitle);
-  const activeTab = useStudioStore((s) => s.activeTab);
   const save = useStudioStore((s) => s.save);
   const publish = useStudioStore((s) => s.publish);
   const saving = useStudioStore((s) => s.saving);
