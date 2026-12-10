@@ -36,4 +36,8 @@ export interface Env {
   ODOO_API_KEY?: string;
   ODOO_DB?: string;
   ODOO_TAX_RATE?: string;
+  /** Secret for the /mcp route: `wrangler secret put MCP_TOKEN`. Unset = /mcp refuses every call. */
+  MCP_TOKEN?: string;
+  /** Where the web app runs, for project links in MCP answers. */
+  APP_URL?: string;
 }

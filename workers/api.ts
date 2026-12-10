@@ -13,6 +13,7 @@ import {
 
 import { Env } from "./env";
 import { json } from "./http";
+import { handleMcp, isMcpPath } from "./mcp";
 import { fetchOdooSheets } from "./odoo";
 import {
   deleteStudioDoc,
@@ -24,12 +25,15 @@ import {
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    if (req.method === "OPTIONS") return json({ ok: true });
-
     const url = new URL(req.url);
     // Normalize trailing slash so /api/sheets/ == /api/sheets
     const path = url.pathname.replace(/\/$/, "") || "/";
     const method = req.method;
+
+    // MCP server for Claude and ChatGPT (workers/mcp.ts): its own auth and CORS.
+    if (isMcpPath(path)) return handleMcp(req, env, path);
+
+    if (req.method === "OPTIONS") return json({ ok: true });
 
     try {
       if (path === "/" || path === "") {
@@ -45,6 +49,7 @@ export default {
             "POST /api/studio",
             "DELETE /api/studio/:id",
             "POST /api/optimize",
+            "POST /mcp/:token  (MCP for Claude and ChatGPT)",
           ],
         });
       }

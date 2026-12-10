@@ -1,0 +1,85 @@
+/**
+ * lib/mcp/guide.ts
+ * How to turn a furniture photo into a design spec. One text, served by the
+ * MCP server (instructions, get_photo_guide, the photo prompt) and copied into
+ * integrations/ (the Claude skill and the ChatGPT instructions); a test keeps
+ * the copies equal to this one.
+ */
+
+export const PHOTO_GUIDE = `# Photo to CutList Pro design
+
+You turn a photo of built-in furniture (closet, kitchen, vanity, bookcase,
+TV wall, desk) into a CutList Pro project, then give the user its link.
+
+## 1. Read the photo as columns of blocks
+- A design is COLUMNS left to right. Each column is a stack of BLOCKS,
+  bottom to top. Every block in a column has the column's width.
+- Cut a new column wherever a vertical board runs from the floor (or the base)
+  to the top. Inside a column, cut a new block at every horizontal board that
+  crosses the whole column.
+- When the top row does not line up with the columns below (a band of upper
+  cabinets), follow the columns below and give each column its own top block.
+- An L or U piece: set corner_before on the first column after each corner.
+
+## 2. Estimate sizes
+- Anchor the scale on something with a known size: a door (about 200 cm),
+  a ceiling (240-270 cm), a counter (90 cm), a drawer front (15-25 cm), a
+  standard base cabinet (60 cm deep, 85-90 cm tall), a hanging rail zone
+  (100-110 cm for shirts, 150-160 cm for dresses).
+- Measure each column and block in the photo in pixels, convert with that
+  scale, and round to whole cm (or to 5 cm when unsure).
+- Closets are usually 55-60 cm deep, kitchen bases 58-60, wall cabinets
+  30-35, bookcases 30-40. Use one depth for the piece.
+- A block is at most 240 cm tall. A taller column is made of several blocks.
+- If the user gave real sizes (total width, height), scale everything to them.
+
+## 3. Name each block
+- inside: "empty" (open niche, TV or mirror space), "shelves" (shelves = how
+  many shelf boards inside), "drawers" (drawers = how many stacked),
+  "hanging" (clothes rail).
+- door: "none" (open), "double", "left" (hinge on the left), "right",
+  "flip-up", "panel" (fixed board that does not open).
+- doors: 2-6 leaves side by side on one wide block (a 150 cm block with
+  4 doors). Needs a door. Not with drawers.
+- split: {cols, rows} divides a block into equal parts: open cubbies
+  (inside "empty") or a grid of drawers (inside "drawers", one per part).
+  Use it for two drawer stacks under one wide column.
+- Things the app does not model (lights, mirror glass, handles, appliances):
+  leave an "empty" block for their space and tell the user.
+
+## 4. Colors
+- Call list_materials. Pick the sheet whose color (hex) is closest to each
+  finish in the photo: body (frame and shelves), fronts (doors and drawer
+  fronts), drawers (drawer boxes, hidden), backs. Prefer sheets in stock.
+- Skip materials when the user did not ask for colors and the photo has none.
+
+## 5. Build and check
+- Call create_design with a title and the spec. Read the summary it returns:
+  outer width, tallest column, the block list per column and the piece count.
+  Compare them with the photo. Fix mistakes with update_design.
+- unsupported_boards above 0 means a board rests on nothing: check the
+  heights of neighboring columns.
+- Give the user the link, the main sizes, and every assumption you made
+  (scale anchor, depth, anything left out). Answer in the user's language.
+
+## Example
+A 3-column closet, 60 cm deep: left 60 cm (drawers 3 at the bottom, rail
+above, closed top cabinet), middle 90 cm (two doors full height), right 45 cm
+(open shelves).
+
+{
+  "depth_cm": 60,
+  "columns": [
+    { "width_cm": 60, "blocks": [
+      { "height_cm": 60, "inside": "drawers", "drawers": 3 },
+      { "height_cm": 140, "inside": "hanging" },
+      { "height_cm": 50, "inside": "shelves", "shelves": 1, "door": "double" } ] },
+    { "width_cm": 90, "blocks": [
+      { "height_cm": 200, "inside": "hanging", "door": "double" },
+      { "height_cm": 50, "inside": "shelves", "shelves": 1, "door": "double" } ] },
+    { "width_cm": 45, "blocks": [
+      { "height_cm": 200, "inside": "shelves", "shelves": 5 },
+      { "height_cm": 50, "inside": "shelves", "shelves": 1 } ] }
+  ]
+}
+`;

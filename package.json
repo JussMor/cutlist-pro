@@ -14,6 +14,7 @@
     "test:update": "UPDATE_GOLDEN=1 node scripts/test.mjs",
     "worker:deploy": "wrangler deploy workers/api.ts",
     "worker:deploy:staging": "wrangler deploy workers/api.ts -c wrangler.staging.toml",
+    "mcp:guides": "node scripts/mcp-guides.mjs",
     "db:migrate": "wrangler d1 migrations apply cutlist-db --remote",
     "db:migrate:staging": "wrangler d1 migrations apply cutlist-db-staging --remote -c wrangler.staging.toml",
     "frontend:build": "opennextjs-cloudflare build",
