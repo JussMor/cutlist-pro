@@ -7,6 +7,7 @@
  * Units: width / height / depth are CENTIMETERS; thickness / overhang are MILLIMETERS.
  * The despiece + geometry engines convert to a single working unit.
  */
+import type { CutResult, GrainDirection, GuillotineSplitPreference } from "../domain/types";
 
 
 /**
@@ -218,6 +219,51 @@ export interface ManualPanel {
 
 export type BandingMap = Record<string, { top: boolean; bottom: boolean; left: boolean; right: boolean }>;
 
+/** Parts that usually share one melamine color. */
+export type MaterialGroup = "body" | "fronts" | "drawers" | "backs";
+
+/**
+ * Which melamine every part is cut from. A part takes its own color, else the
+ * color of its group, else the color of the whole piece. Values are catalog
+ * sheet ids (Odoo product ids).
+ */
+export interface MaterialPlan {
+  main?: number;
+  groups?: Partial<Record<MaterialGroup, number>>;
+  /** Keyed by StudioPanel.key, or `manual-<id>` for a hand-added part. */
+  parts?: Record<string, number>;
+  /** Catalog name of every sheet chosen above: the drawing shows its color without the catalog. */
+  names?: Record<string, string>;
+}
+
+/** How the parts are cut: sheet size, cut order, grain, and other projects cut along. */
+export interface CutSetup {
+  sheetL: number;
+  sheetW: number;
+  split: GuillotineSplitPreference;
+  grain: GrainDirection;
+  /** Saw blade width in cm; missing = the workshop default. */
+  kerfCm?: number;
+  extras?: { id: string; title: string; quantity: number }[];
+}
+
+export const DEFAULT_CUT_SETUP: CutSetup = {
+  sheetL: 244,
+  sheetW: 215,
+  split: "vertical-first",
+  grain: "none",
+};
+
+/** The last optimization, kept with the project. */
+export interface SavedOptimization {
+  savedAt: number;
+  /** Fingerprint of what was optimized; a different one today means the result is out of date. */
+  signature: string;
+  result: CutResult;
+  /** Label of every part that was placed, by optimizer panel id. */
+  labels: Record<string, string>;
+}
+
 export interface StudioDocument {
   id: string;
   title: string;
@@ -226,6 +272,9 @@ export interface StudioDocument {
   manualPanels: ManualPanel[];
   bandingOverrides?: BandingMap; // keyed by StudioPanel.key — user overrides for auto panels
   spans?: StudioSpan[];
+  materials?: MaterialPlan;
+  cutSetup?: CutSetup;
+  optimization?: SavedOptimization;
   /** 2 = one builder (blocks, faces, spans). Missing = saved before it; see migrate.ts. */
   schemaVersion?: 2;
   createdAt: number;

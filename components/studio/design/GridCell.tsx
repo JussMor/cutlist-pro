@@ -1,5 +1,7 @@
 "use client";
 
+import { useMemo } from "react";
+
 import {
   cellFront,
   cellInterior,
@@ -7,7 +9,8 @@ import {
   type StudioCell,
 } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
-import type { ColorMode } from "@/store/studioStore";
+import { designColors, inkOn, visibleOnDark } from "@/lib/studio/materials";
+import { useStudioStore, type ColorMode } from "@/store/studioStore";
 
 export interface FacadePalette {
   /** Uprights and decks. */
@@ -24,6 +27,22 @@ export const FACADE_PALETTES: Record<ColorMode, FacadePalette> = {
   colored: { frame: "#ffb800", front: "#ffb800", knob: "#161514", line: "#ffb800" },
   uncolored: { frame: "#d7d2c8", front: "#d7d2c8", knob: "#2a2723", line: "#8f8a85" },
 };
+
+/**
+ * The colors of the front drawing. In the material look, a project with chosen
+ * melamine is drawn in it: carcass in the body color, fronts in theirs.
+ */
+export function useFacadePalette(): FacadePalette {
+  const colorMode = useStudioStore((s) => s.colorMode);
+  const materials = useStudioStore((s) => s.doc.materials);
+  return useMemo(() => {
+    const base = FACADE_PALETTES[colorMode];
+    const colors = colorMode === "uncolored" ? designColors(materials) : null;
+    if (!colors) return base;
+    const front = visibleOnDark(colors.group("fronts"));
+    return { frame: visibleOnDark(colors.group("body")), front, knob: inkOn(front), line: base.line };
+  }, [colorMode, materials]);
+}
 
 export const DECK_PX = 3;
 
@@ -43,7 +62,6 @@ function Knob({ color, className }: { color: string; className?: string }) {
 
 export function GridCell({
   cell,
-  colorMode,
   selected,
   onSelect,
   hideFront,
@@ -53,7 +71,6 @@ export function GridCell({
   pxPerCm,
 }: {
   cell: StudioCell;
-  colorMode: ColorMode;
   selected: boolean;
   onSelect: (id: string, additive: boolean) => void;
   hideFront?: boolean;
@@ -63,7 +80,7 @@ export function GridCell({
   widthPx: number;
   pxPerCm: number;
 }) {
-  const pal = FACADE_PALETTES[colorMode];
+  const pal = useFacadePalette();
   const isVoid = cell.active === false;
   const drawerCount = Math.max(1, cell.drawerCount ?? 1);
   const shelfCount = Math.max(1, cell.shelfCount ?? 1);

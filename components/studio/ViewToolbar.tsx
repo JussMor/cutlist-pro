@@ -23,7 +23,7 @@ const MODES: { id: RenderMode; icon: typeof Box; label: string }[] = [
 ];
 
 const COLOR_MODES: { id: ColorMode; icon: typeof Box; label: string }[] = [
-  { id: "uncolored", icon: DraftingCompass, label: "Uncolored" },
+  { id: "uncolored", icon: DraftingCompass, label: "Material" },
   { id: "colored", icon: Palette, label: "Colored" },
 ];
 

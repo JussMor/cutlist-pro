@@ -12,18 +12,21 @@ const LONG_PRESS_MS = 600;
 export function PanelMesh({
   box,
   colorMode,
+  materialColor,
   onLongPress,
   isGhosted,
   isUnsupported,
 }: {
   box: Box3D;
   colorMode: ColorMode;
+  /** Melamine color of this board, shown in the material look. */
+  materialColor?: string | null;
   onLongPress?: () => void;
   isGhosted?: boolean;
   /** The board rests on nothing (see lib/studio/checks.ts): drawn in red. */
   isUnsupported?: boolean;
 }) {
-  const color = isUnsupported ? "#ff5a4d" : colorMode === "uncolored" ? "#d7d2c8" : box.color;
+  const color = isUnsupported ? "#ff5a4d" : colorMode === "uncolored" ? (materialColor ?? "#d7d2c8") : box.color;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cancelTimer = () => {

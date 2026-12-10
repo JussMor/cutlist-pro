@@ -4,6 +4,8 @@ import { hasTurns, totalWidthCm } from "@/lib/studio/document";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
+import { MaterialBar } from "@/components/studio/materials/MaterialBar";
+
 import { MeasureTile } from "./MeasureTile";
 
 /**
@@ -52,6 +54,7 @@ export function GlobalControlsBar() {
           testId="global-thickness"
         />
       </div>
+      <MaterialBar />
     </div>
   );
 }

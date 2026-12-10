@@ -347,6 +347,37 @@ Limits:
 - The "Total" tile is hidden on a piece with a corner. "Largo" of each side replaces it.
 - Project thumbnails still draw a piece with a corner unfolded.
 
+### Melamine colors and the Cutlist tab (Dec. 9, 2026)
+
+The owner's report: changing the melamine color was listed as working, yet the optimization ignored it, results were lost on reload, and "Otros muebles en este cálculo" was poor UI. **Built and tested locally. Not committed or deployed.**
+
+**Cause.** The old tab merged sheets by catalog family and size before optimizing. Every melamine shares one family ("TABLEROS / MELAMINA") and one size, so all colors collapsed into the first sheet. Color choices and results lived in component state only.
+
+**What the user sees.**
+
+- One big tile sets the melamine of the piece. The parts list is grouped as Cuerpo, Frentes, Cajones and Fondos; each group header carries its color. A part can take its own color from the dot at the end of its row. A part that follows shows a small dot; a part on its own color shows a full square.
+- The design has the same control under the measures. The 2D drawing and the 3D view show the colors in the "Material" look, and choosing a color switches to that look.
+- "Optimizar corte" cuts every color on its own sheets. The result shows sheets per color, every sheet drawn in its color, waste, cuts and price.
+- The result is saved with the project and returns on reload. A change to parts, colors, sheet size, saw width or catalog price marks it out of date and the button reads "Volver a optimizar".
+- Another project is added from one button under the parts. It appears as a closed section with a unit stepper. It keeps its own colors.
+- Cut order, grain, saw width and the catalog refresh sit behind one settings button.
+- On a phone the tab has two views, Piezas and Corte, with the optimize button fixed at the bottom.
+
+**Decisions.**
+
+- Stored on the document: `materials` (`main`, `groups`, `parts`, `names`), `cutSetup` (sheet size, cut order, grain, saw width, other projects) and `optimization` (result, fingerprint, labels). No API or database change.
+- Resolution order: part, then group, then piece (`sheetIdForPart`, `lib/studio/materials.ts`). One function, `buildCutPlan` (`lib/studio/cutplan.ts`), feeds the parts list and the optimizer.
+- A part is identified by role and size (`StudioPanel.key`), as banding overrides already are.
+- The drawn color is read from the catalog name by a fixed word table (`melamineColor`). The catalog carries no color field.
+- With no melamine chosen, the first melamine in stock is used and labeled "por defecto".
+
+**Limits.**
+
+- Two boards of the same role and size are one part and share one color.
+- A part that changes size loses its own color and follows its group.
+- The drawn color is an approximation from the name.
+- The saw width defaults to 1.5 cm (`store/pricingStore.ts`). That value predates this work.
+
 ### Doors across columns (Dec. 9, 2026)
 
 Test case from the owner: a 130 x 200 cm wardrobe from a photo. Three columns below (a tall door; two doors over three drawers) and a storage band on top with two doors whose split matches neither column joint. The builder reproduced everything except that band: a door and its uprights belonged to the columns, so the band came out with three doors and two uprights. The owner's correction: the band has one division, and it sits under the door split. **Deployed to production, Dec. 9, 2026** (commit `b75314d`, frontend version `d42f5abb`).

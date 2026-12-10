@@ -34,6 +34,8 @@ function mirrorForView(b: Box3D): Box3D {
   };
 }
 
+import { designColors } from "@/lib/studio/materials";
+
 import { PanelMesh } from "./PanelMesh";
 import {
   CAMERA_FOV,
@@ -188,6 +190,7 @@ export default function Scene({
   }, [doc, mode]);
 
   // Boards that rest on nothing are drawn in red.
+  const materialColors = useMemo(() => designColors(doc.materials), [doc.materials]);
   const unsupported = useMemo(
     () => new Set(findUnsupportedBoards(doc).map((b) => b.id)),
     [doc],
@@ -231,6 +234,7 @@ export default function Scene({
               key={b.id}
               box={b}
               colorMode={colorMode}
+              materialColor={materialColors?.box(b)}
               onLongPress={
                 // A removed board is restored by the same gesture; an intact
                 // back keeps its own show/hide toggle.

@@ -31,7 +31,7 @@ import type { StarterKind } from "@/lib/studio/starters";
 import { useStudioStore } from "@/store/studioStore";
 
 import { AddAffordance } from "./AddAffordance";
-import { cellPx, DECK_PX, FACADE_PALETTES, GridCell } from "./GridCell";
+import { cellPx, DECK_PX, useFacadePalette, GridCell } from "./GridCell";
 import { SPAN_LABELS } from "./SpanInspector";
 
 const LETTERS = "ABCDEFGHIJ";
@@ -176,7 +176,6 @@ function SpanChip({
 export function FacadeGrid() {
   const doc = useStudioStore((s) => s.doc);
   const selection = useStudioStore((s) => s.selection);
-  const colorMode = useStudioStore((s) => s.colorMode);
   const toggleSelect = useStudioStore((s) => s.toggleSelect);
   const addColumn = useStudioStore((s) => s.addColumn);
   const addCell = useStudioStore((s) => s.addCellToColumn);
@@ -197,7 +196,7 @@ export function FacadeGrid() {
   const plinthCm = plinth ? (plinth.height ?? SPAN_DEFAULTS.plinthHeight) : 0;
 
   const { rootRef, scale } = useFitScale(doc.columns, plinthCm);
-  const pal = FACADE_PALETTES[colorMode];
+  const pal = useFacadePalette();
   const selSet = new Set(selection);
   const toggleWideJoint = useStudioStore((s) => s.toggleWideJoint);
   // Doors across columns: which row a block belongs to, and its place in it.
@@ -437,7 +436,6 @@ export function FacadeGrid() {
                     <GridCell
                       key={cell.id}
                       cell={cell}
-                      colorMode={colorMode}
                       selected={selSet.has(cell.id)}
                       onSelect={toggleSelect}
                       hideFront={spanHideSet.has(cell.id) || wideByCell.has(cell.id)}

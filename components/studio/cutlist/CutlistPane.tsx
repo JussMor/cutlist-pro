@@ -1,1006 +1,575 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { ChevronDown, Plus, RefreshCw, Scissors, SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { SheetLayouts } from "@/components/cutlist/SheetLayouts";
-import { StockSelector } from "@/components/cutlist/StockSelector";
-import { CostBreakdown } from "@/components/pricing/CostBreakdown";
-import { optimize, fetchSheets } from "@/lib/api/client";
-import type {
-  CutResult,
-  GrainDirection,
-  GuillotineSplitPreference,
-  MaterialMode,
-  Panel,
-  PanelRole,
-  StockSheet,
-} from "@/lib/domain/types";
+import { Swatch, SheetPicker } from "@/components/studio/materials/SheetPicker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  applyGrainDirectionToPanels,
-  grainDirectionLabel,
-  panelFitsSheetWithGrain,
-} from "@/lib/optimizer/grain";
-import { aggregateDespiece, type AggregateEntry } from "@/lib/studio/aggregate";
-import { computeDespiece } from "@/lib/studio/despiece";
-import type { StudioPanel } from "@/lib/studio/despiece";
-import type { ManualPanel } from "@/lib/studio/document";
+  fetchStudioDocs,
+  loadStudioDoc,
+  optimize,
+  type StudioDocSummary,
+} from "@/lib/api/client";
+import type { GrainDirection, GuillotineSplitPreference } from "@/lib/domain/types";
+import { panelFitsSheetWithGrain } from "@/lib/optimizer/grain";
+import {
+  buildCutPlan,
+  cutSignature,
+  toSavedOptimization,
+  unplacedParts,
+} from "@/lib/studio/cutplan";
+import { DEFAULT_CUT_SETUP, type CutSetup, type StudioDocument } from "@/lib/studio/document";
+import { melamineColor, sheetIdForGroup, shortSheetName } from "@/lib/studio/materials";
+import { migrateStudioDocument } from "@/lib/studio/migrate";
+import { cn } from "@/lib/utils";
 import { usePricingStore } from "@/store/pricingStore";
-import { useStudioStore } from "@/store/studioStore";
-import { Plus, RefreshCw, Scissors, Trash2 } from "lucide-react";
+import { useSheetsStore } from "@/store/sheetsStore";
+import { StudioTitleRequiredError, useStudioStore } from "@/store/studioStore";
 
-import { CombinedProjectsPicker } from "./CombinedProjectsPicker";
+import { CutResultView } from "./CutResultView";
+import { fmt, PartsList } from "./PartsList";
 
-const roleLabels: Record<StudioPanel["role"], string> = {
-  "back-panel": "Fondo",
-  "horizontal-deck": "Tapa / base / entrepanio",
-  "vertical-side": "Lateral",
-  door: "Puerta",
-  "drawer-front": "Frente de cajon",
-  "drawer-side": "Lateral de cajon",
-  "drawer-back": "Trasera de cajon",
-  "drawer-bottom": "Fondo de cajon",
-  "drawer-inner-front": "Frente interno",
-  "fixed-panel": "Panel / tapa corrida",
-};
+const SHEET_SIZES: { L: number; W: number; note: string }[] = [
+  { L: 244, W: 215, note: "Plancha entera" },
+  { L: 244, W: 122, note: "Media plancha" },
+  { L: 244, W: 61, note: "Un cuarto, a lo largo" },
+  { L: 122, W: 122, note: "Un cuarto, cuadrado" },
+];
 
-const roleMap: Record<StudioPanel["role"], PanelRole> = {
-  "back-panel": "back",
-  "horizontal-deck": "shelf",
-  "vertical-side": "side",
-  door: "door",
-  "drawer-front": "drawer-front",
-  "drawer-side": "drawer-side",
-  "drawer-back": "drawer-back",
-  "drawer-bottom": "drawer-bottom",
-  "drawer-inner-front": "drawer-front",
-  "fixed-panel": "top",
-};
+const SPLITS: { id: GuillotineSplitPreference; label: string }[] = [
+  { id: "vertical-first", label: "Normal" },
+  { id: "horizontal-first", label: "Invertido" },
+  { id: "short-side-first", label: "Lado menor" },
+  { id: "auto-best", label: "El mejor" },
+];
 
-function panelId(panel: StudioPanel) {
-  return `studio-${panel.badge}-${panel.key.replace(/[^a-z0-9]+/gi, "-")}`;
-}
+const GRAINS: { id: GrainDirection; label: string }[] = [
+  { id: "none", label: "Libre" },
+  { id: "vertical", label: "Vertical" },
+  { id: "horizontal", label: "Horizontal" },
+];
 
-const ROLE_BANDING: Record<StudioPanel["role"], Panel["banding"]> = {
-  // front vertical edge of side panel = left edge (length L = column height)
-  "vertical-side": { top: false, bottom: false, left: true, right: false },
-  // front edge of shelf/deck = left edge (length L = inner width, after L/W fix)
-  "horizontal-deck": { top: false, bottom: false, left: true, right: false },
-  // all 4 edges visible on doors and drawer fronts
-  door: { top: true, bottom: true, left: true, right: true },
-  "drawer-front": { top: true, bottom: true, left: true, right: true },
-  // top edge of drawer side is visible when looking into the drawer
-  "drawer-side": { top: true, bottom: false, left: false, right: false },
-  // hidden parts — no banding
-  "back-panel": { top: false, bottom: false, left: false, right: false },
-  "drawer-back": { top: false, bottom: false, left: false, right: false },
-  "drawer-bottom": { top: false, bottom: false, left: false, right: false },
-  "drawer-inner-front": { top: false, bottom: false, left: false, right: false },
-  // visible on every side: fixed fronts, casing and tops
-  "fixed-panel": { top: true, bottom: true, left: true, right: true },
-};
-
-function toOptimizerPanel(
-  panel: StudioPanel,
-  stockSheetId: number | null,
-  bandingOverride?: Panel["banding"],
-): Panel {
-  return {
-    id: panelId(panel),
-    label: `${panel.badge} ${roleLabels[panel.role]}`,
-    role: roleMap[panel.role],
-    qty: panel.qty,
-    L: panel.height,
-    W: panel.width,
-    banding: bandingOverride ?? ROLE_BANDING[panel.role],
-    stockSheetId,
-    grainDirection: "none",
-  };
-}
-
-function manualToOptimizerPanel(panel: ManualPanel, stockSheetId: number | null): Panel {
-  return {
-    id: `manual-${panel.id}`,
-    label: panel.label || "Pieza manual",
-    role: "shelf",
-    qty: panel.qty,
-    L: panel.L,
-    W: panel.W,
-    banding: panel.banding,
-    stockSheetId,
-    grainDirection: "none",
-  };
-}
-
-function BandingToggle({
-  banding,
+function Chips<T extends string>({
+  label,
+  items,
+  value,
   onChange,
+  testId,
 }: {
-  banding: ManualPanel["banding"];
-  onChange: (b: ManualPanel["banding"]) => void;
+  label: string;
+  items: { id: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  testId: string;
 }) {
-  const on = "#ffb800";
-  const off = "#2a3040";
-  const toggle = (edge: keyof ManualPanel["banding"]) =>
-    onChange({ ...banding, [edge]: !banding[edge] });
   return (
-    <div className="flex flex-col items-center gap-0.5">
-      <button type="button" onClick={() => toggle("top")} title="Canto superior"
-        className="h-2 w-6 rounded-sm transition" style={{ background: banding.top ? on : off }} />
-      <div className="flex gap-0.5">
-        <button type="button" onClick={() => toggle("left")} title="Canto izquierdo"
-          className="h-4 w-2 rounded-sm transition" style={{ background: banding.left ? on : off }} />
-        <div className="h-4 w-4 rounded-sm bg-[#2a2827]" />
-        <button type="button" onClick={() => toggle("right")} title="Canto derecho"
-          className="h-4 w-2 rounded-sm transition" style={{ background: banding.right ? on : off }} />
+    <div>
+      <div className="mb-1.5 text-[12px] text-[#a8a39d]">{label}</div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+        {items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={item.id === value}
+            data-testid={`${testId}-${item.id}`}
+            onClick={() => onChange(item.id)}
+            className={cn(
+              "rounded-full px-3 py-1.5 text-[13px] transition-colors",
+              item.id === value
+                ? "bg-[#ffb800] font-medium text-[#17120a]"
+                : "bg-[#262423] text-[#d7d2c8] hover:bg-[#302e2c]",
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
-      <button type="button" onClick={() => toggle("bottom")} title="Canto inferior"
-        className="h-2 w-6 rounded-sm transition" style={{ background: banding.bottom ? on : off }} />
     </div>
   );
 }
 
-function splitPreferenceLabel(value: GuillotineSplitPreference) {
-  if (value === "vertical-first") return "Normal";
-  if (value === "horizontal-first") return "Invertida";
-  if (value === "short-side-first") return "Lado menor";
-  return "Auto optimo";
-}
-
-function isDrawerPanel(panel: StudioPanel) {
-  return panel.role.startsWith("drawer-");
-}
-
-function panelFitsSheet(panel: Panel, sheet: StockSheet): boolean {
-  return panelFitsSheetWithGrain(panel, sheet);
-}
-
-function panelFitsAnySheet(panel: Panel, sheets: StockSheet[]): boolean {
-  return sheets.some((s) => panelFitsSheet(panel, s));
-}
-
-/** Deduplicate source sheets by material+dimensions — the optimizer treats
- *  sheets of equal size as interchangeable, so sending duplicates inflates
- *  the layout count without adding value. Remap panel stockSheetIds to the
- *  canonical representative for each group. */
-function canonicalizeMixedSheets(
-  panels: Panel[],
-  sheets: StockSheet[],
-): { panels: Panel[]; sheets: StockSheet[] } {
-  const canonicalId = new Map<number, number>(); // odooId → canonical odooId
-  const seen = new Map<string, number>(); // "material|LxW" → canonical odooId
-  const dedupedSheets: StockSheet[] = [];
-
-  for (const sheet of sheets) {
-    const key = `${sheet.material ?? ""}|${sheet.L}x${sheet.W}`;
-    const existing = seen.get(key);
-    if (existing != null) {
-      canonicalId.set(sheet.odooId, existing);
-    } else {
-      seen.set(key, sheet.odooId);
-      canonicalId.set(sheet.odooId, sheet.odooId);
-      dedupedSheets.push(sheet);
-    }
-  }
-
-  const remappedPanels = panels.map((p) => {
-    if (!p.stockSheetId) return p;
-    const cId = canonicalId.get(p.stockSheetId) ?? p.stockSheetId;
-    return cId !== p.stockSheetId ? { ...p, stockSheetId: cId } : p;
-  });
-
-  return { panels: remappedPanels, sheets: dedupedSheets };
-}
-
-function drawerCollectionIndex(panel: StudioPanel) {
-  const match = panel.badge.match(/\d+$/);
-  return match ? Number(match[0]) : 1;
-}
-
 export function CutlistPane() {
   const doc = useStudioStore((s) => s.doc);
+  const save = useStudioStore((s) => s.save);
+  const setMainMaterial = useStudioStore((s) => s.setMainMaterial);
+  const setGroupMaterial = useStudioStore((s) => s.setGroupMaterial);
+  const setPartMaterial = useStudioStore((s) => s.setPartMaterial);
+  const setCutSetup = useStudioStore((s) => s.setCutSetup);
+  const setOptimization = useStudioStore((s) => s.setOptimization);
   const addManualPanel = useStudioStore((s) => s.addManualPanel);
   const updateManualPanel = useStudioStore((s) => s.updateManualPanel);
   const deleteManualPanel = useStudioStore((s) => s.deleteManualPanel);
-  const save = useStudioStore((s) => s.save);
   const updateBandingOverride = useStudioStore((s) => s.updateBandingOverride);
   const pricing = usePricingStore((s) => s.pricing);
-  const setPricingField = usePricingStore((s) => s.setPricingField);
-  const { panels } = useMemo(() => computeDespiece(doc), [doc]);
-  const manualPanels = useMemo(() => doc.manualPanels ?? [], [doc.manualPanels]);
-  // Option B: other furniture documents pulled into this same optimization run.
-  // Ephemeral — selection lives here, not persisted on the document.
-  const [extraEntries, setExtraEntries] = useState<AggregateEntry[]>([]);
-  const extraPanels = useMemo(
-    () => aggregateDespiece(extraEntries).panels,
-    [extraEntries],
-  );
-  const [sheets, setSheets] = useState<StockSheet[]>([]);
-  const [selectedSheetIds, setSelectedSheetIds] = useState<number[]>([]);
-  const [primarySheetId, setPrimarySheetId] = useState<number | null>(null);
-  const [materialMode, setMaterialMode] = useState<MaterialMode>("single");
-  const [globalDims, setGlobalDims] = useState({ L: 244, W: 215 });
-  const [panelSheets, setPanelSheets] = useState<Record<string, number | null>>(
-    {},
-  );
-  const [splitPreference, setSplitPreference] =
-    useState<GuillotineSplitPreference>("vertical-first");
-  const [grainDirection, setGrainDirection] =
-    useState<GrainDirection>("none");
-  const [loadingSheets, setLoadingSheets] = useState(false);
+
+  const catalog = useSheetsStore((s) => s.sheets);
+  const catalogLoaded = useSheetsStore((s) => s.loaded);
+  const catalogLoading = useSheetsStore((s) => s.loading);
+  const catalogError = useSheetsStore((s) => s.error);
+  const loadCatalog = useSheetsStore((s) => s.load);
+
+  const [view, setView] = useState<"parts" | "cut">("parts");
   const [optimizing, setOptimizing] = useState(false);
-  const [result, setResult] = useState<CutResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [openDrawerCollections, setOpenDrawerCollections] = useState<
-    Record<number, boolean>
-  >({});
-
-  const assignableSheets = useMemo(() => {
-    const applyDims = (sheet: StockSheet): StockSheet => ({
-      ...sheet,
-      L: globalDims.L,
-      W: globalDims.W,
-    });
-
-    if (materialMode === "single") {
-      return sheets
-        .filter((sheet) => sheet.odooId === primarySheetId)
-        .map(applyDims);
-    }
-
-    return sheets
-      .filter((sheet) => selectedSheetIds.includes(sheet.odooId))
-      .map(applyDims);
-  }, [globalDims, materialMode, primarySheetId, selectedSheetIds, sheets]);
-
-  const bandingOverrides = useMemo(() => doc.bandingOverrides ?? {}, [doc.bandingOverrides]);
-
-  const optimizerPanels = useMemo(() => {
-    const auto = panels.map((panel) => {
-      const sheetId =
-        materialMode === "single"
-          ? primarySheetId
-          : (panelSheets[panelId(panel)] ?? null);
-      return toOptimizerPanel(panel, sheetId, bandingOverrides[panel.key]);
-    });
-    const manual = manualPanels.map((mp) => {
-      const sheetId =
-        materialMode === "single"
-          ? primarySheetId
-          : (panelSheets[`manual-${mp.id}`] ?? null);
-      return manualToOptimizerPanel(mp, sheetId);
-    });
-    // Panels from other furniture documents added to this run. They reuse the
-    // same StudioPanel → optimizer mapping; their keys/badges are already
-    // namespaced per source doc so ids never collide with the current doc.
-    const extra = extraPanels.map((panel) => {
-      const sheetId =
-        materialMode === "single"
-          ? primarySheetId
-          : (panelSheets[panelId(panel)] ?? null);
-      return toOptimizerPanel(panel, sheetId);
-    });
-    return applyGrainDirectionToPanels([...auto, ...manual, ...extra], grainDirection);
-  }, [materialMode, manualPanels, panelSheets, panels, extraPanels, primarySheetId, bandingOverrides, grainDirection]);
-
-  // Pre-flight: panels that won't fit any selected sheet — shown before the user
-  // even clicks "Optimizar" so they can fix the sheet selection first.
-  const oversizedPanels = useMemo(() => {
-    if (assignableSheets.length === 0) return [];
-    return optimizerPanels.filter((p) => !panelFitsAnySheet(p, assignableSheets));
-  }, [optimizerPanels, assignableSheets]);
-
-  const unplacedWarnings = useMemo(() => {
-    if (!result || result.stats.unplacedPanels === 0) return [];
-    const placedCounts: Record<string, number> = {};
-    for (const sheet of result.sheets) {
-      for (const p of sheet.placed) {
-        placedCounts[p.panelId] = (placedCounts[p.panelId] ?? 0) + 1;
-      }
-    }
-    return optimizerPanels
-      .filter((p) => (placedCounts[p.id] ?? 0) < p.qty)
-      .map((p) => ({
-        id: p.id,
-        label: p.label,
-        L: p.L,
-        W: p.W,
-        missing: p.qty - (placedCounts[p.id] ?? 0),
-      }));
-  }, [result, optimizerPanels]);
-
-  const structuralPanels = useMemo(
-    () => panels.filter((panel) => !isDrawerPanel(panel)),
-    [panels],
-  );
-  const drawerCollections = useMemo(() => {
-    const groups = new Map<number, StudioPanel[]>();
-    for (const panel of panels.filter(isDrawerPanel)) {
-      const index = drawerCollectionIndex(panel);
-      groups.set(index, [...(groups.get(index) ?? []), panel]);
-    }
-    return Array.from(groups.entries())
-      .sort(([a], [b]) => a - b)
-      .map(([index, groupPanels]) => ({
-        index,
-        panels: groupPanels,
-        panelIds: groupPanels.map(panelId),
-        drawerCount:
-          groupPanels.find((panel) => panel.role === "drawer-front")?.qty ??
-          Math.max(1, ...groupPanels.map((panel) => panel.qty)),
-      }));
-  }, [panels]);
+  const [unsaved, setUnsaved] = useState<string | null>(null);
+  const [projects, setProjects] = useState<StudioDocSummary[]>([]);
+  const [extraDocs, setExtraDocs] = useState<Record<string, StudioDocument>>({});
+  const [addOpen, setAddOpen] = useState(false);
+  const [sizeOpen, setSizeOpen] = useState(false);
 
   useEffect(() => {
-    void loadSheets();
+    void loadCatalog();
+  }, [loadCatalog]);
+
+  useEffect(() => {
+    let alive = true;
+    fetchStudioDocs()
+      .then((list) => alive && setProjects(list))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, []);
 
+  const setup: CutSetup = useMemo(
+    () => ({ ...DEFAULT_CUT_SETUP, ...(doc.cutSetup ?? {}) }),
+    [doc.cutSetup],
+  );
+  const kerf = setup.kerfCm ?? pricing.kerfCm;
+  const cutPricing = useMemo(() => ({ ...pricing, kerfCm: kerf }), [pricing, kerf]);
+  const extraList = useMemo(() => setup.extras ?? [], [setup.extras]);
+
+  /** Stores the project as it is now; an unnamed project only says so. */
+  const persist = useCallback(() => {
+    save().then(
+      () => setUnsaved(null),
+      (e) =>
+        setUnsaved(
+          e instanceof StudioTitleRequiredError
+            ? "Ponle nombre al proyecto para guardar esto."
+            : "No se pudo guardar. Lo que ves sigue en pantalla.",
+        ),
+    );
+  }, [save]);
+
+  // Other projects cut along: their documents are read once each.
   useEffect(() => {
-    if (primarySheetId !== null || sheets.length === 0) return;
-    setPrimarySheetId(sheets[0].odooId);
-    setSelectedSheetIds([sheets[0].odooId]);
-  }, [primarySheetId, sheets]);
-
-  useEffect(() => {
-    setResult(null);
-  }, [doc, materialMode, primarySheetId, selectedSheetIds, globalDims, panelSheets, extraEntries, grainDirection]);
-
-  async function loadSheets(forceRefresh = false) {
-    try {
-      setLoadingSheets(true);
-      setError(null);
-      const loaded = await fetchSheets(forceRefresh);
-      setSheets(loaded);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Error cargando tableros");
-    } finally {
-      setLoadingSheets(false);
+    let alive = true;
+    for (const extra of extraList) {
+      if (extraDocs[extra.id]) continue;
+      loadStudioDoc(extra.id)
+        .then((record) => {
+          if (!alive) return;
+          if (!record) {
+            // Deleted since: it leaves this cut.
+            setCutSetup({ extras: extraList.filter((e) => e.id !== extra.id) });
+            return;
+          }
+          const loaded = migrateStudioDocument({
+            ...record.document,
+            manualPanels: record.document.manualPanels ?? [],
+          });
+          setExtraDocs((current) => ({ ...current, [extra.id]: loaded }));
+        })
+        .catch(() => undefined);
     }
-  }
+    return () => {
+      alive = false;
+    };
+  }, [extraList, extraDocs, setCutSetup]);
 
-  function toggleSheetSelection(sheetId: number) {
-    setSelectedSheetIds((current) =>
-      current.includes(sheetId)
-        ? current.filter((id) => id !== sheetId)
-        : [...current, sheetId],
-    );
-  }
+  const extras = useMemo(
+    () =>
+      extraList
+        .filter((e) => extraDocs[e.id])
+        .map((e) => ({ doc: extraDocs[e.id], quantity: e.quantity })),
+    [extraList, extraDocs],
+  );
+  const ready = catalogLoaded && extras.length === extraList.length;
 
-  function changeMaterialMode(mode: MaterialMode) {
-    setMaterialMode(mode);
-    setResult(null);
-  }
+  const plan = useMemo(
+    () => buildCutPlan({ doc, extras, catalog, setup }),
+    [doc, extras, catalog, setup],
+  );
+  const signature = useMemo(() => cutSignature(plan, setup, cutPricing), [plan, setup, cutPricing]);
+  const saved = doc.optimization;
+  const stale = !!saved && ready && saved.signature !== signature;
 
-  function changePrimarySheet(sheetId: number) {
-    setPrimarySheetId(sheetId);
-    setSelectedSheetIds((current) =>
-      current.includes(sheetId) ? current : [...current, sheetId],
-    );
-  }
+  const tooBig = useMemo(
+    () =>
+      plan.panels.filter((p) => !panelFitsSheetWithGrain(p, { L: setup.sheetL, W: setup.sheetW })),
+    [plan.panels, setup.sheetL, setup.sheetW],
+  );
+  const missing = useMemo(
+    () => (saved && !stale ? unplacedParts(saved.result, plan.panels) : []),
+    [saved, stale, plan.panels],
+  );
 
-  function changePanelSheet(id: string, sheetId: number | null) {
-    setPanelSheets((current) => ({ ...current, [id]: sheetId }));
-  }
-
-  function changeDrawerCollectionSheet(
-    panelIds: string[],
-    sheetId: number | null,
-  ) {
-    setPanelSheets((current) => {
-      const next = { ...current };
-      for (const id of panelIds) next[id] = sheetId;
-      return next;
-    });
-  }
-
-  function selectedSheetName(sheetId: number | null | undefined) {
-    if (materialMode === "single") {
-      return (
-        sheets.find((sheet) => sheet.odooId === primarySheetId)?.name ??
-        "Sin tablero"
-      );
-    }
-    if (!sheetId) return "Auto";
-    return (
-      assignableSheets.find((sheet) => sheet.odooId === sheetId)?.name ??
-      "Sin tablero"
-    );
-  }
-
-  function drawerCollectionSheetValue(panelIds: string[]) {
-    const values = Array.from(
-      new Set(panelIds.map((id) => panelSheets[id] ?? null)),
-    );
-    return values.length === 1 ? values[0] : "mixed";
-  }
-
-  function handleAddManualPanel() {
-    addManualPanel({
-      label: "Pieza extra",
-      L: 60,
-      W: 30,
-      thickness: Number((doc.globals.thickness / 10).toFixed(1)),
-      qty: 1,
-      banding: { top: false, bottom: false, left: false, right: false },
-    });
-    void save();
-  }
-
-  function handleUpdateManualPanel(id: string, patch: Partial<Omit<ManualPanel, "id">>) {
-    updateManualPanel(id, patch);
-    void save();
-  }
-
-  function handleDeleteManualPanel(id: string) {
-    deleteManualPanel(id);
-    void save();
-  }
-
-  function renderManualPanelRow(mp: ManualPanel) {
-    const sheetId = materialMode === "single" ? primarySheetId : (panelSheets[`manual-${mp.id}`] ?? null);
-    return (
-      <tr key={mp.id} className="border-t border-[#2b2928] bg-[#171615]">
-        <td className="px-3 py-2">
-          <div className="flex items-center gap-2">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#3a3735] text-[10px] font-bold text-[#a8a39d]">M</span>
-            <input
-              className="table-input w-32"
-              value={mp.label}
-              onChange={(e) => handleUpdateManualPanel(mp.id, { label: e.target.value })}
-            />
-          </div>
-        </td>
-        <td className="px-3 py-2">
-          <input type="number" className="table-input w-20" value={mp.L} min={1} step={0.1}
-            onChange={(e) => handleUpdateManualPanel(mp.id, { L: Number(e.target.value) })} />
-        </td>
-        <td className="px-3 py-2">
-          <input type="number" className="table-input w-20" value={mp.W} min={1} step={0.1}
-            onChange={(e) => handleUpdateManualPanel(mp.id, { W: Number(e.target.value) })} />
-        </td>
-        <td className="px-3 py-2">
-          <input type="number" className="table-input w-16" value={mp.thickness} min={0.1} step={0.1}
-            onChange={(e) => handleUpdateManualPanel(mp.id, { thickness: Number(e.target.value) })} />
-        </td>
-        <td className="px-3 py-2">
-          <input type="number" className="table-input w-14" value={mp.qty} min={1} step={1}
-            onChange={(e) => handleUpdateManualPanel(mp.id, { qty: Math.max(1, Number(e.target.value)) })} />
-        </td>
-        <td className="px-3 py-2">
-          <BandingToggle banding={mp.banding}
-            onChange={(b) => handleUpdateManualPanel(mp.id, { banding: b })} />
-        </td>
-        <td className="px-3 py-2">
-          <div className="flex items-center gap-2">
-            {materialMode === "single" ? (
-              <span className="block max-w-44 truncate text-[#a8a39d]">{selectedSheetName(sheetId)}</span>
-            ) : (
-              <select className="table-input min-w-36" value={sheetId ?? ""}
-                onChange={(e) => changePanelSheet(`manual-${mp.id}`, e.target.value ? Number(e.target.value) : null)}>
-                <option value="">Auto</option>
-                {assignableSheets.map((s) => (
-                  <option key={s.odooId} value={s.odooId}>{s.name}</option>
-                ))}
-              </select>
-            )}
-            <button type="button" onClick={() => handleDeleteManualPanel(mp.id)}
-              className="shrink-0 text-[#7d7873] hover:text-[#f87171] transition">
-              <Trash2 className="size-3.5" />
-            </button>
-          </div>
-        </td>
-      </tr>
-    );
-  }
-
-  function renderManualPanelCard(mp: ManualPanel) {
-    return (
-      <div key={mp.id} className="border-t border-[#2b2928] bg-[#171615] py-3">
-        <div className="flex items-center gap-2 px-1">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#3a3735] text-[10px] font-bold text-[#a8a39d]">M</span>
-          <input className="table-input flex-1 text-sm" value={mp.label}
-            onChange={(e) => handleUpdateManualPanel(mp.id, { label: e.target.value })} />
-          <button type="button" onClick={() => handleDeleteManualPanel(mp.id)}
-            className="text-[#7d7873] hover:text-[#f87171] transition">
-            <Trash2 className="size-4" />
-          </button>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-3 px-1">
-          <label className="grid gap-0.5 text-xs text-[#8f8a85]">
-            L (cm)
-            <input type="number" className="table-input w-20" value={mp.L} min={1} step={0.1}
-              onChange={(e) => handleUpdateManualPanel(mp.id, { L: Number(e.target.value) })} />
-          </label>
-          <label className="grid gap-0.5 text-xs text-[#8f8a85]">
-            W (cm)
-            <input type="number" className="table-input w-20" value={mp.W} min={1} step={0.1}
-              onChange={(e) => handleUpdateManualPanel(mp.id, { W: Number(e.target.value) })} />
-          </label>
-          <label className="grid gap-0.5 text-xs text-[#8f8a85]">
-            Esp (cm)
-            <input type="number" className="table-input w-16" value={mp.thickness} min={0.1} step={0.1}
-              onChange={(e) => handleUpdateManualPanel(mp.id, { thickness: Number(e.target.value) })} />
-          </label>
-          <label className="grid gap-0.5 text-xs text-[#8f8a85]">
-            Cant.
-            <input type="number" className="table-input w-14" value={mp.qty} min={1} step={1}
-              onChange={(e) => handleUpdateManualPanel(mp.id, { qty: Math.max(1, Number(e.target.value)) })} />
-          </label>
-          <div className="grid gap-0.5 text-xs text-[#8f8a85]">
-            Canto
-            <BandingToggle banding={mp.banding}
-              onChange={(b) => handleUpdateManualPanel(mp.id, { banding: b })} />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderPanelRow(panel: StudioPanel) {
-    const id = panelId(panel);
-    const optPanel = optimizerPanels.find((p) => p.id === id);
-    return (
-      <tr key={panel.key} className="border-t border-[#2b2928]">
-        <td className="px-3 py-2">
-          <div className="flex items-center gap-2">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#f2efea] text-[10px] font-bold text-[#161514]">
-              {panel.badge}
-            </span>
-            <span className="text-[#e7e4df]">{roleLabels[panel.role]}</span>
-          </div>
-        </td>
-        <td className="px-3 py-2 text-[#a8a39d]">
-          {optPanel?.L.toFixed(1)}
-        </td>
-        <td className="px-3 py-2 text-[#a8a39d]">
-          {optPanel?.W.toFixed(1)}
-        </td>
-        <td className="px-3 py-2 text-[#a8a39d]">
-          {panel.thickness.toFixed(1)}
-        </td>
-        <td className="px-3 py-2 font-semibold text-[#e7e4df]">
-          {panel.qty}
-        </td>
-        <td className="px-3 py-2">
-          <BandingToggle
-            banding={bandingOverrides[panel.key] ?? ROLE_BANDING[panel.role]}
-            onChange={(b) => { updateBandingOverride(panel.key, b); void save(); }}
-          />
-        </td>
-        <td className="px-3 py-2">
-          {materialMode === "single" ? (
-            <span className="block max-w-60 truncate text-[#a8a39d]">
-              {selectedSheetName(primarySheetId)}
-            </span>
-          ) : (
-            <select
-              className="table-input min-w-44"
-              value={panelSheets[id] ?? ""}
-              onChange={(event) =>
-                changePanelSheet(
-                  id,
-                  event.target.value ? Number(event.target.value) : null,
-                )
-              }
-            >
-              <option value="">Auto</option>
-              {assignableSheets.map((sheet) => (
-                <option key={sheet.odooId} value={sheet.odooId}>
-                  {sheet.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </td>
-      </tr>
-    );
-  }
-
-  function renderPanelCard(panel: StudioPanel) {
-    const id = panelId(panel);
-    const optPanel = optimizerPanels.find((p) => p.id === id);
-    return (
-      <div key={panel.key} className="flex items-start gap-3 border-t border-[#2b2928] py-3">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#f2efea] text-[10px] font-bold text-[#161514]">
-          {panel.badge}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-[#e7e4df]">{roleLabels[panel.role]}</span>
-            <span className="shrink-0 text-xs font-semibold text-[#e7e4df]">×{panel.qty}</span>
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            {optPanel && (
-              <span className="text-xs text-[#a8a39d]">
-                {optPanel.L.toFixed(1)} × {optPanel.W.toFixed(1)} × {panel.thickness.toFixed(1)} cm
-              </span>
-            )}
-            <BandingToggle
-              banding={bandingOverrides[panel.key] ?? ROLE_BANDING[panel.role]}
-              onChange={(b) => { updateBandingOverride(panel.key, b); void save(); }}
-            />
-          </div>
-          <div className="mt-1 text-xs text-[#8f8a85]">
-            {materialMode === "single" ? (
-              <span className="truncate">{selectedSheetName(primarySheetId)}</span>
-            ) : (
-              <select
-                className="table-input w-full"
-                value={panelSheets[id] ?? ""}
-                onChange={(e) =>
-                  changePanelSheet(id, e.target.value ? Number(e.target.value) : null)
-                }
-              >
-                <option value="">Auto</option>
-                {assignableSheets.map((sheet) => (
-                  <option key={sheet.odooId} value={sheet.odooId}>{sheet.name}</option>
-                ))}
-              </select>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const mainSheet = catalog.find((s) => s.odooId === plan.mainId);
+  const pieceCount = plan.parts.reduce((sum, p) => sum + p.qty, 0);
+  const addable = projects.filter((p) => p.id !== doc.id && !extraList.some((e) => e.id === p.id));
 
   async function runOptimize() {
     try {
       setOptimizing(true);
       setError(null);
-      if (optimizerPanels.length === 0) {
-        throw new Error("No hay piezas para optimizar.");
+      if (plan.panels.length === 0) throw new Error("No hay piezas para cortar.");
+      if (plan.sheets.length === 0) throw new Error("Elige la melamina del mueble.");
+      const result = await optimize(plan.panels, plan.sheets, cutPricing, {
+        splitPreference: setup.split,
+      });
+      if (result.sheets.every((s) => s.placed.length === 0)) {
+        throw new Error("Ninguna pieza cabe en la plancha. Revisa la medida de la plancha.");
       }
-      if (assignableSheets.length === 0) {
-        throw new Error("Selecciona al menos un tablero para optimizar.");
-      }
-
-      let panels = optimizerPanels;
-      let source = assignableSheets;
-
-      // Mixed mode: canonicalize duplicate sheets (same material+dims) so the
-      // optimizer doesn't create separate layouts for identical materials.
-      if (materialMode === "mixed") {
-        ({ panels, sheets: source } = canonicalizeMixedSheets(panels, source));
-      }
-
-      const optimized = await optimize(panels, source, pricing, { splitPreference });
-
-      const placedCount = optimized.sheets.reduce(
-        (sum, s) => sum + s.placed.length,
-        0,
-      );
-      if (panels.length > 0 && placedCount === 0) {
-        throw new Error(
-          "No se pudo ubicar ninguna pieza. Revisá las dimensiones de la plancha o la asignación por pieza.",
-        );
-      }
-
-      setResult(optimized);
+      setOptimization(toSavedOptimization(result, plan, signature, Date.now()));
+      setView("cut");
+      persist();
     } catch (e) {
-      setResult(null);
-      setError(e instanceof Error ? e.message : "Error optimizando");
+      setError(e instanceof Error ? e.message : "No se pudo optimizar");
     } finally {
       setOptimizing(false);
     }
   }
 
+  const changeSetup = (patch: Partial<CutSetup>) => {
+    setCutSetup(patch);
+    persist();
+  };
+
+  const settings = (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="Ajustes de corte"
+          title="Ajustes de corte"
+          data-testid="cut-settings"
+          className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#161514] text-[#d7d2c8] hover:bg-[#262423]"
+        >
+          <SlidersHorizontal className="size-5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        collisionPadding={10}
+        className="w-[min(21rem,calc(100vw-1.25rem))] space-y-3.5 rounded-2xl border-[#302e2c] bg-[#1c1b1a] p-3.5"
+      >
+        <Chips label="Orden de corte" items={SPLITS} value={setup.split} onChange={(split) => changeSetup({ split })} testId="cut-split" />
+        <Chips label="Veta" items={GRAINS} value={setup.grain} onChange={(grain) => changeSetup({ grain })} testId="cut-grain" />
+        <label className="block">
+          <span className="mb-1.5 block text-[12px] text-[#a8a39d]">Grosor de la sierra (cm)</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step={0.05}
+            defaultValue={kerf}
+            key={kerf}
+            data-testid="cut-kerf"
+            onBlur={(e) => {
+              const v = parseFloat(e.target.value);
+              if (!Number.isNaN(v) && v >= 0 && v !== kerf) changeSetup({ kerfCm: v });
+            }}
+            className="w-24 rounded-xl bg-[#121110] px-3 py-1.5 text-[18px] font-medium tabular-nums text-[#ffb800] outline-none focus:ring-2 focus:ring-[#ffb800]/70"
+          />
+        </label>
+        <button
+          type="button"
+          data-testid="catalog-refresh"
+          disabled={catalogLoading}
+          onClick={() => void loadCatalog(true)}
+          className="flex items-center gap-2 rounded-full bg-[#262423] px-3 py-1.5 text-[13px] text-[#d7d2c8] hover:bg-[#302e2c] disabled:opacity-50"
+        >
+          <RefreshCw className={cn("size-3.5", catalogLoading && "animate-spin")} />
+          {catalogLoading ? "Actualizando…" : "Actualizar precios y stock"}
+        </button>
+      </PopoverContent>
+    </Popover>
+  );
+
+  const current = !!saved && !stale;
+  const actions = (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        data-testid="cut-optimize"
+        disabled={optimizing || !ready}
+        onClick={() => void runOptimize()}
+        className={cn(
+          "flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-[15px] font-semibold transition-colors disabled:opacity-60",
+          current
+            ? "bg-[#161514] text-[#f2efea] hover:bg-[#262423]"
+            : "bg-[#ffb800] text-[#17120a] hover:bg-[#ffc533]",
+        )}
+      >
+        <Scissors className="size-4 shrink-0" />
+        <span className="truncate">
+          {optimizing ? "Optimizando…" : stale ? "Volver a optimizar" : "Optimizar corte"}
+        </span>
+      </button>
+      {settings}
+    </div>
+  );
+
+  const notes = (
+    <>
+      {error && (
+        <p className="rounded-2xl bg-[#2a1512] px-3.5 py-2.5 text-[13px] text-[#f2a987]" data-testid="cut-error">
+          {error}
+        </p>
+      )}
+      {catalogError && (
+        <p className="rounded-2xl bg-[#2a1512] px-3.5 py-2.5 text-[13px] text-[#f2a987]">
+          {catalogError}
+        </p>
+      )}
+      {tooBig.length > 0 && (
+        <div className="rounded-2xl bg-[#241a08] px-3.5 py-2.5 text-[13px] text-[#ffb800]" data-testid="cut-too-big">
+          <p className="font-medium">
+            {tooBig.length === 1 ? "1 pieza no cabe" : `${tooBig.length} piezas no caben`} en una plancha de{" "}
+            {fmt(setup.sheetL)} × {fmt(setup.sheetW)}
+          </p>
+          <ul className="mt-0.5 text-[#e0a200]">
+            {tooBig.map((p) => (
+              <li key={p.id}>
+                {p.label} · {fmt(p.L)} × {fmt(p.W)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {missing.length > 0 && (
+        <div className="rounded-2xl bg-[#241a08] px-3.5 py-2.5 text-[13px] text-[#ffb800]" data-testid="cut-missing">
+          <p className="font-medium">Quedaron piezas sin ubicar</p>
+          <ul className="mt-0.5 text-[#e0a200]">
+            {missing.map((p) => (
+              <li key={p.id}>
+                ×{p.missing} {p.label} · {fmt(p.L)} × {fmt(p.W)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+
   return (
-    <div className="grid h-full grid-cols-1 gap-4 overflow-auto p-3 sm:gap-6 sm:p-6 xl:grid-cols-[minmax(560px,1fr)_minmax(420px,0.85fr)]">
-      <div className="space-y-6">
-        <section className="rounded-lg border border-[#2b2928] bg-[#1a1918] p-4">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold text-[#e7e4df]">
-                Cutlist de piezas
-              </h2>
-              <p className="mt-1 text-xs text-[#8f8a85]">
-                Dimensiones en cm generadas desde el diseno del Studio.
-              </p>
-            </div>
+    <div className="flex h-full min-h-0 flex-col" data-testid="cutlist-pane">
+      <div className="px-3 pt-3 xl:hidden">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#161514] p-1" role="group" aria-label="Qué ver">
+          {(
+            [
+              ["parts", `Piezas · ${pieceCount}`],
+              ["cut", saved ? `Corte · ${saved.result.sheets.length} ${saved.result.sheets.length === 1 ? "plancha" : "planchas"}` : "Corte"],
+            ] as ["parts" | "cut", string][]
+          ).map(([id, label]) => (
             <button
+              key={id}
               type="button"
-              className="template-btn"
-              disabled={loadingSheets}
-              onClick={() => void loadSheets(true)}
+              aria-pressed={view === id}
+              data-testid={`cutlist-view-${id}`}
+              onClick={() => setView(id)}
+              className={cn(
+                "truncate rounded-xl px-3 py-2 text-[14px] transition-colors",
+                view === id ? "bg-[#2a2827] font-medium text-[#f2efea]" : "text-[#a8a39d]",
+              )}
             >
-              <RefreshCw size={14} />
-              {loadingSheets ? "Cargando" : "Actualizar tableros"}
+              {label}
             </button>
-          </div>
-
-          <div className="mb-4">
-            <StockSelector
-              sheets={sheets}
-              selectedSheetIds={selectedSheetIds}
-              materialMode={materialMode}
-              primarySheetId={primarySheetId}
-              globalDims={globalDims}
-              onToggleSheet={toggleSheetSelection}
-              onMaterialModeChange={changeMaterialMode}
-              onPrimarySheetChange={changePrimarySheet}
-              onGlobalDimsChange={(L, W) => setGlobalDims({ L, W })}
-            />
-          </div>
-
-          <div className="mb-4 flex flex-wrap items-end gap-3">
-            <label className="grid gap-1 text-xs text-[#8f8a85]">
-              Modo de corte
-              <select
-                className="table-input min-w-40"
-                value={splitPreference}
-                onChange={(event) =>
-                  setSplitPreference(
-                    event.target.value as GuillotineSplitPreference,
-                  )
-                }
-              >
-                {(
-                  [
-                    "vertical-first",
-                    "horizontal-first",
-                    "short-side-first",
-                    "auto-best",
-                  ] as GuillotineSplitPreference[]
-                ).map((preference) => (
-                  <option key={preference} value={preference}>
-                    {splitPreferenceLabel(preference)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-xs text-[#8f8a85]">
-              Direccion de veta
-              <select
-                className="table-input min-w-44"
-                value={grainDirection}
-                onChange={(event) =>
-                  setGrainDirection(event.target.value as GrainDirection)
-                }
-              >
-                {(["none", "vertical", "horizontal"] as GrainDirection[]).map((direction) => (
-                  <option key={direction} value={direction}>
-                    {grainDirectionLabel(direction)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-xs text-[#8f8a85]">
-              Kerf sierra (cm)
-              <input
-                type="number"
-                className="table-input w-24"
-                step="0.01"
-                min="0"
-                value={pricing.kerfCm}
-                onChange={(e) => setPricingField("kerfCm", Number(e.target.value))}
-              />
-            </label>
-            <button
-              type="button"
-              className="template-btn active"
-              disabled={optimizing || loadingSheets}
-              onClick={() => void runOptimize()}
-            >
-              <Scissors size={14} />
-              {optimizing ? "Optimizando" : "Optimizar corte"}
-            </button>
-          </div>
-
-          {oversizedPanels.length > 0 && (
-            <div className="mb-4 rounded-md border border-[#7c5a1e] bg-[#1e1508] px-3 py-2 text-xs text-[#ffb800]">
-              <p className="mb-1 font-semibold">
-                {oversizedPanels.length === 1
-                  ? "1 pieza supera las dimensiones de la plancha seleccionada"
-                  : `${oversizedPanels.length} piezas superan las dimensiones de la plancha seleccionada`}
-              </p>
-              <ul className="space-y-0.5 text-[#e0a200]">
-                {oversizedPanels.map((p) => (
-                  <li key={p.id}>
-                    {p.label} — {p.L.toFixed(1)} × {p.W.toFixed(1)} cm
-                    {" "}(plancha mín. {Math.max(p.L, p.W).toFixed(0)} cm)
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {error && (
-            <div className="mb-4 rounded-md border border-[#6b3d2d] bg-[#21130f] px-3 py-2 text-xs text-[#f2a987]">
-              {error}
-            </div>
-          )}
-
-          {unplacedWarnings.length > 0 && (
-            <div className="mb-4 rounded-md border border-[#7c5a1e] bg-[#1e1508] px-3 py-2 text-xs text-[#ffb800]">
-              <p className="mb-1.5 font-semibold">
-                {unplacedWarnings.length === 1
-                  ? "1 pieza no cabe en la plancha seleccionada"
-                  : `${unplacedWarnings.length} tipos de pieza no caben en la plancha seleccionada`}
-              </p>
-              <ul className="space-y-0.5 text-[#e0a200]">
-                {unplacedWarnings.map((w) => (
-                  <li key={w.id}>
-                    × {w.missing} {w.label} — {w.L.toFixed(1)} × {w.W.toFixed(1)} cm
-                    {" "}(plancha mín. {Math.max(w.L, w.W).toFixed(0)} cm)
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Mobile card list (< md) */}
-          <div className="block md:hidden text-sm">
-            {structuralPanels.map(renderPanelCard)}
-            {drawerCollections.map((collection) => {
-              const isOpen = openDrawerCollections[collection.index] ?? true;
-              const sheetValue = drawerCollectionSheetValue(collection.panelIds);
-              return (
-                <div key={`m-drawer-${collection.index}`} className="border-t border-[#2b2928]">
-                  <div className="flex items-center gap-3 bg-[#242221] py-3">
-                    <button
-                      type="button"
-                      className="flex flex-1 items-center gap-3 text-left"
-                      onClick={() =>
-                        setOpenDrawerCollections((c) => ({ ...c, [collection.index]: !isOpen }))
-                      }
-                    >
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#ffb800] text-xs font-bold text-[#17120a]">
-                        {isOpen ? "−" : "+"}
-                      </span>
-                      <span>
-                        <span className="block font-semibold text-[#e7e4df]">Cajon {collection.index}</span>
-                        <span className="text-xs text-[#8f8a85]">
-                          {collection.panels.length} piezas · {collection.drawerCount} cajon{collection.drawerCount === 1 ? "" : "es"}
-                        </span>
-                      </span>
-                    </button>
-                    {materialMode === "mixed" && (
-                      <select
-                        className="table-input max-w-36"
-                        value={sheetValue ?? ""}
-                        onChange={(e) =>
-                          changeDrawerCollectionSheet(
-                            collection.panelIds,
-                            e.target.value === "mixed" || e.target.value === "" ? null : Number(e.target.value),
-                          )
-                        }
-                      >
-                        <option value="">Auto</option>
-                        {sheetValue === "mixed" && <option value="mixed">Mixto</option>}
-                        {assignableSheets.map((s) => (
-                          <option key={s.odooId} value={s.odooId}>{s.name}</option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                  {isOpen && collection.panels.map(renderPanelCard)}
-                </div>
-              );
-            })}
-            {manualPanels.map(renderManualPanelCard)}
-            <div className="border-t border-[#2b2928] py-3">
-              <button type="button" onClick={handleAddManualPanel}
-                className="flex items-center gap-2 text-xs text-[#7d7873] hover:text-[#a8a39d] transition">
-                <Plus className="size-4" />
-                Agregar pieza manual
-              </button>
-            </div>
-          </div>
-
-          {/* Desktop table (≥ md) */}
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[820px] border-collapse text-xs">
-              <thead>
-                <tr className="text-left text-[#8f8a85]">
-                  <th className="px-3 py-2 font-medium">Pieza</th>
-                  <th className="px-3 py-2 font-medium">Largo</th>
-                  <th className="px-3 py-2 font-medium">Ancho</th>
-                  <th className="px-3 py-2 font-medium">Espesor</th>
-                  <th className="px-3 py-2 font-medium">Cantidad</th>
-                  <th className="px-3 py-2 font-medium">Canto</th>
-                  <th className="px-3 py-2 font-medium">Melamina</th>
-                </tr>
-              </thead>
-              <tbody>
-                {structuralPanels.map(renderPanelRow)}
-                {drawerCollections.map((collection) => {
-                  const isOpen = openDrawerCollections[collection.index] ?? true;
-                  const sheetValue = drawerCollectionSheetValue(collection.panelIds);
-                  return (
-                    <Fragment key={`drawer-group-${collection.index}`}>
-                      <tr className="border-t border-[#2b2928] bg-[#242221]">
-                        <td colSpan={6} className="px-3 py-3">
-                          <button
-                            type="button"
-                            className="flex items-center gap-3 text-left"
-                            onClick={() =>
-                              setOpenDrawerCollections((current) => ({
-                                ...current,
-                                [collection.index]: !isOpen,
-                              }))
-                            }
-                          >
-                            <span className="flex size-7 items-center justify-center rounded-full bg-[#ffb800] text-xs font-bold text-[#17120a]">
-                              {isOpen ? "−" : "+"}
-                            </span>
-                            <span>
-                              <span className="block font-semibold text-[#e7e4df]">
-                                Cajon {collection.index}
-                              </span>
-                              <span className="text-xs text-[#8f8a85]">
-                                Coleccion de {collection.panels.length} piezas ·{" "}
-                                {collection.drawerCount} cajon
-                                {collection.drawerCount === 1 ? "" : "es"}
-                              </span>
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-3 py-3">
-                          {materialMode === "single" ? (
-                            <span className="block max-w-60 truncate text-[#a8a39d]">
-                              {selectedSheetName(primarySheetId)}
-                            </span>
-                          ) : (
-                            <select
-                              className="table-input min-w-44"
-                              value={sheetValue ?? ""}
-                              onChange={(event) =>
-                                changeDrawerCollectionSheet(
-                                  collection.panelIds,
-                                  event.target.value === "mixed" || event.target.value === ""
-                                    ? null
-                                    : Number(event.target.value),
-                                )
-                              }
-                            >
-                              <option value="">Auto</option>
-                              {sheetValue === "mixed" && <option value="mixed">Mixto</option>}
-                              {assignableSheets.map((sheet) => (
-                                <option key={sheet.odooId} value={sheet.odooId}>
-                                  {sheet.name}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        </td>
-                      </tr>
-                      {isOpen && collection.panels.map(renderPanelRow)}
-                    </Fragment>
-                  );
-                })}
-                {manualPanels.map(renderManualPanelRow)}
-                <tr className="border-t border-[#2b2928]">
-                  <td colSpan={7} className="px-3 py-2">
-                    <button type="button" onClick={handleAddManualPanel}
-                      className="flex items-center gap-2 text-xs text-[#7d7873] hover:text-[#a8a39d] transition">
-                      <Plus className="size-3.5" />
-                      Agregar pieza manual
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+          ))}
+        </div>
       </div>
 
-      <div className="rounded-lg border border-[#2b2928] bg-[#1a1918] p-4">
-        <div className="mb-4">
-          <h2 className="text-sm font-semibold text-[#e7e4df]">
-            Optimizacion
-          </h2>
-          <p className="mt-1 text-xs text-[#8f8a85]">
-            Vista de planchas, piezas ubicadas y pasos de corte.
-          </p>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid max-w-[1500px] gap-4 p-3 sm:p-5 xl:grid-cols-2 xl:gap-6">
+          {/* What is cut: melamine, sheet size, parts */}
+          <div className={cn("min-w-0 space-y-4", view !== "parts" && "hidden xl:block")}>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <SheetPicker
+                sheets={catalog}
+                value={plan.mainId}
+                onPick={(sheet) => {
+                  setMainMaterial(sheet);
+                  persist();
+                }}
+                testId="main-sheet"
+                label="Melamina del mueble"
+                disabled={!catalogLoaded}
+                className="flex min-w-0 items-center gap-3 rounded-2xl bg-[#161514] px-3.5 py-3 text-left hover:bg-[#1c1b1a]"
+              >
+                <Swatch color={mainSheet ? melamineColor(mainSheet.name) : null} dashed={!mainSheet} className="size-11 rounded-xl" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] text-[#a8a39d]">Melamina</span>
+                  <span className="block truncate text-[22px] leading-tight font-medium tracking-tight text-[#ffb800]">
+                    {mainSheet ? shortSheetName(mainSheet.name) : catalogLoading ? "Cargando…" : "Elegir"}
+                  </span>
+                  {mainSheet && (
+                    <span className="block truncate text-[12px] text-[#8f8a85]">
+                      ${(mainSheet.pricePerSheet ?? 0).toFixed(2)} la plancha
+                      {doc.materials?.main == null && " · por defecto"}
+                    </span>
+                  )}
+                </span>
+                <ChevronDown className="size-4 shrink-0 text-[#8f8a85]" />
+              </SheetPicker>
+
+              <Popover open={sizeOpen} onOpenChange={setSizeOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="sheet-size"
+                    aria-label="Medida de la plancha"
+                    className="rounded-2xl bg-[#161514] px-3.5 py-3 text-left hover:bg-[#1c1b1a]"
+                  >
+                    <span className="block text-[13px] text-[#a8a39d]">
+                      Plancha <span className="text-[#8f8a85]">(cm)</span>
+                    </span>
+                    <span className="block text-[22px] leading-tight font-medium tracking-tight whitespace-nowrap tabular-nums text-[#ffb800]">
+                      {fmt(setup.sheetL)} × {fmt(setup.sheetW)}
+                    </span>
+                    <span className="block text-[12px] text-[#8f8a85]">
+                      {SHEET_SIZES.find((s) => s.L === setup.sheetL && s.W === setup.sheetW)?.note ?? "A medida"}
+                    </span>
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="end" collisionPadding={10} className="w-64 rounded-2xl border-[#302e2c] bg-[#1c1b1a] p-1.5">
+                  {SHEET_SIZES.map((size) => {
+                    const on = size.L === setup.sheetL && size.W === setup.sheetW;
+                    return (
+                      <button
+                        key={`${size.L}x${size.W}`}
+                        type="button"
+                        aria-pressed={on}
+                        data-testid={`sheet-size-${size.L}x${size.W}`}
+                        onClick={() => {
+                          changeSetup({ sheetL: size.L, sheetW: size.W });
+                          setSizeOpen(false);
+                        }}
+                        className={cn("flex w-full items-baseline justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-[#262423]", on && "bg-[#262423]")}
+                      >
+                        <span className={cn("text-[16px] font-medium tabular-nums", on ? "text-[#ffb800]" : "text-[#f2efea]")}>
+                          {size.L} × {size.W}
+                        </span>
+                        <span className="text-[12px] text-[#8f8a85]">{size.note}</span>
+                      </button>
+                    );
+                  })}
+                </PopoverContent>
+              </Popover>
+            </div>
+
+            <PartsList
+              parts={plan.parts}
+              catalog={catalog}
+              boardCm={doc.globals.thickness / 10}
+              mainId={plan.mainId}
+              groupSheet={(group) => ({
+                id: sheetIdForGroup(doc.materials, group, plan.mainId),
+                own: doc.materials?.groups?.[group] != null,
+              })}
+              onGroupSheet={(group, sheet) => {
+                setGroupMaterial(group, sheet);
+                persist();
+              }}
+              onPartSheet={(key, role, sheet) => {
+                setPartMaterial(key, role, sheet);
+                persist();
+              }}
+              onBanding={(key, banding) => {
+                updateBandingOverride(key, banding);
+                persist();
+              }}
+              onAddManual={() => {
+                addManualPanel({
+                  label: "Pieza extra",
+                  L: 60,
+                  W: 30,
+                  thickness: Number((doc.globals.thickness / 10).toFixed(1)),
+                  qty: 1,
+                  banding: { top: false, bottom: false, left: false, right: false },
+                });
+                persist();
+              }}
+              onUpdateManual={(id, patch) => {
+                updateManualPanel(id, patch);
+                persist();
+              }}
+              onDeleteManual={(id) => {
+                deleteManualPanel(id);
+                persist();
+              }}
+              extras={extraList.map((e) => ({ ...e, loaded: !!extraDocs[e.id] }))}
+              onExtraQuantity={(id, quantity) =>
+                changeSetup({
+                  extras: extraList.map((e) => (e.id === id ? { ...e, quantity: Math.max(1, quantity) } : e)),
+                })
+              }
+              onRemoveExtra={(id) => changeSetup({ extras: extraList.filter((e) => e.id !== id) })}
+            />
+
+            {(addable.length > 0 || extraList.length > 0) && (
+              <Popover open={addOpen} onOpenChange={setAddOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="extra-add"
+                    disabled={addable.length === 0}
+                    className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[#3a3735] px-3 py-3 text-[14px] text-[#d7d2c8] hover:bg-[#161514] disabled:opacity-40"
+                  >
+                    <Plus className="size-4" />
+                    Cortar otro mueble junto con este
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="center" collisionPadding={10} className="w-[min(21rem,calc(100vw-1.25rem))] rounded-2xl border-[#302e2c] bg-[#1c1b1a] p-1.5">
+                  <div className="max-h-[min(20rem,55vh)] overflow-y-auto" data-testid="extra-list">
+                    {addable.map((project) => (
+                      <button
+                        key={project.id}
+                        type="button"
+                        data-testid="extra-option"
+                        onClick={() => {
+                          changeSetup({
+                            extras: [...extraList, { id: project.id, title: project.title, quantity: 1 }],
+                          });
+                          setAddOpen(false);
+                        }}
+                        className="block w-full truncate rounded-xl px-3 py-2 text-left text-[14px] text-[#f2efea] hover:bg-[#262423]"
+                      >
+                        {project.title}
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
+          </div>
+
+          {/* How it is cut: the saved optimization */}
+          <div className={cn("min-w-0 space-y-3", view !== "cut" && "hidden xl:block")}>
+            <div className="hidden xl:block">{actions}</div>
+            {notes}
+            {stale && (
+              <p className="rounded-2xl bg-[#241a08] px-3.5 py-2.5 text-[13px] text-[#ffb800]" data-testid="cut-stale">
+                El mueble cambió después de esta optimización. Lo de abajo es el corte anterior.
+              </p>
+            )}
+            {saved ? (
+              <CutResultView saved={saved} stale={stale} unsaved={unsaved} />
+            ) : (
+              <div className="rounded-2xl border border-dashed border-[#3a3735] px-4 py-10 text-center text-[14px] text-[#8f8a85]" data-testid="cut-empty">
+                Optimiza el corte para ver cuántas planchas lleva cada color y cómo se cortan.
+              </div>
+            )}
+          </div>
         </div>
-        <CombinedProjectsPicker
-          currentDocId={doc.id}
-          onChange={setExtraEntries}
-          className="mb-4"
-        />
-        <div className="mb-4 rounded-lg border border-[#2b2928] bg-[#0f141e] p-3 text-sm">
-          <CostBreakdown breakdown={result?.totalCost} />
-        </div>
-        <SheetLayouts panels={optimizerPanels} result={result} />
+      </div>
+
+      <div className="shrink-0 space-y-2 px-3 pt-2 pb-3 xl:hidden">
+        {view === "parts" && error && (
+          <p className="rounded-2xl bg-[#2a1512] px-3.5 py-2 text-[13px] text-[#f2a987]">{error}</p>
+        )}
+        {actions}
       </div>
     </div>
   );

@@ -13,7 +13,7 @@ import { planFootprints } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
-import { FACADE_PALETTES } from "./GridCell";
+import { useFacadePalette } from "./GridCell";
 import { MeasureTile } from "./MeasureTile";
 
 const SHAPES: { shape: PlanShape; label: string; hint: string; glyph: string }[] = [
@@ -45,13 +45,12 @@ const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString("es", { maxi
  */
 export function PlanStrip() {
   const doc = useStudioStore((s) => s.doc);
-  const colorMode = useStudioStore((s) => s.colorMode);
   const activeRun = useStudioStore((s) => s.activeRun);
   const selectRun = useStudioStore((s) => s.selectRun);
   const setPlanShape = useStudioStore((s) => s.setPlanShape);
+  const pal = useFacadePalette();
 
   if (doc.columns.length === 0) return null;
-  const pal = FACADE_PALETTES[colorMode];
   const shape = planShape(doc);
   const runs = columnRuns(doc);
   const prints = planFootprints(doc);

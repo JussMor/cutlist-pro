@@ -125,6 +125,16 @@ function panelKey(p: RawPanel): string {
   return `${p.role}|${p.width}|${p.height}|${p.thickness}`;
 }
 
+/**
+ * The cut-list part a 3D board belongs to (StudioPanel.key and role), or null
+ * for a board that is not cut (a metal bar). Boards of the same role and size
+ * are one part.
+ */
+export function partOfBox(box: Box3D): { key: string; role: PanelRoleStudio } | null {
+  const raw = rawFromBox(box);
+  return raw ? { key: panelKey(raw), role: raw.role } : null;
+}
+
 /** Rail-cut grooves machined into structural decks/sides for shelf rails. */
 function operationsForPanel(p: StudioPanel): StudioOperation[] {
   const ops: StudioOperation[] = [];

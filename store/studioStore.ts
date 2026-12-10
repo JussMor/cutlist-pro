@@ -9,6 +9,13 @@ import {
 } from "@/lib/api/client";
 import { migrateStudioDocument } from "@/lib/studio/migrate";
 import { applyStarter as applyStarterMut, type StarterKind } from "@/lib/studio/starters";
+import type { PanelRoleStudio } from "@/lib/studio/despiece";
+import {
+  setGroupMaterial as setGroupMaterialMut,
+  setMainMaterial as setMainMaterialMut,
+  setPartMaterial as setPartMaterialMut,
+  type SheetRef,
+} from "@/lib/studio/materials";
 import {
   addCell as addCellMut,
   addColumn as addColumnMut,
@@ -54,6 +61,10 @@ import {
   type StudioColumn,
   type StudioDocument,
   type StudioGlobals,
+  DEFAULT_CUT_SETUP,
+  type CutSetup,
+  type MaterialGroup,
+  type SavedOptimization,
 } from "@/lib/studio/document";
 
 export type StudioTab = "design" | "cutlist";
@@ -102,6 +113,12 @@ interface StudioState {
   updateManualPanel: (id: string, patch: Partial<Omit<ManualPanel, "id">>) => void;
   deleteManualPanel: (id: string) => void;
   updateBandingOverride: (panelKey: string, banding: { top: boolean; bottom: boolean; left: boolean; right: boolean }) => void;
+  /** Melamine of the whole piece, of one group, or of one part; null = follow again. */
+  setMainMaterial: (sheet: SheetRef | null) => void;
+  setGroupMaterial: (group: MaterialGroup, sheet: SheetRef | null) => void;
+  setPartMaterial: (key: string, role: PanelRoleStudio | null, sheet: SheetRef | null) => void;
+  setCutSetup: (patch: Partial<CutSetup>) => void;
+  setOptimization: (optimization: SavedOptimization | undefined) => void;
   toggleCellActive: (cellId: string) => void;
   /** Remove one generated board (Box3D.key), or put it back. */
   toggleRemovedBoard: (key: string) => void;
@@ -239,6 +256,23 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set((s) => ({ doc: deleteManualPanelMut(s.doc, id) })),
   updateBandingOverride: (panelKey, banding) =>
     set((s) => ({ doc: updateBandingOverrideMut(s.doc, panelKey, banding) })),
+  // A chosen melamine shows at once: the design switches to its material look.
+  setMainMaterial: (sheet) =>
+    set((s) => ({ doc: setMainMaterialMut(s.doc, sheet), colorMode: "uncolored" })),
+  setGroupMaterial: (group, sheet) =>
+    set((s) => ({ doc: setGroupMaterialMut(s.doc, group, sheet), colorMode: "uncolored" })),
+  setPartMaterial: (key, role, sheet) =>
+    set((s) => ({ doc: setPartMaterialMut(s.doc, key, role, sheet), colorMode: "uncolored" })),
+  setCutSetup: (patch) =>
+    set((s) => ({
+      doc: {
+        ...s.doc,
+        cutSetup: { ...DEFAULT_CUT_SETUP, ...(s.doc.cutSetup ?? {}), ...patch },
+        updatedAt: Date.now(),
+      },
+    })),
+  setOptimization: (optimization) =>
+    set((s) => ({ doc: { ...s.doc, optimization, updatedAt: Date.now() } })),
   toggleCellActive: (cellId) =>
     set((s) => ({ doc: toggleCellActiveMut(s.doc, cellId) })),
   toggleRemovedBoard: (key) =>
@@ -300,6 +334,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       publishedAt: record.publishedAt,
       selection: [],
       activeSpan: null, activeRun: null,
+      // A project with chosen melamine opens showing it.
+      ...(doc.materials ? { colorMode: "uncolored" as const } : {}),
     });
     setActiveStudioDocId(doc.id);
     return true;
