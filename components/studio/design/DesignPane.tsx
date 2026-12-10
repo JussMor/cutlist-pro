@@ -43,7 +43,7 @@ export function DesignPane() {
           <>
             {/* The drawing keeps part of the screen while a block is open: the
                 controls scroll, the piece stays in view. */}
-            <div className="min-h-[36%] flex-1 overflow-auto">
+            <div className="min-h-[45%] flex-1 overflow-auto">
               <FacadeGrid />
             </div>
             {!hasSelection && <PlanStrip />}
@@ -84,7 +84,7 @@ export function DesignPane() {
       {/* ── Desktop: side by side (≥ lg) ── */}
       <div className="hidden h-full lg:grid lg:grid-cols-2">
         <div className="relative flex min-h-0 flex-col">
-          <div className="min-h-[36%] flex-1 overflow-auto">
+          <div className="min-h-[45%] flex-1 overflow-auto">
             <FacadeGrid />
           </div>
           {!hasSelection && <PlanStrip />}

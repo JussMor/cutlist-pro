@@ -48,22 +48,55 @@ const LETTERS = "ABCDEFGHIJ";
 
 const UPRIGHT_PX = 4; // side panels
 const COLUMN_PAD_PX = 6; // gap between an upright and the fronts
-const MIN_SCALE = 0.9; // px per cm
+// Below this the drawing scrolls instead of shrinking: only very large pieces get there.
+const MIN_SCALE = 0.3; // px per cm
 const MAX_SCALE = 3.4;
+const SCALE_STEP = 0.05;
 const ADD_PX = 32; // the "+" above a column
 const PANE_BG = "#121110"; // the page behind the drawing (see StudioApp)
 const COLUMN_GAP_PX = 8; // gap-2 between the parts of a column
 const FOOTER_PX = 72; // letter and width under a column
 const CHIP_ROW_PX = 48; // a row of whole-piece chips and its gap
+const MIN_COLUMN_PX = 52; // a column never draws narrower than this
+const PANE_PAD_PX = 48; // p-6 around the drawing
+const SIDE_ADD_PX = 2 * (ADD_PX + 16); // the "+" at each end and its margin
+const TURN_GAP_PX = 24; // ml-6 before a column that turns a corner
+const FIT_SLACK_PX = 8; // room for rounding and a scrollbar
 
 const columnHeight = (col: StudioColumn) =>
   col.cells.reduce((sum, cell) => sum + cell.height, 0);
 
 /**
+ * Size of the drawing on screen at a given scale. It follows the layout below:
+ * the minimum width of a column, the minimum height of a block, the corner gaps,
+ * the "+" buttons, the footers and the chip rows.
+ */
+function drawingSize(columns: StudioColumn[], plinthCm: number, chipRows: number, scale: number) {
+  let w = PANE_PAD_PX + SIDE_ADD_PX + UPRIGHT_PX;
+  let tallest = 0;
+  columns.forEach((col, ci) => {
+    w += Math.max(MIN_COLUMN_PX, Math.round(col.width * scale)) + 2 * COLUMN_PAD_PX + UPRIGHT_PX;
+    if (ci > 0 && col.turn) w += TURN_GAP_PX + UPRIGHT_PX;
+    tallest = Math.max(tallest, col.cells.reduce((sum, cell) => sum + cellPx(cell.height, scale), 0));
+  });
+  const plinthPx = plinthCm > 0 ? Math.max(10, Math.round(plinthCm * scale)) : 0;
+  const h =
+    PANE_PAD_PX +
+    chipRows * CHIP_ROW_PX +
+    ADD_PX +
+    2 * COLUMN_GAP_PX +
+    tallest +
+    plinthPx +
+    FOOTER_PX;
+  return { w, h };
+}
+
+/**
  * Drawing scale (px per cm) that fits the whole piece in the pane, so a small
  * nightstand and a 3 m closet both fill the canvas instead of sitting in a corner.
+ * The largest scale whose drawing fits wins; the pane scrolls only below MIN_SCALE.
  */
-function useFitScale(columns: StudioColumn[], plinthCm: number) {
+function useFitScale(columns: StudioColumn[], plinthCm: number, chipRows: number) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [pane, setPane] = useState({ w: 0, h: 0 });
 
@@ -78,16 +111,24 @@ function useFitScale(columns: StudioColumn[], plinthCm: number) {
     return () => observer.disconnect();
   }, []);
 
-  const totalW = columns.reduce((sum, col) => sum + col.width, 0);
-  const maxH = Math.max(0, ...columns.map(columnHeight)) + plinthCm;
   let scale = 1.6;
-  if (pane.w > 0 && totalW > 0 && maxH > 0) {
-    // Room left after padding, the side "+" buttons, uprights, the footer and
-    // the two rows of whole-piece chips.
-    const availW = pane.w - 150 - columns.length * (UPRIGHT_PX + 2 * COLUMN_PAD_PX);
-    const availH = pane.h - 190 - 2 * CHIP_ROW_PX;
-    const fit = Math.min(availW / totalW, availH / maxH);
-    scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(fit * 20) / 20));
+  if (pane.w > 0 && pane.h > 0 && columns.length > 0) {
+    const availW = pane.w - FIT_SLACK_PX;
+    const availH = pane.h - FIT_SLACK_PX;
+    let fitsBoth: number | null = null;
+    let fitsHeight: number | null = null;
+    for (let s = MAX_SCALE; s >= MIN_SCALE - 1e-6; s -= SCALE_STEP) {
+      const at = Math.round(s * 100) / 100;
+      const size = drawingSize(columns, plinthCm, chipRows, at);
+      if (fitsHeight == null && size.h <= availH) fitsHeight = at;
+      if (size.w <= availW && size.h <= availH) {
+        fitsBoth = at;
+        break;
+      }
+    }
+    // A run too long for the pane scrolls sideways at the largest scale that
+    // fits the height, so its blocks stay big enough to read and tap.
+    scale = fitsBoth ?? fitsHeight ?? MIN_SCALE;
   }
   return { rootRef, scale };
 }
@@ -226,7 +267,10 @@ export function FacadeGrid() {
     return hidden;
   }, [doc, trim]);
 
-  const { rootRef, scale } = useFitScale(doc.columns, plinthCm);
+  // One row of whole-piece chips above the piece: top, frame, casing, plinth.
+  const hasChips = Boolean(top || isDoor || showTrim || plinth);
+  const chipRows = hasChips ? 1 : 0;
+  const { rootRef, scale } = useFitScale(doc.columns, plinthCm, chipRows);
   const pal = useFacadePalette();
   const selSet = new Set(selection);
   const toggleWideJoint = useStudioStore((s) => s.toggleWideJoint);
@@ -323,12 +367,14 @@ export function FacadeGrid() {
   return (
     <div
       ref={rootRef}
-      className="flex min-h-full select-none items-center justify-center p-6"
+      // w-max + min-w-full: a piece wider than the pane grows the box, so the
+      // scroll reaches its left end instead of cutting it off.
+      className="flex min-h-full w-max min-w-full select-none items-center justify-center p-6"
       onClick={clearSelection}
     >
       <div className="flex flex-col items-center gap-3">
-      {(top || isDoor || showTrim) && (
-      <div className="flex items-center gap-2" role="group" aria-label={isDoor ? "Marcos de la puerta" : "Encima y alrededor del mueble"}>
+      {hasChips && (
+      <div className="flex items-center gap-2" role="group" aria-label={isDoor ? "Marcos de la puerta" : "Tableros de todo el mueble"}>
         {top && (
         <SpanChip
           kind="top"
@@ -395,6 +441,16 @@ export function FacadeGrid() {
           onClick={() => openSpan("trim")}
         />
         )}
+        {/* The plinth is no longer offered. One already on a piece keeps its chip,
+            in this row so the drawing keeps the height a second row would take. */}
+        {plinth && (
+        <SpanChip
+          kind="plinth"
+          value={`${plinthCm} cm`}
+          open={activeSpan === "plinth"}
+          onClick={() => openSpan("plinth")}
+        />
+        )}
       </div>
       )}
       <div className="flex items-end">
@@ -441,7 +497,7 @@ export function FacadeGrid() {
 
         // Pixel offsets for spanning-front overlay
         const cellOffsets = computeCellTopOffsets(col.cells, scale);
-        const widthPx = Math.max(64, Math.round(col.width * scale));
+        const widthPx = Math.max(MIN_COLUMN_PX, Math.round(col.width * scale));
 
         // One upright per boundary, owned by the taller neighbour so it runs the
         // full height of the joint (ties go to the column on the left).
@@ -996,17 +1052,6 @@ export function FacadeGrid() {
         className="mb-[88px] ml-4"
       />
       </div>
-      {/* The plinth is no longer offered. One already on a piece keeps its chip. */}
-      {plinth && (
-      <div className="flex items-center gap-2" role="group" aria-label="Debajo del mueble">
-        <SpanChip
-          kind="plinth"
-          value={`${plinthCm} cm`}
-          open={activeSpan === "plinth"}
-          onClick={() => openSpan("plinth")}
-        />
-      </div>
-      )}
       </div>
     </div>
   );

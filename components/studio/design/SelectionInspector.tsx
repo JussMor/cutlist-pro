@@ -454,7 +454,7 @@ export function SelectionInspector() {
         </div>
       )}
 
-    <div className="max-h-[32vh] overflow-y-auto rounded-2xl bg-[#161514] p-4">
+    <div className="rounded-2xl bg-[#161514] p-4">
       <div className="mb-3 text-xs font-semibold text-[#e7e4df]">
         {selection.length} selected
       </div>
