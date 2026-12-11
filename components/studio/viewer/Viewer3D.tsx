@@ -171,7 +171,9 @@ export function Viewer3D() {
                 : join == null
                   ? "Toca otra tabla para unirla con esta."
                   : join.ok
-                    ? `Unidas miden ${join.sizeCm[0]} × ${join.sizeCm[1]} cm.`
+                    ? `Unidas miden ${join.sizeCm[0]} × ${join.sizeCm[1]} cm.${
+                        join.grows ? ` La más angosta crece de ${join.grows.fromCm} a ${join.grows.toCm} cm.` : ""
+                      }`
                     : join.reason}
             </p>
             {joinedPick && (

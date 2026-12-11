@@ -1091,14 +1091,16 @@ const JOIN_KIND: Partial<Record<BoxRole, string>> = {
 };
 
 export type BoardJoin =
-  | { ok: true; box: Box3D; sizeCm: [number, number] }
+  /** grows: the narrower board widens to the joined width (cm, from → to). */
+  | { ok: true; box: Box3D; sizeCm: [number, number]; grows?: { fromCm: number; toCm: number } }
   | { ok: false; reason: string };
 
 /**
  * Can these two boards be one? They must be the same kind and thickness, lie
- * in the same plane, meet end to end (touching, or with one board between
- * them) and match along the other side; and the board they make must fit
- * the sheet.
+ * in the same plane, follow each other end to end (touching, or with up to two
+ * boards between them: two boxes side by side) and overlap along the other
+ * side; and the board they make must fit the sheet. They need not be as wide:
+ * the joined board takes the wider one's width.
  */
 function joinTwo(doc: StudioDocument, boxes: Box3D[], a: string, b: string): BoardJoin {
   const A = boxes.find((x) => x.key === a);
@@ -1118,18 +1120,28 @@ function joinTwo(doc: StudioDocument, boxes: Box3D[], a: string, b: string): Boa
   if (Math.abs(A.pos[thin] - B.pos[thin]) > E) return { ok: false, reason: "No están en el mismo plano." };
   const t = mm(doc.globals.thickness);
   const [p, q] = [0, 1, 2].filter((k) => k !== thin);
-  const meets = (along: number, other: number) => {
-    const gap = Math.max(lo(B, along) - hi(A, along), lo(A, along) - hi(B, along));
-    const sameOther = Math.abs(lo(A, other) - lo(B, other)) < 0.0011 && Math.abs(hi(A, other) - hi(B, other)) < 0.0011;
-    return gap >= -E && gap <= t + 0.0015 && sameOther;
-  };
-  if (!meets(p, q) && !meets(q, p)) return { ok: false, reason: "No se tocan de punta a punta, o no tienen el mismo ancho." };
+  const gapOf = (k: number) => Math.max(lo(B, k) - hi(A, k), lo(A, k) - hi(B, k));
+  const overlapOf = (k: number) => Math.min(hi(A, k), hi(B, k)) - Math.max(lo(A, k), lo(B, k));
+  const meets = (along: number, other: number) =>
+    gapOf(along) >= -E && gapOf(along) <= 2 * t + 0.0015 && overlapOf(other) > E;
+  const along = meets(p, q) ? p : meets(q, p) ? q : null;
+  if (along == null) {
+    const gap = Math.max(gapOf(p), gapOf(q));
+    if (overlapOf(p) <= E && overlapOf(q) <= E) return { ok: false, reason: "No están alineadas: una no sigue a la otra." };
+    return {
+      ok: false,
+      reason: `Hay ${Math.round(gap * 1000) / 10} cm entre ellas: se unen pegadas o con hasta dos tablas en medio.`,
+    };
+  }
+  const across = along === p ? q : p;
   const min = [0, 1, 2].map((k) => Math.min(lo(A, k), lo(B, k)));
   const max = [0, 1, 2].map((k) => Math.max(hi(A, k), hi(B, k)));
   const size = [0, 1, 2].map((k) => max[k] - min[k]) as [number, number, number];
   const [SL, SW] = sheetOf(doc);
   const [l, w] = [...size].sort((x, y) => y - x);
   const r1 = (v: number) => Math.round(v * 1000) / 10;
+  const narrow = Math.min(A.size[across], B.size[across]);
+  const grows = size[across] - narrow > 0.0011 ? { fromCm: r1(narrow), toCm: r1(size[across]) } : undefined;
   if (!((l <= SL + 1e-6 && w <= SW + 1e-6) || (l <= SW + 1e-6 && w <= SL + 1e-6))) {
     return { ok: false, reason: `Unidas medirían ${r1(l)} × ${r1(w)} cm y no caben en la plancha de ${r1(SL)} × ${r1(SW)}.` };
   }
@@ -1141,7 +1153,7 @@ function joinTwo(doc: StudioDocument, boxes: Box3D[], a: string, b: string): Boa
     size,
     meta: { ...A.meta, merged: undefined },
   };
-  return { ok: true, box, sizeCm: [r1(l), r1(w)] };
+  return { ok: true, box, sizeCm: [r1(l), r1(w)], ...(grows ? { grows } : {}) };
 }
 
 /**

@@ -222,3 +222,45 @@ test("a joined board can be joined again, and separating it undoes both", () => 
   assert.deepEqual(boardsInsideEachOther(boxes), []);
   assert.equal(separateBoards(abc, joinedBoardKey(floor(0), floor(1))).globals.joinedBoards, undefined);
 });
+
+test("two boxes side by side: their tops join over the two sides between them", () => {
+  // Wall cabinets of their own depth (35 cm): each block is a box with two sides.
+  const doc: StudioDocument = {
+    ...two(60, 70),
+    columns: ["A", "B"].map((id) => ({ id, width: 60, cells: [{ id: `${id}1`, height: 70, interior: "shelf" as const, shelfCount: 1, front: "none" as const, depth: 35 }] })),
+  };
+  const top = (col: number) => keyOf(doc, (b) => b.role === "deck" && b.meta?.column === col && b.pos[1] > 0.6);
+  const preview = previewBoardJoin(doc, top(0), top(1));
+  assert.ok(preview.ok, !preview.ok ? preview.reason : "");
+  const boxes = buildAssembly(joinBoards(doc, top(0), top(1)));
+  assert.deepEqual(boardsInsideEachOther(boxes), []);
+  const joined = boxes.find((b) => b.key === joinedBoardKey(top(0), top(1)));
+  assert.ok(joined && cm(joined.size[0]) > 114, "one top over both boxes and the sides between them");
+  // The two sides in the middle now stop under the joined top.
+  const inner = boxes.filter((b) => b.role === "side" && b.pos[0] > 0.55 && b.pos[0] < 0.65);
+  assert.equal(inner.length, 2);
+  for (const s of inner) assert.ok(s.pos[1] + s.size[1] / 2 <= joined.pos[1] - joined.size[1] / 2 + 1e-6);
+});
+
+test("boards of different widths join: the narrower one grows to the wider one's width", () => {
+  const doc: StudioDocument = {
+    ...two(60, 70),
+    columns: [
+      { id: "A", width: 60, cells: [{ id: "A1", height: 70, interior: "shelf" as const, shelfCount: 1, front: "none" as const }] },
+      { id: "B", width: 60, cells: [{ id: "B1", height: 70, interior: "shelf" as const, shelfCount: 1, front: "none" as const, depth: 35 }] },
+    ],
+  };
+  const floor = (col: number) => keyOf(doc, (b) => b.role === "deck" && b.meta?.column === col && b.pos[1] < 0.01);
+  const preview = previewBoardJoin(doc, floor(0), floor(1));
+  assert.ok(preview.ok, !preview.ok ? preview.reason : "");
+  assert.deepEqual(preview.ok && preview.grows, { fromCm: 35, toCm: 60 });
+  assert.deepEqual(boardsInsideEachOther(buildAssembly(joinBoards(doc, floor(0), floor(1)))), []);
+});
+
+test("boards too far apart say how far", () => {
+  const doc: StudioDocument = { ...two(50), columns: ["A", "B", "C"].map((id) => ({ id, width: 50, cells: [{ id: `${id}1`, height: 80, interior: "shelf" as const, front: "none" as const }] })) };
+  const floor = (i: number) => keyOf(doc, (b) => b.role === "deck" && b.meta?.column === i && b.pos[1] < 0.01);
+  const far = previewBoardJoin(doc, floor(0), floor(2));
+  assert.equal(far.ok, false);
+  assert.match(!far.ok ? far.reason : "", /^Hay 51\.5 cm entre ellas/);
+});
