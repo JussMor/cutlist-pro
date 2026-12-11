@@ -13,6 +13,7 @@ import { PHOTO_GUIDE } from "@/lib/mcp/guide";
 import { gptOpenApi, GPT_ROUTES, matchGptRoute } from "@/lib/mcp/openapi";
 import { handleRpc, TOOLS, type Backend } from "@/lib/mcp/server";
 import { documentToSpec, specToDocument, summarizeDocument, validateSpec, type DesignSpec } from "@/lib/mcp/spec";
+import { computeDespiece } from "@/lib/studio/despiece";
 import type { StudioDocument } from "@/lib/studio/document";
 
 const SHEETS: StockSheet[] = [
@@ -245,4 +246,68 @@ test("the Claude skill and the ChatGPT instructions carry the same guide as the 
     const text = readFileSync(file, "utf8");
     assert.ok(text.includes(PHOTO_GUIDE.trim()), `${file} must contain lib/mcp/guide.ts verbatim (run: npm run mcp:guides)`);
   }
+});
+
+test("a kitchen round-trips: countertop, kick board, wall cabinets' depth, part thickness and joins", () => {
+  const spec: DesignSpec = {
+    depth_cm: 58,
+    thickness_mm: 18,
+    top: { thickness_mm: 38, overhang_mm: 20, on_block: 0 },
+    plinth_cm: 10,
+    part_thickness: { drawer_bottom_mm: 4, back_mm: 6 },
+    columns: [
+      {
+        width_cm: 60,
+        join_next: "parts",
+        blocks: [
+          { height_cm: 80, inside: "drawers", drawers: 2 },
+          { height_cm: 60, inside: "gap" },
+          { height_cm: 70, inside: "shelves", shelves: 1, door: "left", depth_cm: 35 },
+        ],
+      },
+      {
+        width_cm: 60,
+        blocks: [
+          { height_cm: 80, inside: "shelves", shelves: 1, door: "left" },
+          { height_cm: 60, inside: "gap" },
+          { height_cm: 70, inside: "shelves", shelves: 1, door: "left", depth_cm: 35 },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(validateSpec(spec), []);
+  const { doc, warnings } = specToDocument("Cocina", spec, []);
+  assert.deepEqual(warnings, []);
+  assert.equal(doc.spans?.find((s) => s.kind === "top")?.onCellId, doc.columns[0].cells[0].id);
+  assert.equal(doc.columns[1].cells[2].depth, 35);
+  assert.deepEqual(doc.globals.partThickness, { drawerBottom: 4, back: 6 });
+  assert.deepEqual(doc.globals.openJoints, [`${doc.columns[0].id}:${doc.columns[1].id}`]);
+
+  const back = documentToSpec(doc);
+  assert.deepEqual(back.notes, []);
+  assert.deepEqual(back.spec, spec);
+  // Sent back unchanged, it builds the same pieces.
+  const again = specToDocument("Cocina", back.spec, []).doc;
+  const cut = (d: typeof doc) => computeDespiece(d).panels.map((p) => `${p.role} ${p.width}x${p.height}x${p.thickness} q${p.qty}`).sort();
+  assert.deepEqual(cut(again), cut(doc));
+});
+
+test("the new parts of a spec are checked too", () => {
+  const errors = validateSpec({
+    top: { thickness_mm: 5, on_block: 3 },
+    plinth_cm: 50,
+    part_thickness: { drawer_bottom_mm: 1, lid_mm: 4 },
+    columns: [
+      { width_cm: 60, join_next: "parts", blocks: [{ height_cm: 80, inside: "shelves", depth_cm: 90 }] },
+    ],
+  });
+  assert.deepEqual(errors, [
+    "top.thickness_mm must be 9–60",
+    "top.on_block must be the index of a block of the first column (0 = bottom)",
+    "plinth_cm must be 3–30",
+    "part_thickness.drawer_bottom_mm must be 2–40",
+    "part_thickness.lid_mm is not a kind of part",
+    "columns[0].join_next: there is no next column",
+    "columns[0].blocks[0].depth_cm must be 10–60 (no deeper than the piece)",
+  ]);
 });

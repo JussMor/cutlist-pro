@@ -64,6 +64,12 @@ const BLOCK_SCHEMA = {
       properties: { cols: { type: "integer", minimum: 1, maximum: 6 }, rows: { type: "integer", minimum: 1, maximum: 6 } },
       description: "Equal grid inside the block: cubbies (inside empty) or one drawer per part (inside drawers).",
     },
+    depth_cm: {
+      type: "number",
+      minimum: 10,
+      maximum: 120,
+      description: "The block's own depth, shallower than the piece (wall cabinets of 35 cm). Flush with the back.",
+    },
   },
 } as const;
 
@@ -77,6 +83,30 @@ export const SPEC_SCHEMA = {
       type: "boolean",
       description: "Default true: the piece is fixed to the wall behind it. false only for a piece that stands free of any wall.",
     },
+    top: {
+      type: "object",
+      description: "A board laid over the columns: a countertop, or the top of a piece.",
+      properties: {
+        thickness_mm: { type: "number", minimum: 9, maximum: 60, description: "Default: the piece's thickness." },
+        overhang_mm: { type: "number", minimum: 0, maximum: 100, description: "Past the front and the free ends." },
+        on_block: {
+          type: "integer",
+          minimum: 0,
+          description: "Index of the block of the first column it sits on (0 = bottom): a kitchen worktop on the base cabinets, with wall cabinets above. Missing = on top of the piece.",
+        },
+      },
+    },
+    plinth_cm: { type: "number", minimum: 3, maximum: 30, description: "Kick board (toe kick) under the piece, cm high." },
+    part_thickness: {
+      type: "object",
+      description: "Thickness (mm) of a kind of part when it is not the piece's own. Match the sheet it is cut from.",
+      properties: {
+        back_mm: { type: "number", minimum: 2, maximum: 40 },
+        front_mm: { type: "number", minimum: 2, maximum: 40 },
+        drawer_box_mm: { type: "number", minimum: 2, maximum: 40 },
+        drawer_bottom_mm: { type: "number", minimum: 2, maximum: 40 },
+      },
+    },
     columns: {
       type: "array",
       minItems: 1,
@@ -88,6 +118,11 @@ export const SPEC_SCHEMA = {
         properties: {
           width_cm: { type: "number", minimum: 10, maximum: 300 },
           corner_before: { type: "boolean", description: "The piece turns 90° just before this column (L or U)." },
+          join_next: {
+            type: "string",
+            enum: ["parts", "with_gaps"],
+            description: "Join with the next column into one body (shared floor, ceiling and back). parts = each stretch between gaps on its own; with_gaps = one body over the gaps too. Refused when a shared board would not fit one sheet.",
+          },
           blocks: { type: "array", minItems: 1, maxItems: 12, description: "Bottom to top.", items: BLOCK_SCHEMA },
         },
       },

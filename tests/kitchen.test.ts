@@ -25,6 +25,7 @@ import {
   type StudioDocument,
 } from "@/lib/studio/document";
 import { assemblyBounds, blockLeafWidths, buildAssembly, expandAssembly, planAssembly, type Box3D } from "@/lib/studio/geometry";
+import { documentToSpec, specToDocument } from "@/lib/mcp/spec";
 import { applyStarter as applyStarterDefault, deskStarter, kitchenStarter, type StarterKind } from "@/lib/studio/starters";
 
 // These tests measure the rules at 18 mm boards; the starters default to 15 mm.
@@ -159,6 +160,12 @@ test("U kitchen of the photo, built with the same steps as in the editor", () =>
   assert.ok(cut.some((p) => /^fixed-panel 60x.*x3\.8 /.test(p)), "countertop boards, 58 + 2 cm deep");
   assert.ok(cut.some((p) => p.startsWith("horizontal-deck 35x65.3x1.8")), "corner upper: 23 cm wider than its 45 cm column");
   assert.ok(cut.length > 20);
+
+  // Read by an assistant and sent back unchanged, it is the same kitchen.
+  const { spec, notes } = documentToSpec(doc);
+  const again = specToDocument(doc.title, spec, []).doc;
+  const rows = (d: StudioDocument) => computeDespiece(d).panels.map((p) => `${p.role} ${p.width}x${p.height}x${p.thickness} q${p.qty}`).sort();
+  assert.deepEqual(rows(again), rows(doc), `notes: ${notes.join("; ")}`);
 });
 
 test("corner module too thin to open gets a filler strip; an open front stays open", () => {

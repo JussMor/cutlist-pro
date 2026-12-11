@@ -66,6 +66,14 @@ TV wall, desk) into a CutList Pro project, then give the user its link.
 - split: {cols, rows} divides a block into equal parts: open cubbies
   (inside "empty") or a grid of drawers (inside "drawers", one per part).
   Use it for two drawer stacks under one wide column.
+- depth_cm on a block: its own, shallower depth (kitchen wall cabinets 35).
+- Boards over the whole piece: top (a countertop: thickness_mm, overhang_mm,
+  on_block = the block of the first column it sits on, 0 for kitchen bases)
+  and plinth_cm (the kick board under the base cabinets, usually 10).
+- part_thickness: when backs, fronts, drawer boxes or drawer bottoms are not
+  the piece's thickness (drawer_bottom_mm 4 for a 4 mm sheet). Match the
+  thickness of the sheet chosen for them.
+- join_next on a column joins it with the next one into one body.
 - Things the app does not model (lights, mirror glass, handles, appliances):
   leave an "empty" block for their space and tell the user.
 

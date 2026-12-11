@@ -20,15 +20,20 @@ import {
   MAX_MODULE_HEIGHT_CM,
   normalizeStudioTitle,
   setBlockDoors,
+  setJointGaps,
   setSubGrid,
+  toggleOpenJoint,
   totalWidthCm,
   WIDE_FRONT_MAX_DOORS,
   type CellFront,
   type CellInterior,
   type MaterialGroup,
+  type PartThickness,
+  type StudioSpan,
   type StudioCell,
   type StudioDocument,
 } from "../studio/document";
+import { canJoin } from "../studio/joins";
 import { groupOfRole, setGroupMaterial, setMainMaterial, type SheetRef } from "../studio/materials";
 
 // ── Spec ─────────────────────────────────────────────────────────────────────
@@ -50,6 +55,8 @@ export interface SpecBlock {
   doors?: number;
   /** Split the block into a grid of equal parts: 2 × 3 drawers, a cubby wall. */
   split?: { cols: number; rows: number };
+  /** The block's own depth (cm), shallower than the piece: wall cabinets of 35 cm. Flush with the back. */
+  depth_cm?: number;
 }
 
 export interface SpecColumn {
@@ -58,6 +65,12 @@ export interface SpecColumn {
   corner_before?: boolean;
   /** Bottom to top. */
   blocks: SpecBlock[];
+  /**
+   * Join this column with the next one into one body (floor, ceiling and back
+   * shared). "parts": each stretch between gaps on its own; "with_gaps": one
+   * body over the gaps too.
+   */
+  join_next?: "parts" | "with_gaps";
 }
 
 export interface SpecMaterials {
@@ -67,10 +80,31 @@ export interface SpecMaterials {
   backs?: number;
 }
 
+/** A board laid over the columns: a countertop or the top of a piece. */
+export interface SpecTop {
+  thickness_mm?: number;
+  /** Past the front and the free ends (mm). */
+  overhang_mm?: number;
+  /** The block of the first column it sits on (0 = the bottom one): a worktop with cabinets above it. Missing = on top of the piece. */
+  on_block?: number;
+}
+
+/** Thickness (mm) of a kind of part when it is not the piece's own. */
+export interface SpecPartThickness {
+  back_mm?: number;
+  front_mm?: number;
+  drawer_box_mm?: number;
+  drawer_bottom_mm?: number;
+}
+
 export interface DesignSpec {
   depth_cm?: number;
   thickness_mm?: number;
   wall_mounted?: boolean;
+  top?: SpecTop;
+  /** Kick board under the piece (toe kick), cm high. */
+  plinth_cm?: number;
+  part_thickness?: SpecPartThickness;
   /** Left to right as seen from the front. */
   columns: SpecColumn[];
   /** Catalog sheet ids from list_materials. */
@@ -88,6 +122,10 @@ export const SPEC_LIMITS = {
   drawers: [1, 8],
   doors: [1, WIDE_FRONT_MAX_DOORS],
   split: [1, 6],
+  topMm: [9, 60],
+  overhangMm: [0, 100],
+  plinthCm: [3, 30],
+  partMm: [2, 40],
 } as const;
 
 const INSIDE: Record<SpecInside, CellInterior> = {
@@ -122,6 +160,35 @@ export function validateSpec(spec: unknown): string[] {
   if (s.thickness_mm != null && (!isNum(s.thickness_mm) || !inRange(s.thickness_mm, SPEC_LIMITS.thicknessMm))) {
     errors.push(`thickness_mm must be ${SPEC_LIMITS.thicknessMm[0]}–${SPEC_LIMITS.thicknessMm[1]}`);
   }
+  if (s.top != null) {
+    if (typeof s.top !== "object") errors.push("top must be an object");
+    else {
+      if (s.top.thickness_mm != null && (!isNum(s.top.thickness_mm) || !inRange(s.top.thickness_mm, SPEC_LIMITS.topMm))) {
+        errors.push(`top.thickness_mm must be ${SPEC_LIMITS.topMm[0]}–${SPEC_LIMITS.topMm[1]}`);
+      }
+      if (s.top.overhang_mm != null && (!isNum(s.top.overhang_mm) || !inRange(s.top.overhang_mm, SPEC_LIMITS.overhangMm))) {
+        errors.push(`top.overhang_mm must be ${SPEC_LIMITS.overhangMm[0]}–${SPEC_LIMITS.overhangMm[1]}`);
+      }
+      const first = Array.isArray(s.columns) ? s.columns[0] : undefined;
+      if (s.top.on_block != null && (!Number.isInteger(s.top.on_block) || s.top.on_block < 0 || !first || s.top.on_block >= first.blocks.length)) {
+        errors.push("top.on_block must be the index of a block of the first column (0 = bottom)");
+      }
+    }
+  }
+  if (s.plinth_cm != null && (!isNum(s.plinth_cm) || !inRange(s.plinth_cm, SPEC_LIMITS.plinthCm))) {
+    errors.push(`plinth_cm must be ${SPEC_LIMITS.plinthCm[0]}–${SPEC_LIMITS.plinthCm[1]}`);
+  }
+  if (s.part_thickness != null) {
+    if (typeof s.part_thickness !== "object") errors.push("part_thickness must be an object");
+    else {
+      for (const [key, v] of Object.entries(s.part_thickness)) {
+        if (!["back_mm", "front_mm", "drawer_box_mm", "drawer_bottom_mm"].includes(key)) errors.push(`part_thickness.${key} is not a kind of part`);
+        else if (v != null && (!isNum(v) || !inRange(v, SPEC_LIMITS.partMm))) {
+          errors.push(`part_thickness.${key} must be ${SPEC_LIMITS.partMm[0]}–${SPEC_LIMITS.partMm[1]}`);
+        }
+      }
+    }
+  }
   if (!Array.isArray(s.columns) || s.columns.length === 0) {
     errors.push("columns must list at least one column");
     return errors;
@@ -145,6 +212,11 @@ export function validateSpec(spec: unknown): string[] {
     if (col.blocks.length > SPEC_LIMITS.blocksPerColumn) {
       errors.push(`${at} has more than ${SPEC_LIMITS.blocksPerColumn} blocks`);
     }
+    if (col.join_next != null) {
+      if (col.join_next !== "parts" && col.join_next !== "with_gaps") errors.push(`${at}.join_next must be "parts" or "with_gaps"`);
+      else if (ci === s.columns.length - 1) errors.push(`${at}.join_next: there is no next column`);
+      else if (s.columns[ci + 1]?.corner_before) errors.push(`${at}.join_next: columns are not joined across a corner`);
+    }
     col.blocks.forEach((b, bi) => {
       const bat = `${at}.blocks[${bi}]`;
       if (!b || typeof b !== "object") {
@@ -156,6 +228,9 @@ export function validateSpec(spec: unknown): string[] {
       }
       if (!(b.inside in INSIDE)) errors.push(`${bat}.inside must be one of ${Object.keys(INSIDE).join(", ")}`);
       if (b.door != null && !DOORS.includes(b.door)) errors.push(`${bat}.door must be one of ${DOORS.join(", ")}`);
+      if (b.depth_cm != null && (!isNum(b.depth_cm) || b.depth_cm < SPEC_LIMITS.depthCm[0] || b.depth_cm > (s.depth_cm ?? 60))) {
+        errors.push(`${bat}.depth_cm must be ${SPEC_LIMITS.depthCm[0]}–${s.depth_cm ?? 60} (no deeper than the piece)`);
+      }
       if (b.inside === "drawers" && b.door != null && b.door !== "none") {
         errors.push(`${bat}: drawers are their own fronts; leave door out of a drawer block`);
       }
@@ -250,6 +325,7 @@ export function specToDocument(
         height: b.height_cm,
       };
       if (b.inside === "gap") cell.active = false;
+      if (b.depth_cm != null && b.inside !== "gap" && b.depth_cm < (spec.depth_cm ?? 60)) cell.depth = b.depth_cm;
       if (b.inside === "shelves") cell.shelfCount = b.shelves ?? 1;
       if (b.inside === "drawers") cell.drawerCount = split ? 1 : (b.drawers ?? 2);
       if (split) splits.push({ cellId: cell.id, cols: split.cols, rows: split.rows });
@@ -266,6 +342,45 @@ export function specToDocument(
     if (next === doc) warnings.push(`${d.at}: this block cannot take ${d.doors} doors; it keeps one door`);
     doc = next;
   }
+
+  // Boards over the columns: a countertop (on a block, or on top) and a kick board.
+  const spans: StudioSpan[] = [];
+  if (spec.top) {
+    const on = spec.top.on_block != null ? doc.columns[0]?.cells[spec.top.on_block]?.id : undefined;
+    spans.push({
+      id: genId("span"),
+      kind: "top",
+      ...(spec.top.thickness_mm != null ? { thickness: spec.top.thickness_mm } : {}),
+      ...(spec.top.overhang_mm != null ? { overhang: spec.top.overhang_mm } : {}),
+      ...(on ? { onCellId: on } : {}),
+    });
+  }
+  if (spec.plinth_cm != null) spans.push({ id: genId("span"), kind: "plinth", height: spec.plinth_cm });
+  if (spans.length > 0) doc = { ...doc, spans };
+
+  const pt = spec.part_thickness;
+  if (pt) {
+    const partThickness: PartThickness = {
+      ...(pt.back_mm != null ? { back: pt.back_mm } : {}),
+      ...(pt.front_mm != null ? { front: pt.front_mm } : {}),
+      ...(pt.drawer_box_mm != null ? { drawerBox: pt.drawer_box_mm } : {}),
+      ...(pt.drawer_bottom_mm != null ? { drawerBottom: pt.drawer_bottom_mm } : {}),
+    };
+    if (Object.keys(partThickness).length > 0) doc = { ...doc, globals: { ...doc.globals, partThickness } };
+  }
+
+  // Joined columns: only where every shared board fits the sheet.
+  spec.columns.forEach((col, ci) => {
+    const left = doc.columns[ci];
+    const right = doc.columns[ci + 1];
+    if (!col.join_next || !left || !right) return;
+    if (!canJoin(doc, "group", left.id, right.id)) {
+      warnings.push(`columns[${ci}].join_next: the joined boards would not fit one sheet; the columns stay apart`);
+      return;
+    }
+    doc = toggleOpenJoint(doc, left.id, right.id);
+    if (col.join_next === "with_gaps") doc = setJointGaps(doc, left.id, right.id, true);
+  });
 
   const byId = new Map(sheets.map((s) => [s.odooId, s]));
   const m = spec.materials ?? {};
@@ -289,11 +404,53 @@ export function documentToSpec(doc: StudioDocument): { spec: DesignSpec; notes: 
     if (f.cells.length === 1) doorsOf.set(f.cells[0], f.doors);
     else notes.push(`doors shared across ${f.cells.length} columns are not part of the spec and are dropped on update`);
   }
-  if ((doc.spans ?? []).length > 0) notes.push("tops, plinths and casings are not part of the spec and are dropped on update");
+  for (const span of doc.spans ?? []) {
+    if (span.kind === "trim") notes.push("casings (door trims) are not part of the spec and are dropped on update");
+    else if (span.fromColumnId || span.toColumnId) notes.push(`a ${span.kind === "top" ? "top" : "plinth"} over only some columns becomes one over the whole piece on update`);
+  }
+  if ((doc.globals.mergedDecks ?? []).length > 0) notes.push("floors joined on their own are not part of the spec and are dropped on update");
+
+  const joinOf = (ci: number): SpecColumn["join_next"] | undefined => {
+    const right = doc.columns[ci + 1];
+    if (!right) return undefined;
+    const key = `${doc.columns[ci].id}:${right.id}`;
+    if (!(doc.globals.openJoints ?? []).includes(key)) return undefined;
+    return doc.globals.jointGaps?.[key] === false ? "parts" : "with_gaps";
+  };
+  const top = (doc.spans ?? []).find((s) => s.kind === "top");
+  const plinth = (doc.spans ?? []).find((s) => s.kind === "plinth");
+  // The block of the first column a countertop sits on: the one ending at its height.
+  const onBlock = (() => {
+    if (!top?.onCellId) return undefined;
+    let level: number | undefined;
+    for (const col of doc.columns) {
+      let y = 0;
+      for (const cell of col.cells) {
+        y += cell.height;
+        if (cell.id === top.onCellId) level = y;
+      }
+    }
+    let y = 0;
+    const first = doc.columns[0]?.cells ?? [];
+    for (let i = 0; i < first.length; i++) {
+      y += first[i].height;
+      if (level != null && Math.abs(y - level) < 0.05) return i;
+    }
+    notes.push("the countertop's height does not match a block of the first column; it goes on top of the piece on update");
+    return undefined;
+  })();
+  const pt = doc.globals.partThickness ?? {};
+  const partThickness: SpecPartThickness = {
+    ...(pt.back != null ? { back_mm: pt.back } : {}),
+    ...(pt.front != null ? { front_mm: pt.front } : {}),
+    ...(pt.drawerBox != null ? { drawer_box_mm: pt.drawerBox } : {}),
+    ...(pt.drawerBottom != null ? { drawer_bottom_mm: pt.drawerBottom } : {}),
+  };
 
   const columns: SpecColumn[] = doc.columns.map((col, ci) => ({
     width_cm: col.width,
     ...(ci > 0 && col.turn ? { corner_before: true } : {}),
+    ...(joinOf(ci) ? { join_next: joinOf(ci) } : {}),
     blocks: col.cells.map((cell) => {
       if (cell.active === false) return { height_cm: cell.height, inside: "gap" as const };
       const inside = INSIDE_BACK[cellInterior(cell)] ?? "empty";
@@ -306,6 +463,7 @@ export function documentToSpec(doc: StudioDocument): { spec: DesignSpec; notes: 
       if (split) b.split = { cols: split.cols, rows: split.rows };
       const doors = doorsOf.get(cell.id);
       if (doors && doors > 1) b.doors = doors;
+      if (cell.depth != null && cell.depth < doc.globals.depth) b.depth_cm = cell.depth;
       return b;
     }),
   }));
@@ -321,6 +479,17 @@ export function documentToSpec(doc: StudioDocument): { spec: DesignSpec; notes: 
       depth_cm: doc.globals.depth,
       thickness_mm: doc.globals.thickness,
       ...(doc.globals.wallMounted === false ? { wall_mounted: false } : {}),
+      ...(top
+        ? {
+            top: {
+              ...(top.thickness != null ? { thickness_mm: top.thickness } : {}),
+              ...(top.overhang != null ? { overhang_mm: top.overhang } : {}),
+              ...(onBlock != null ? { on_block: onBlock } : {}),
+            },
+          }
+        : {}),
+      ...(plinth ? { plinth_cm: plinth.height ?? 10 } : {}),
+      ...(Object.keys(partThickness).length > 0 ? { part_thickness: partThickness } : {}),
       columns,
       ...(Object.keys(materials).length > 0 ? { materials } : {}),
     },
