@@ -288,3 +288,49 @@ export function unplacedParts(
     .filter((p) => (placed[p.id] ?? 0) < p.qty)
     .map((p) => ({ id: p.id, label: p.label, L: p.L, W: p.W, missing: p.qty - (placed[p.id] ?? 0) }));
 }
+
+/** Board thickness written in a sheet's name ("... 15mm", "MDF 4 mm"), in mm; null when it does not say. */
+export function sheetThicknessMm(name: string): number | null {
+  const m = /(\d+(?:[.,]\d+)?)\s*mm\b/i.exec(name);
+  return m ? Number(m[1].replace(",", ".")) : null;
+}
+
+export interface ThicknessMismatch {
+  sheetId: number;
+  sheetName: string;
+  sheetMm: number;
+  /** Parts drawn at another thickness than the sheet they are cut from. */
+  parts: { id: string; label: string; badge: string; mm: number; qty: number }[];
+}
+
+/**
+ * Parts whose thickness is not the thickness of their sheet: a 4 mm drawer
+ * bottom on a 15 mm board, an 18 mm piece on a 15 mm board. Only sheets that
+ * state their thickness in the name are checked.
+ */
+export function thicknessMismatches(plan: Pick<CutPlan, "parts">, catalog: StockSheet[]): ThicknessMismatch[] {
+  const bySheet = new Map<number, ThicknessMismatch>();
+  for (const part of plan.parts) {
+    if (part.sheetId == null) continue;
+    const sheet = catalog.find((s) => s.odooId === part.sheetId);
+    const sheetMm = sheet ? sheetThicknessMm(sheet.name) : null;
+    if (!sheet || sheetMm == null) continue;
+    const mm = Math.round(part.thickness * 100) / 10;
+    if (Math.abs(mm - sheetMm) < 0.5) continue;
+    const entry = bySheet.get(sheet.odooId) ?? { sheetId: sheet.odooId, sheetName: sheet.name, sheetMm, parts: [] };
+    entry.parts.push({ id: part.id, label: part.label, badge: part.badge, mm, qty: part.qty });
+    bySheet.set(sheet.odooId, entry);
+  }
+  return Array.from(bySheet.values());
+}
+
+/** Sheets an optimization uses beyond what the catalog has in stock. */
+export function stockShortfalls(
+  result: CutResult,
+  catalog: StockSheet[],
+): { sheetId: number; name: string; needed: number; inStock: number }[] {
+  return sheetsByMaterial(result).flatMap(({ sheet, count }) => {
+    const inStock = catalog.find((s) => s.odooId === sheet.odooId)?.qty;
+    return inStock != null && count > inStock ? [{ sheetId: sheet.odooId, name: sheet.name, needed: count, inStock }] : [];
+  });
+}

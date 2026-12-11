@@ -127,11 +127,11 @@
         "qty": 1
       },
       {
-        "key": "horizontal-deck|43|58.5|1.5",
+        "key": "horizontal-deck|42.5|58.5|1.5",
         "badge": "H2",
         "role": "horizontal-deck",
         "orientation": "horizontal-xz",
-        "width": 43,
+        "width": 42.5,
         "height": 58.5,
         "thickness": 1.5,
         "qty": 1
@@ -227,7 +227,7 @@
         "face": "front",
         "depth": 0.5,
         "width": 2.1,
-        "length": 42.96,
+        "length": 42.46,
         "through": false,
         "qty": 1
       },
@@ -237,7 +237,7 @@
         "face": "back",
         "depth": 0.5,
         "width": 2.1,
-        "length": 42.96,
+        "length": 42.46,
         "through": false,
         "qty": 1
       }
@@ -754,12 +754,12 @@
         "pos": [
           0.9,
           0.875,
-          0.225
+          0.2225
         ],
         "size": [
           0.585,
           0.015,
-          0.43
+          0.425
         ]
       },
       {
@@ -1290,12 +1290,12 @@
       "pos": [
         0.9,
         0.875,
-        0.225
+        0.2225
       ],
       "size": [
         0.585,
         0.015,
-        0.43
+        0.425
       ]
     },
     {

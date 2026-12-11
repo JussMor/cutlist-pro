@@ -13,11 +13,17 @@ export function applyGrainDirection(panel: Panel, grainDirection: GrainDirection
 
   const longSide = Math.max(panel.L, panel.W);
   const shortSide = Math.min(panel.L, panel.W);
-
+  const L = grainDirection === "vertical" ? longSide : shortSide;
+  const W = grainDirection === "vertical" ? shortSide : longSide;
+  // Turning the piece turns its banded edges with it: left/right run along L,
+  // top/bottom along W.
+  const turned = L !== panel.L;
+  const b = panel.banding;
   return {
     ...panel,
-    L: grainDirection === "vertical" ? longSide : shortSide,
-    W: grainDirection === "vertical" ? shortSide : longSide,
+    L,
+    W,
+    banding: turned ? { top: b.left, bottom: b.right, left: b.top, right: b.bottom } : b,
     grainDirection,
   };
 }

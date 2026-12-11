@@ -102,7 +102,8 @@ test("a bad spec gets every problem, in words an assistant can fix", () => {
     "columns[0].width_cm must be 10–300",
     "columns[0].corner_before cannot be on the first column",
     "columns[0].blocks[0].height_cm must be 5–240",
-    "columns[0].blocks[0].inside must be one of empty, shelves, drawers, hanging",
+    "columns[0].blocks[0].inside must be one of empty, shelves, drawers, hanging, gap",
+    "columns[1].blocks[0]: drawers are their own fronts; leave door out of a drawer block",
     "columns[1].blocks[0]: a block with drawers cannot also have doors across",
     'columns[2].blocks[0].split works with inside "empty" (open cubbies) or "drawers" (one drawer per part)',
   ]);

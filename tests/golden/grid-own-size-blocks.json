@@ -127,11 +127,11 @@
         "qty": 1
       },
       {
-        "key": "horizontal-deck|28|56.4|1.8",
+        "key": "horizontal-deck|27.2|56.4|1.8",
         "badge": "H3",
         "role": "horizontal-deck",
         "orientation": "horizontal-xz",
-        "width": 28,
+        "width": 27.2,
         "height": 56.4,
         "thickness": 1.8,
         "qty": 1
@@ -187,11 +187,11 @@
         "qty": 1
       },
       {
-        "key": "horizontal-deck|43|48.2|1.8",
+        "key": "horizontal-deck|42.2|48.2|1.8",
         "badge": "H6",
         "role": "horizontal-deck",
         "orientation": "horizontal-xz",
-        "width": 43,
+        "width": 42.2,
         "height": 48.2,
         "thickness": 1.8,
         "qty": 2
@@ -378,7 +378,7 @@
         "face": "front",
         "depth": 0.5,
         "width": 2.1,
-        "length": 27.96,
+        "length": 27.16,
         "through": false,
         "qty": 1
       },
@@ -388,7 +388,7 @@
         "face": "back",
         "depth": 0.5,
         "width": 2.1,
-        "length": 27.96,
+        "length": 27.16,
         "through": false,
         "qty": 1
       },
@@ -436,7 +436,7 @@
         "face": "front",
         "depth": 0.5,
         "width": 2.1,
-        "length": 42.96,
+        "length": 42.16,
         "through": false,
         "qty": 2
       },
@@ -446,7 +446,7 @@
         "face": "back",
         "depth": 0.5,
         "width": 2.1,
-        "length": 42.96,
+        "length": 42.16,
         "through": false,
         "qty": 2
       },
@@ -901,12 +901,12 @@
         "pos": [
           0.291,
           0.9,
-          0.3
+          0.296
         ],
         "size": [
           0.564,
           0.018,
-          0.28
+          0.272
         ]
       },
       {
@@ -1027,12 +1027,12 @@
         "pos": [
           0.85,
           0.3727,
-          0.225
+          0.221
         ],
         "size": [
           0.482,
           0.018,
-          0.43
+          0.422
         ]
       },
       {
@@ -1041,12 +1041,12 @@
         "pos": [
           0.85,
           0.7273,
-          0.225
+          0.221
         ],
         "size": [
           0.482,
           0.018,
-          0.43
+          0.422
         ]
       },
       {
@@ -1553,12 +1553,12 @@
       "pos": [
         0.291,
         0.9,
-        0.3
+        0.296
       ],
       "size": [
         0.564,
         0.018,
-        0.28
+        0.272
       ]
     },
     {
@@ -1679,12 +1679,12 @@
       "pos": [
         0.85,
         0.3727,
-        0.225
+        0.221
       ],
       "size": [
         0.482,
         0.018,
-        0.43
+        0.422
       ]
     },
     {
@@ -1693,12 +1693,12 @@
       "pos": [
         0.85,
         0.7273,
-        0.225
+        0.221
       ],
       "size": [
         0.482,
         0.018,
-        0.43
+        0.422
       ]
     },
     {

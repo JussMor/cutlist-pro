@@ -33,7 +33,8 @@ import { groupOfRole, setGroupMaterial, setMainMaterial, type SheetRef } from ".
 
 // ── Spec ─────────────────────────────────────────────────────────────────────
 
-export type SpecInside = "empty" | "shelves" | "drawers" | "hanging";
+/** "gap": open wall with no boards (between base and wall cabinets, over a fridge). */
+export type SpecInside = "empty" | "shelves" | "drawers" | "hanging" | "gap";
 export type SpecDoor = CellFront;
 
 export interface SpecBlock {
@@ -94,6 +95,7 @@ const INSIDE: Record<SpecInside, CellInterior> = {
   shelves: "shelf",
   drawers: "drawer",
   hanging: "hanging",
+  gap: "empty",
 };
 const INSIDE_BACK: Partial<Record<CellInterior, SpecInside>> = {
   empty: "empty",
@@ -154,6 +156,12 @@ export function validateSpec(spec: unknown): string[] {
       }
       if (!(b.inside in INSIDE)) errors.push(`${bat}.inside must be one of ${Object.keys(INSIDE).join(", ")}`);
       if (b.door != null && !DOORS.includes(b.door)) errors.push(`${bat}.door must be one of ${DOORS.join(", ")}`);
+      if (b.inside === "drawers" && b.door != null && b.door !== "none") {
+        errors.push(`${bat}: drawers are their own fronts; leave door out of a drawer block`);
+      }
+      if (b.inside === "gap" && ((b.door != null && b.door !== "none") || b.shelves || b.drawers || b.doors || b.split)) {
+        errors.push(`${bat} is a gap: no boards, so no door, shelves, drawers or split`);
+      }
       if (b.shelves != null && (!Number.isInteger(b.shelves) || !inRange(b.shelves, SPEC_LIMITS.shelves))) {
         errors.push(`${bat}.shelves must be a whole number ${SPEC_LIMITS.shelves[0]}–${SPEC_LIMITS.shelves[1]}`);
       }
@@ -238,9 +246,10 @@ export function specToDocument(
       const cell: StudioCell = {
         id: genId("cell"),
         interior: INSIDE[b.inside],
-        front: b.door ?? "none",
+        front: b.inside === "gap" ? "none" : (b.door ?? "none"),
         height: b.height_cm,
       };
+      if (b.inside === "gap") cell.active = false;
       if (b.inside === "shelves") cell.shelfCount = b.shelves ?? 1;
       if (b.inside === "drawers") cell.drawerCount = split ? 1 : (b.drawers ?? 2);
       if (split) splits.push({ cellId: cell.id, cols: split.cols, rows: split.rows });
@@ -286,6 +295,7 @@ export function documentToSpec(doc: StudioDocument): { spec: DesignSpec; notes: 
     width_cm: col.width,
     ...(ci > 0 && col.turn ? { corner_before: true } : {}),
     blocks: col.cells.map((cell) => {
+      if (cell.active === false) return { height_cm: cell.height, inside: "gap" as const };
       const inside = INSIDE_BACK[cellInterior(cell)] ?? "empty";
       const b: SpecBlock = { height_cm: cell.height, inside };
       const door = cellFront(cell);
@@ -334,6 +344,7 @@ export interface DesignSummary {
 const LETTERS = "ABCDEFGHIJKLMNOPQRST";
 
 function describeBlock(doc: StudioDocument, cell: StudioCell): string {
+  if (cell.active === false) return `${cell.height}cm gap`;
   const inside = INSIDE_BACK[cellInterior(cell)] ?? cellInterior(cell);
   const parts = [`${cell.height}cm ${inside}`];
   if (inside === "shelves") parts.push(`×${cell.shelfCount ?? 1}`);

@@ -155,6 +155,10 @@ interface CellCtx {
   idx: number;
   state: AssemblyState;
   skipFront?: boolean; // true when this cell is part of a spanning front pair
+  /** Thickness of the back board behind the content (m). Missing = t; 0 = no back. */
+  backT?: number;
+  /** A door of another block runs over this one: its drawers are inner drawers, with no front of their own. */
+  behindDoor?: boolean;
   /** Where the next side of a corner begins (x, meters): fronts keep to what stays in view. */
   frontLimit?: number;
 }
@@ -207,13 +211,17 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
   switch (interior) {
     case "shelf": {
       const n = Math.max(0, cell.shelfCount ?? 1);
+      // 1 cm back from the front; it ends at the face of the back board, or 1 cm
+      // short of the rear when there is none.
+      const z0 = 0.01;
+      const z1 = D - (ctx.backT ?? t) - (ctx.backT === 0 ? 0.01 : 0);
       for (let s = 1; s <= n; s += 1) {
         const yy = bottom + (ch * s) / (n + 1);
         boxes.push({
           id: `shelf-${ci}-${idx}-${s}`,
           role: "shelf",
-          pos: [cx, yy, D / 2],
-          size: [innerW, t, D - 0.02],
+          pos: [cx, yy, (z0 + z1) / 2],
+          size: [innerW, t, Math.max(0.01, z1 - z0)],
           color: ROLE_COLORS.shelf,
           meta: { column: ci, cell: idx, deckIndex: s, deckCount: n + 1 },
         });
@@ -235,7 +243,7 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
         const yy = bottom + gap / 2 + fh / 2 + d * (ch / n);
         const boxY = yy;
         const openZ = state === "open" ? -(0.14 + (n - 1 - d) * 0.06) : 0;
-        boxes.push({
+        if (!ctx.behindDoor) boxes.push({
           id: `drawer-${ci}-${idx}-${d}`,
           role: "drawer-front",
           pos: [cx, yy, frontZ + openZ],
@@ -318,13 +326,15 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
     case "divider": {
       const n = Math.max(1, cell.dividerCount ?? 1);
       const divH = Math.max(0.02, ch - t);
+      // Half a board back from the front, up to the face of the back board.
+      const z1 = D - (ctx.backT ?? t);
       for (let d = 0; d < n; d++) {
         const dx = cx - innerW / 2 + (innerW * (d + 1)) / (n + 1);
         boxes.push({
           id: `divider-panel-${ci}-${idx}-${d}`,
           role: "divider-panel",
-          pos: [dx, cyc, D / 2],
-          size: [t, divH, D - t],
+          pos: [dx, cyc, (t / 2 + z1) / 2],
+          size: [t, divH, Math.max(0.01, z1 - t / 2)],
           color: ROLE_COLORS["divider-panel"],
           meta: { column: ci, cell: idx },
         });
@@ -342,6 +352,8 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
   // Skip if this cell is part of a spanning front pair — a single tall door is
   // added for the whole pair after the main loop.
   if (ctx.skipFront || view === null) return;
+  // Drawers are their own fronts: no door over them (as the drawing shows).
+  if (interior === "drawer") return;
   // Drawers out of the corner leave their part in view to a filler strip.
   const closing = view && interior === "empty" && cellInterior(cell) === "drawer" ? "panel" : front;
   addFront(boxes, closing, {
@@ -554,8 +566,8 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
       boxes.push({
         id: `sg-vdiv-${ci}-${idx}-c${c}-r${r}`,
         role: "divider-panel",
-        pos: [x, rCy, D / 2],
-        size: [t, Math.max(0.01, subH - t), D - t],
+        pos: [x, rCy, (t / 2 + D - (ctx.backT ?? t)) / 2],
+        size: [t, Math.max(0.01, subH - t), Math.max(0.01, D - (ctx.backT ?? t) - t / 2)],
         color: ROLE_COLORS["divider-panel"],
         meta: { column: ci, cell: metaCell },
       });
@@ -574,8 +586,8 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
       boxes.push({
         id: `sg-hdiv-${ci}-${idx}-r${r}-c${c}`,
         role: "shelf",
-        pos: [(x0 + x1) / 2, y, D / 2],
-        size: [Math.max(0.01, x1 - x0), t, D - t],
+        pos: [(x0 + x1) / 2, y, (t / 2 + D - (ctx.backT ?? t)) / 2],
+        size: [Math.max(0.01, x1 - x0), t, Math.max(0.01, D - (ctx.backT ?? t) - t / 2)],
         color: ROLE_COLORS["shelf"],
         meta: { column: ci, cell: metaCell },
       });
@@ -760,7 +772,8 @@ function addIndependentBlock(
   // Fill and front are laid out for a box of depth `d`, then pushed back so the
   // block's rear face lines up with the rest of the piece.
   const first = boxes.length;
-  const cellCtx: CellCtx = { cx, innerW, bottom, top, D: d, t, ci, idx, state, frontLimit };
+  const backT = faces.back || hasEmptiedPart(cell) ? t : 0;
+  const cellCtx: CellCtx = { cx, innerW, bottom, top, D: d, t, ci, idx, state, frontLimit, backT };
   if (cell.subgrid) {
     addSubgridContent(boxes, cell, cellCtx);
     addSplitFrontInView(boxes, cell, {
@@ -910,7 +923,76 @@ export function removedBoardKeys(doc: StudioDocument): Set<string> {
 export function withoutRemovedBoards(doc: StudioDocument, boxes: Box3D[]): Box3D[] {
   const removed = removedBoardKeys(doc);
   if (removed.size === 0) return boxes;
-  return boxes.filter((b) => b.key == null || !removed.has(b.key));
+  // A board split to fit the sheet ("key#1", "key#2") goes with its whole board.
+  return boxes.filter((b) => b.key == null || (!removed.has(b.key) && !removed.has(b.key.split("#")[0])));
+}
+
+/** Sheet of the project's cut setup (m), long side first; 244 × 215 cm unless set. */
+function sheetOf(doc: StudioDocument): [number, number] {
+  const L = cm(doc.cutSetup?.sheetL ?? 244);
+  const W = cm(doc.cutSetup?.sheetW ?? 215);
+  return [Math.max(L, W), Math.min(L, W)];
+}
+
+/**
+ * No board is bigger than the sheet it is cut from. A board that does not fit
+ * (a countertop or kick board along a long run, a tall cladding) is cut into
+ * the fewest pieces that fit, along its length. Along x the joints go over a
+ * side or division where there is one, so every piece rests on a board.
+ */
+function splitToSheet(doc: StudioDocument, boxes: Box3D[]): Box3D[] {
+  const [SL, SW] = sheetOf(doc);
+  const EPS = 1e-6;
+  const fits = (a: number, b: number) => (a <= SL + EPS && b <= SW + EPS) || (a <= SW + EPS && b <= SL + EPS);
+  const lo = (b: Box3D, ax: number) => b.pos[ax] - b.size[ax] / 2;
+  const hi = (b: Box3D, ax: number) => b.pos[ax] + b.size[ax] / 2;
+  const supports = boxes.filter((b) => (b.role === "side" || b.role === "divider-panel") && (!b.rotation || b.rotation.every((r) => r === 0)));
+  return boxes.flatMap((box): Box3D[] => {
+    if (box.role === "hanging-bar" || (box.rotation && box.rotation.some((r) => r !== 0))) return [box];
+    const axes = [0, 1, 2].sort((a, b) => box.size[b] - box.size[a]);
+    const [long, wide] = axes;
+    if (fits(box.size[long], box.size[wide])) return [box];
+    // Longest piece allowed along the board's length, given its width.
+    const limit = box.size[wide] <= SW + EPS ? SL : box.size[wide] <= SL + EPS ? SW : 0;
+    if (limit <= 0) return [box];
+    const start = lo(box, long);
+    const end = hi(box, long);
+    // Joints over a side or division under or over the board, in the same run.
+    const seams =
+      long === 0
+        ? supports
+            .filter(
+              (s) =>
+                (s.meta?.run ?? 0) === (box.meta?.run ?? 0) &&
+                s.pos[0] > start + 0.1 && s.pos[0] < end - 0.1 &&
+                lo(s, 1) <= hi(box, 1) + 0.02 && hi(s, 1) >= lo(box, 1) - 0.02,
+            )
+            .map((s) => s.pos[0])
+            .sort((a, b) => a - b)
+        : [];
+    const cuts: number[] = [start];
+    let at = start;
+    while (end - at > limit + EPS) {
+      const over = seams.filter((x) => x > at + 0.1 && x - at <= limit + EPS);
+      const left = end - at;
+      at = over.length > 0 ? over[over.length - 1] : at + left / Math.ceil(left / limit);
+      cuts.push(at);
+    }
+    cuts.push(end);
+    return cuts.slice(1).map((b, n): Box3D => {
+      const a = cuts[n];
+      const pos = [...box.pos] as [number, number, number];
+      const size = [...box.size] as [number, number, number];
+      pos[long] = (a + b) / 2;
+      size[long] = b - a;
+      return {
+        ...box,
+        ...(n > 0 ? { id: `${box.id}#${n}`, key: box.key ? `${box.key}#${n}` : undefined } : {}),
+        pos,
+        size,
+      };
+    });
+  });
 }
 
 /**
@@ -940,7 +1022,7 @@ export function buildAssembly(
   state: AssemblyState = "closed",
 ): Box3D[] {
   const runs = columnRuns(doc);
-  if (runs.length <= 1) return buildRun(doc, state);
+  if (runs.length <= 1) return splitToSheet(doc, buildRun(doc, state));
 
   const offsets = runOffsets(doc, runs);
   // A top tied to a block keeps that height on every side of a corner.
@@ -971,7 +1053,7 @@ export function buildAssembly(
     }
     firstColumn += columns.length;
   });
-  return out;
+  return splitToSheet(doc, out);
 }
 
 /**
@@ -1239,6 +1321,7 @@ function buildRun(
   const groupedBackSkip = new Set<string>(); // `${ci}/${globalIdx}` — skip individual back
   interface GroupedBack { ciL: number; ciR: number; mi: number }
   const groupedBacks: GroupedBack[] = [];
+  const rightCeilings = new Set<string>();
 
   for (const key of doc.globals.openJoints ?? []) {
     const sep = key.indexOf(":");
@@ -1264,6 +1347,9 @@ function buildRun(
       if (kCeil > 0 && !hMerges.some((hm) => hm.ciL === ciL && hm.ciR === ciR && hm.mi === mi && hm.j === kCeil)) {
         hMerges.push({ ciL, ciR, mi, j: kCeil });
       }
+      // The right column's own ceiling goes too, whatever its count of blocks:
+      // the spanning ceiling replaces it.
+      if (modR && modR.cells.length !== kCeil) rightCeilings.add(`${ciR}/${mi}/${modR.cells.length}`);
 
       // Mark per-cell back panels for both columns to be replaced by one spanning back
       for (const [ci, mod] of [[ciL, modL], [ciR, modR]] as const) {
@@ -1277,7 +1363,7 @@ function buildRun(
   }
 
   // Decks that are replaced by a merged spanning panel are skipped in per-column rendering
-  const skipDeck = new Set<string>();
+  const skipDeck = new Set<string>(rightCeilings);
   for (const hm of hMerges) {
     skipDeck.add(`${hm.ciL}/${hm.mi}/${hm.j}`);
     skipDeck.add(`${hm.ciR}/${hm.mi}/${hm.j}`);
@@ -1414,7 +1500,16 @@ function buildRun(
         // inside that cell, so the block keeps its exact height.
         const belowOwn = independent.has(mod.cells[j - 1].id);
         const aboveOwn = independent.has(mod.cells[j].id);
-        const shift = belowOwn && !aboveOwn ? t / 2 : aboveOwn && !belowOwn ? -t / 2 : 0;
+        // Next to a void (an open gap) the deck belongs to the cell: it sits inside
+        // it, flush with the ends of its sides.
+        const belowVoid = !isCellActive(mod.cells[j - 1]);
+        const aboveVoid = !isCellActive(mod.cells[j]);
+        const shift =
+          aboveVoid && !belowVoid ? -t / 2
+          : belowVoid && !aboveVoid ? t / 2
+          : belowOwn && !aboveOwn ? t / 2
+          : aboveOwn && !belowOwn ? -t / 2
+          : 0;
         deckCenters.push(startY + cumH + shift);
       }
 
@@ -1537,9 +1632,11 @@ function buildRun(
         }
 
         cellBoundsMap.set(cell.id, { bottom, top, cx, innerW, ci });
+        // What stands inside stops at the face of the back board, when there is one.
+        const backT = col.noCarcass || (!hasEmptiedPart(cell) && !face(cell, "back")) ? 0 : t;
 
         if (cell.subgrid) {
-          addSubgridContent(boxes, cell, { cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state });
+          addSubgridContent(boxes, cell, { cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state, backT });
           if (!spanSkipCells.has(cell.id)) {
             addSplitFrontInView(
               boxes, cell,
@@ -1549,8 +1646,9 @@ function buildRun(
           }
         } else {
           const content: CellCtx = {
-            cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state,
+            cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state, backT,
             skipFront: spanSkipCells.has(cell.id),
+            behindDoor: spanSkipCells.has(cell.id),
             frontLimit: frontLimit(ci, nominalY[localIdx], nominalY[localIdx + 1]),
           };
           if (!addLeafSet(boxes, cell, leafSets.get(cell.id), content)) addCellContent(boxes, cell, content);
@@ -1618,6 +1716,63 @@ function buildRun(
       color: ROLE_COLORS.back,
       meta: { column: ciL, columnRight: ciR, module: mi },
     });
+  }
+
+  // ── The side between two joined columns stands inside the joined box ──────
+  // A deck merged across it runs on through: the side is cut above and below
+  // it. A back shared by both columns runs behind it: the side stops at it.
+  {
+    const lo = (b: Box3D, ax: number) => b.pos[ax] - b.size[ax] / 2;
+    const hi = (b: Box3D, ax: number) => b.pos[ax] + b.size[ax] / 2;
+    const merged = boxes.filter((b) => b.role === "deck" && b.meta?.merged);
+    const shared = boxes.filter((b) => b.id.startsWith("back-grouped-"));
+    const across = (side: Box3D, b: Box3D) =>
+      lo(b, 0) < lo(side, 0) + 1e-6 && hi(b, 0) > hi(side, 0) - 1e-6 && lo(b, 1) < hi(side, 1) - 1e-6 && hi(b, 1) > lo(side, 1) + 1e-6;
+    for (let i = boxes.length - 1; i >= 0; i -= 1) {
+      const side = boxes[i];
+      if (side.role !== "side" || (side.rotation && side.rotation.some((r) => r !== 0))) continue;
+      const decks = merged.filter((d) => across(side, d));
+      const back = shared.find((b) => across(side, b));
+      if (decks.length === 0 && !back) continue;
+      const z1 = back ? Math.min(hi(side, 2), lo(back, 2)) : hi(side, 2);
+      const z0 = lo(side, 2);
+      const cuts = decks.map((d) => [lo(d, 1), hi(d, 1)]).sort((a, b) => a[0] - b[0]);
+      const pieces: [number, number][] = [];
+      let y = lo(side, 1);
+      for (const [d0, d1] of cuts) {
+        if (d0 - y > 0.005) pieces.push([y, Math.min(d0, hi(side, 1))]);
+        y = Math.max(y, d1);
+      }
+      if (hi(side, 1) - y > 0.005) pieces.push([y, hi(side, 1)]);
+      boxes.splice(
+        i,
+        1,
+        ...pieces.map(([y0, y1], n): Box3D => ({
+          ...side,
+          ...(n > 0 ? { id: `${side.id}~${n}`, key: side.key ? `${side.key}~${n}` : undefined } : {}),
+          pos: [side.pos[0], (y0 + y1) / 2, (z0 + z1) / 2],
+          size: [side.size[0], y1 - y0, z1 - z0],
+        })),
+      );
+    }
+  }
+
+  // A deck that meets a back shared by two columns (it runs the full height
+  // behind the decks) stops at that back's face.
+  for (let i = 0; i < boxes.length; i += 1) {
+    const deck = boxes[i];
+    if (deck.role !== "deck") continue;
+    const back = boxes.find(
+      (b) =>
+        b.id.startsWith("back-grouped-") &&
+        Math.min(deck.pos[0] + deck.size[0] / 2, b.pos[0] + b.size[0] / 2) - Math.max(deck.pos[0] - deck.size[0] / 2, b.pos[0] - b.size[0] / 2) > 1e-6 &&
+        Math.min(deck.pos[1] + deck.size[1] / 2, b.pos[1] + b.size[1] / 2) - Math.max(deck.pos[1] - deck.size[1] / 2, b.pos[1] - b.size[1] / 2) > 1e-6 &&
+        deck.pos[2] + deck.size[2] / 2 > b.pos[2] - b.size[2] / 2 + 1e-6,
+    );
+    if (!back) continue;
+    const z0 = deck.pos[2] - deck.size[2] / 2;
+    const z1 = back.pos[2] - back.size[2] / 2;
+    boxes[i] = { ...deck, pos: [deck.pos[0], deck.pos[1], (z0 + z1) / 2], size: [deck.size[0], deck.size[1], z1 - z0] };
   }
 
   // ── Add spanning door panels for shared fronts ───────────────────────────
@@ -1848,6 +2003,7 @@ function insertWorktop(
     const bottom = lo(box, 1);
     const top = hi(box, 1);
     if (box.role === "deck") return bottom < level - EPS && top > cut + EPS ? [] : [box];
+    if (DRAWER_BOX.has(box.role)) return [fitDrawerBox(box, cut)];
     if (!CLIPPED_BY_TOP.has(box.role) || top <= cut + EPS) return [box];
     const resize = (y0: number, y1: number, upper: boolean): Box3D => ({
       ...box,
@@ -1876,6 +2032,24 @@ function insertWorktop(
     color: ROLE_COLORS.top,
   });
   return boxes;
+}
+
+/** The parts of a drawer box that stand up: they are lowered under a top board. */
+const DRAWER_BOX = new Set<BoxRole>(["drawer-side", "drawer-back", "drawer-inner-front"]);
+/** How far a drawer box stays under its front's top edge, as built in addCellContent. */
+const DRAWER_TOP_GAP = 0.01;
+
+/**
+ * A drawer box under a top board ends 1 cm below it, as it ends 1 cm below
+ * its front. Without this the box would run into the board.
+ */
+function fitDrawerBox(box: Box3D, cut: number): Box3D {
+  const bottom = box.pos[1] - box.size[1] / 2;
+  const top = box.pos[1] + box.size[1] / 2;
+  const limit = cut - DRAWER_TOP_GAP;
+  if (!DRAWER_BOX.has(box.role) || top <= limit + 1e-6 || bottom >= cut) return box;
+  const h = Math.max(0.02, limit - bottom);
+  return { ...box, pos: [box.pos[0], bottom + h / 2, box.pos[2]], size: [box.size[0], h, box.size[2]] };
 }
 
 /** Roles a top board may shorten: upright boards that would otherwise poke through it. */
@@ -1937,6 +2111,7 @@ function applySpans(
       if (b.pos[0] < x0 - 1e-6 || b.pos[0] > x1 + 1e-6) return [b];
       // The top replaces the top deck of every column it covers.
       if (b.role === "deck" && hi(b, 1) > H - 1e-6) return [];
+      if (DRAWER_BOX.has(b.role) && upright(b)) return [fitDrawerBox(b, cut)];
       if (!CLIPPED_BY_TOP.has(b.role) || !upright(b) || hi(b, 1) <= cut + 1e-6) return [b];
       const bottom = lo(b, 1);
       if (cut - bottom < 0.005) return [];

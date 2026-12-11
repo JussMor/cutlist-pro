@@ -45,7 +45,11 @@ const BLOCK_SCHEMA = {
   required: ["height_cm", "inside"],
   properties: {
     height_cm: { type: "number", minimum: 5, maximum: 240, description: "Outer height of the block in cm." },
-    inside: { type: "string", enum: ["empty", "shelves", "drawers", "hanging"] },
+    inside: {
+      type: "string",
+      enum: ["empty", "shelves", "drawers", "hanging", "gap"],
+      description: "gap = open wall with no boards (between base and wall cabinets, above a fridge).",
+    },
     shelves: { type: "integer", minimum: 0, maximum: 12, description: "Shelf boards inside (inside = shelves). Default 1." },
     drawers: { type: "integer", minimum: 1, maximum: 8, description: "Stacked drawers (inside = drawers). Default 2." },
     door: {

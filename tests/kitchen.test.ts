@@ -114,9 +114,11 @@ test("U kitchen of the photo, built with the same steps as in the editor", () =>
 
   const boxes = buildAssembly(doc);
   const tops = boxes.filter((b) => b.role === "top");
-  assert.equal(tops.length, 3, "one countertop board per side");
+  // The 251.6 cm side does not fit a 244 cm sheet: its countertop is two boards,
+  // joined over a side.
+  assert.equal(tops.length, 4, "one countertop board per side, the long side in two");
   for (const b of tops) assert.equal(hi(b, 1), 90);
-  assert.equal(boxes.filter((b) => b.key?.endsWith("/kick") || b.key?.includes("/kick@")).length, 3);
+  assert.equal(boxes.filter((b) => b.key?.includes("/kick")).length, 4, "the kick board of the long side in two as well");
   assert.equal(boxes.filter((b) => b.role === "drawer-front").length, 6);
 
   // Upper cabinets meet at the corner: the first upper of the back wall runs

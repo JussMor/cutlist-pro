@@ -36,7 +36,9 @@ TV wall, desk) into a CutList Pro project, then give the user its link.
 ## 3. Name each block
 - inside: "empty" (open niche, TV or mirror space), "shelves" (shelves = how
   many shelf boards inside), "drawers" (drawers = how many stacked),
-  "hanging" (clothes rail).
+  "hanging" (clothes rail), "gap" (open wall, no boards at all: the space
+  between base and wall cabinets, above a fridge or a desk). A gap splits the
+  column into separate cabinets; "empty" is an open box with sides and back.
 - door: "none" (open), "double", "left" (hinge on the left), "right",
   "flip-up", "panel" (fixed board that does not open).
 - doors: 2-6 leaves side by side on one wide block (a 150 cm block with

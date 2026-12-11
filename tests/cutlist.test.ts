@@ -226,7 +226,8 @@ test("column cladding: fixed front, plinth lifts the piece", () => {
   const boxes = buildAssembly(fixture("column-cladding"));
   assert.ok(near(Math.min(...boxes.filter((b) => b.role === "side").map((b) => lo(b, 1))), 0.1), "sides start on the plinth");
   assert.ok(near(assemblyBounds(boxes).size[1], 2.6), "250 cm plus a 10 cm plinth");
-  assert.equal(boxes.filter((b) => b.role === "fixed-panel").length, 2, "fixed front and kick board");
+  // 248 cm of front does not fit a 244 cm sheet: two boards, then the kick board.
+  assert.equal(boxes.filter((b) => b.role === "fixed-panel").length, 3, "fixed front in two boards and kick board");
   assert.equal(boxes.filter((b) => b.role === "deck").length, 0);
 });
 
@@ -337,12 +338,13 @@ test("starters: desk, door and column are one tap and plain blocks", () => {
   // No longer a starting point; old Column projects still open through it.
   const column = columnStarter(blank());
   const sides = buildAssembly(column).filter((b) => b.role === "side");
-  assert.equal(sides.length, 2);
+  // 250 cm is taller than the 244 cm sheet: every board comes in two pieces.
+  assert.equal(sides.length, 4);
   assert.ok(near(Math.max(...sides.map((b) => lo(b, 0))) - Math.min(...sides.map((b) => hi(b, 0))), 0.3));
   assert.deepEqual(cut(column), [
-    "vertical-side 31.8x250x1.8 q2",
-    "back-panel 30x250x1.8 q1",
-    "fixed-panel 29.7x249.7x1.8 q1",
+    "vertical-side 31.8x125x1.8 q4",
+    "back-panel 30x125x1.8 q2",
+    "fixed-panel 29.7x124.9x1.8 q2",
   ]);
 
   for (const d of [desk, column]) {

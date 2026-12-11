@@ -54,7 +54,7 @@
         "width": 56.2,
         "height": 21.5,
         "thickness": 1.5,
-        "qty": 6
+        "qty": 4
       },
       {
         "key": "drawer-back|40.2|21.5|1.5",
@@ -64,7 +64,7 @@
         "width": 40.2,
         "height": 21.5,
         "thickness": 1.5,
-        "qty": 3
+        "qty": 2
       },
       {
         "key": "drawer-bottom|54.7|40.2|0.5",
@@ -84,7 +84,7 @@
         "width": 40.2,
         "height": 21.5,
         "thickness": 1.5,
-        "qty": 3
+        "qty": 2
       },
       {
         "key": "drawer-front|42.9|22.9|1.8",
@@ -94,6 +94,36 @@
         "width": 42.9,
         "height": 22.9,
         "thickness": 1.8,
+        "qty": 1
+      },
+      {
+        "key": "drawer-side|56.2|21|1.5",
+        "badge": "DS2",
+        "role": "drawer-side",
+        "orientation": "vertical-yz",
+        "width": 56.2,
+        "height": 21,
+        "thickness": 1.5,
+        "qty": 2
+      },
+      {
+        "key": "drawer-back|40.2|21|1.5",
+        "badge": "DB2",
+        "role": "drawer-back",
+        "orientation": "vertical-xy",
+        "width": 40.2,
+        "height": 21,
+        "thickness": 1.5,
+        "qty": 1
+      },
+      {
+        "key": "drawer-inner-front|40.2|21|1.5",
+        "badge": "IF2",
+        "role": "drawer-inner-front",
+        "orientation": "vertical-xy",
+        "width": 40.2,
+        "height": 21,
+        "thickness": 1.5,
         "qty": 1
       },
       {
@@ -432,12 +462,12 @@
         "role": "drawer-side",
         "pos": [
           0.9165,
-          0.613,
+          0.6103,
           0.299
         ],
         "size": [
           0.0149,
-          0.215,
+          0.2095,
           0.562
         ]
       },
@@ -446,12 +476,12 @@
         "role": "drawer-side",
         "pos": [
           1.3335,
-          0.613,
+          0.6103,
           0.299
         ],
         "size": [
           0.0149,
-          0.215,
+          0.2095,
           0.562
         ]
       },
@@ -460,12 +490,12 @@
         "role": "drawer-back",
         "pos": [
           1.125,
-          0.613,
+          0.6103,
           0.5725
         ],
         "size": [
           0.4021,
-          0.215,
+          0.2095,
           0.0149
         ]
       },
@@ -488,12 +518,12 @@
         "role": "drawer-inner-front",
         "pos": [
           1.125,
-          0.613,
+          0.6103,
           0.0255
         ],
         "size": [
           0.4021,
-          0.215,
+          0.2095,
           0.0149
         ]
       },
@@ -771,12 +801,12 @@
       "role": "drawer-side",
       "pos": [
         0.9165,
-        0.613,
+        0.6103,
         0.159
       ],
       "size": [
         0.0149,
-        0.215,
+        0.2095,
         0.562
       ]
     },
@@ -785,12 +815,12 @@
       "role": "drawer-side",
       "pos": [
         1.3335,
-        0.613,
+        0.6103,
         0.159
       ],
       "size": [
         0.0149,
-        0.215,
+        0.2095,
         0.562
       ]
     },
@@ -799,12 +829,12 @@
       "role": "drawer-back",
       "pos": [
         1.125,
-        0.613,
+        0.6103,
         0.4325
       ],
       "size": [
         0.4021,
-        0.215,
+        0.2095,
         0.0149
       ]
     },
@@ -827,12 +857,12 @@
       "role": "drawer-inner-front",
       "pos": [
         1.125,
-        0.613,
+        0.6103,
         -0.1145
       ],
       "size": [
         0.4021,
-        0.215,
+        0.2095,
         0.0149
       ]
     },

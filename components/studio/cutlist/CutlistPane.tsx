@@ -16,6 +16,8 @@ import { panelFitsSheetWithGrain } from "@/lib/optimizer/grain";
 import {
   buildCutPlan,
   cutSignature,
+  stockShortfalls,
+  thicknessMismatches,
   toSavedOptimization,
   unplacedParts,
 } from "@/lib/studio/cutplan";
@@ -202,6 +204,11 @@ export function CutlistPane() {
       plan.panels.filter((p) => !panelFitsSheetWithGrain(p, { L: setup.sheetL, W: setup.sheetW })),
     [plan.panels, setup.sheetL, setup.sheetW],
   );
+  const wrongThickness = useMemo(() => thicknessMismatches(plan, catalog), [plan, catalog]);
+  const shortStock = useMemo(
+    () => (saved && !stale ? stockShortfalls(saved.result, catalog) : []),
+    [saved, stale, catalog],
+  );
   const missing = useMemo(
     () => (saved && !stale ? unplacedParts(saved.result, plan.panels) : []),
     [saved, stale, plan.panels],
@@ -365,6 +372,36 @@ export function CutlistPane() {
             {tooBig.map((p) => (
               <li key={p.id}>
                 {p.label} · {fmt(p.L)} × {fmt(p.W)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {wrongThickness.map((w) => (
+        <div key={w.sheetId} className="rounded-2xl bg-[#241a08] px-3.5 py-2.5 text-[13px] text-[#ffb800]" data-testid="cut-wrong-thickness">
+          <p className="font-medium">
+            {w.parts.reduce((n, p) => n + p.qty, 0)} piezas no son de {fmt(w.sheetMm)} mm, el grosor de {w.sheetName}
+          </p>
+          <ul className="mt-0.5 text-[#e0a200]">
+            {Array.from(
+              w.parts.reduce((byMm, p) => byMm.set(p.mm, [...(byMm.get(p.mm) ?? []), p]), new Map<number, typeof w.parts>()),
+            ).map(([mm, parts]) => (
+              <li key={mm}>
+                ×{parts.reduce((n, p) => n + p.qty, 0)} de {fmt(mm)} mm · {parts.slice(0, 6).map((p) => p.badge).join(", ")}
+                {parts.length > 6 ? "…" : ""}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[#d9b877]">Asígnales una plancha de su grosor, o cambia el grosor del mueble.</p>
+        </div>
+      ))}
+      {shortStock.length > 0 && (
+        <div className="rounded-2xl bg-[#241a08] px-3.5 py-2.5 text-[13px] text-[#ffb800]" data-testid="cut-short-stock">
+          <p className="font-medium">No hay planchas suficientes en stock</p>
+          <ul className="mt-0.5 text-[#e0a200]">
+            {shortStock.map((s) => (
+              <li key={s.sheetId}>
+                {s.name} · se usan {s.needed}, hay {Number(s.inStock.toFixed(2))}
               </li>
             ))}
           </ul>
