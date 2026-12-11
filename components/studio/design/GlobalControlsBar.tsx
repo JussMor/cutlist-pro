@@ -17,6 +17,8 @@ export function GlobalControlsBar() {
   const set = useStudioStore((s) => s.setGlobals);
   const g = doc.globals;
   const setTotalWidth = useStudioStore((s) => s.setTotalWidth);
+  const setCutSetup = useStudioStore((s) => s.setCutSetup);
+  const copies = Math.max(1, Math.floor(doc.cutSetup?.copies ?? 1));
   // The outer width of the whole piece: typing a number fits every column to
   // it. A piece with a corner has no single width, so the tile is not shown.
   const showTotal = doc.columns.length > 0 && !hasTurns(doc);
@@ -24,7 +26,7 @@ export function GlobalControlsBar() {
 
   return (
     <div className="space-y-2">
-      <div className={cn("grid gap-2", showTotal ? "grid-cols-3" : "grid-cols-2")}>
+      <div className={cn("grid gap-2", showTotal ? "grid-cols-4" : "grid-cols-3")}>
         {showTotal && (
           <MeasureTile
             label="Total"
@@ -52,6 +54,18 @@ export function GlobalControlsBar() {
           value={g.thickness}
           onChange={(v) => set({ thickness: v })}
           testId="global-thickness"
+        />
+        {/* Identical pieces of this design: all of them are drawn in 3D and cut. */}
+        <MeasureTile
+          label="Iguales"
+          unit="×"
+          size="md"
+          step={1}
+          min={1}
+          value={copies}
+          muted={copies === 1}
+          onChange={(v) => setCutSetup({ copies: Math.max(1, Math.min(50, Math.round(v))) })}
+          testId="global-copies"
         />
       </div>
       <MaterialBar />

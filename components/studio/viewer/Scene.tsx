@@ -140,6 +140,18 @@ export default function Scene({
     return (mode === "expanded" ? expandAssembly(placed) : placed).map(mirrorForView);
   }, [doc, mode]);
 
+  // Identical pieces (cutSetup.copies) stand side by side, so what is cut is
+  // what is seen. Only the first one is edited; the others follow it.
+  const copies = useMemo(() => {
+    const n = Math.max(1, Math.min(50, Math.floor(doc.cutSetup?.copies ?? 1)));
+    if (n === 1 || boxes.length === 0) return [];
+    const one = assemblyBounds(boxes);
+    const step = one.size[0] + 0.2;
+    return Array.from({ length: n - 1 }, (_, i) =>
+      boxes.map((b): Box3D => ({ ...b, id: `${b.id}@copy${i + 1}`, pos: [b.pos[0] + step * (i + 1), b.pos[1], b.pos[2]] })),
+    ).flat();
+  }, [boxes, doc.cutSetup?.copies]);
+
   // Boards that rest on nothing are drawn in red.
   const materialColors = useMemo(() => designColors(doc.materials), [doc.materials]);
   const unsupported = useMemo(
@@ -147,7 +159,7 @@ export default function Scene({
     [doc],
   );
 
-  const bounds = useMemo(() => assemblyBounds(boxes), [boxes]);
+  const bounds = useMemo(() => assemblyBounds([...boxes, ...copies]), [boxes, copies]);
 
   // Measure tags of the exploded view: one per cut-list part, faded boards left out.
   const labels = useMemo(() => {
@@ -221,6 +233,15 @@ export default function Scene({
             />
           );
         })}
+        {copies.map((b) => (
+          <PanelMesh
+            key={b.id}
+            box={b}
+            colorMode={colorMode}
+            materialColor={materialColors?.box(b)}
+            enterDelay={riseDelay(b)}
+          />
+        ))}
         {labels.map((label) => (
           <MeasureTag key={`dim-${label.box.id}`} label={label} />
         ))}

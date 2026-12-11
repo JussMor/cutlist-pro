@@ -16,7 +16,8 @@ TV wall, desk) into a CutList Pro project, then give the user its link.
   a desk and a shelf above it). Each separate piece is its own design.
 - Pieces that repeat with the same shape and size are ONE design with
   copies: N (three equal floating shelves = one shelf, copies 3). Look for
-  the pattern before designing: same shape, same width, same depth.
+  the pattern before designing: same shape, same width, same depth. Tell the
+  user: all N show in 3D, and they change N in the "Iguales" tile.
 - Different pieces: create each one with create_design, then list the others
   in cut_with of the first, so they are cut on the same sheets. Tell the user
   each link.
