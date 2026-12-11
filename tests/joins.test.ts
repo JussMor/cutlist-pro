@@ -148,3 +148,77 @@ test("parts join by height, whatever blocks they hold: an upper of 90 joins an u
   const middle = boxes.find((b) => b.role === "deck" && !b.meta?.merged && Math.abs(b.pos[1] - 1.85) < 0.01);
   assert.ok(middle && cm(middle.size[2]) === 58.5);
 });
+
+// ── Boards joined by hand in the exploded view ───────────────────────────────
+import { previewBoardJoin, joinedBoardKey } from "@/lib/studio/geometry";
+import { joinBoards, separateBoards } from "@/lib/studio/document";
+import { computeDespiece } from "@/lib/studio/despiece";
+
+const keyOf = (doc: StudioDocument, test: (b: Box3D) => boolean) => buildAssembly(doc).find(test)?.key as string;
+
+test("two floors across a side join into one; the side stands on it", () => {
+  const doc = two(60);
+  const floorA = keyOf(doc, (b) => b.role === "deck" && b.meta?.column === 0 && b.pos[1] < 0.01);
+  const floorB = keyOf(doc, (b) => b.role === "deck" && b.meta?.column === 1 && b.pos[1] < 0.01);
+  const preview = previewBoardJoin(doc, floorA, floorB);
+  assert.ok(preview.ok);
+  assert.deepEqual(preview.ok && preview.sizeCm, [118.5, 60]);
+  const joined = joinBoards(doc, floorA, floorB);
+  const boxes = buildAssembly(joined);
+  const floor = boxes.find((b) => b.key === joinedBoardKey(floorA, floorB));
+  assert.ok(floor && cm(floor.size[0]) === 118.5);
+  assert.deepEqual(boardsInsideEachOther(boxes), []);
+  const middle = boxes.filter((b) => b.role === "side" && Math.abs(b.pos[0] - 0.6) < 0.01);
+  assert.equal(middle.length, 1);
+  assert.equal(cm(middle[0].pos[1] - middle[0].size[1] / 2), 1.5, "the side starts on the joined floor");
+  // The cut list: one floor of 118.5 instead of two of 58.5.
+  const decks = (d: StudioDocument) => computeDespiece(d).panels.filter((p) => p.role === "horizontal-deck");
+  assert.ok(decks(joined).some((p) => p.height === 118.5));
+  // Separated: as before.
+  assert.deepEqual(computeDespiece(separateBoards(joined, joinedBoardKey(floorA, floorB))).panels, computeDespiece(doc).panels);
+});
+
+test("two backs one over the other join over the shelf between them; the shelf stops at it", () => {
+  const doc: StudioDocument = {
+    ...two(60, 40),
+    columns: [{ id: "A", width: 60, cells: [
+      { id: "a1", height: 40, interior: "empty", front: "none" },
+      { id: "a2", height: 40, interior: "empty", front: "none" },
+    ] }],
+  };
+  const [b1, b2] = buildAssembly(doc).filter((b) => b.role === "back").sort((x, y) => x.pos[1] - y.pos[1]).map((b) => b.key as string);
+  const joined = joinBoards(doc, b1, b2);
+  const boxes = buildAssembly(joined);
+  assert.equal(boxes.filter((b) => b.role === "back").length, 1);
+  assert.deepEqual(boardsInsideEachOther(boxes), []);
+  const deck = boxes.find((b) => b.role === "deck" && Math.abs(b.pos[1] - 0.4) < 0.01);
+  assert.ok(deck && cm(deck.size[2]) === 58.5, "the middle deck stops at the joined back");
+});
+
+test("boards that cannot be one say why", () => {
+  const wide = two(130);
+  const fa = keyOf(wide, (b) => b.role === "deck" && b.meta?.column === 0 && b.pos[1] < 0.01);
+  const fb = keyOf(wide, (b) => b.role === "deck" && b.meta?.column === 1 && b.pos[1] < 0.01);
+  const big = previewBoardJoin(wide, fa, fb);
+  assert.equal(big.ok, false);
+  assert.match(!big.ok ? big.reason : "", /^Unidas medirían 258\.5 × 60 cm/);
+  assert.equal(buildAssembly(joinBoards(wide, fa, fb)).some((b) => b.key?.startsWith("join:")), false, "an oversized join is never built");
+
+  const doc = two(60);
+  const floor = keyOf(doc, (b) => b.role === "deck" && b.meta?.column === 0 && b.pos[1] < 0.01);
+  const side = keyOf(doc, (b) => b.role === "side");
+  const ceiling = keyOf(doc, (b) => b.role === "deck" && b.meta?.column === 1 && b.pos[1] > 0.5);
+  assert.deepEqual(previewBoardJoin(doc, floor, side), { ok: false, reason: "Solo se unen tablas del mismo tipo." });
+  assert.equal(previewBoardJoin(doc, floor, ceiling).ok, false, "not in the same plane");
+});
+
+test("a joined board can be joined again, and separating it undoes both", () => {
+  const doc: StudioDocument = { ...two(50), columns: ["A", "B", "C"].map((id) => ({ id, width: 50, cells: [{ id: `${id}1`, height: 80, interior: "shelf" as const, front: "none" as const }] })) };
+  const floor = (i: number) => keyOf(doc, (b) => b.role === "deck" && b.meta?.column === i && b.pos[1] < 0.01);
+  const ab = joinBoards(doc, floor(0), floor(1));
+  const abc = joinBoards(ab, joinedBoardKey(floor(0), floor(1)), floor(2));
+  const boxes = buildAssembly(abc);
+  assert.ok(boxes.some((b) => b.role === "deck" && cm(b.size[0]) === 148.5));
+  assert.deepEqual(boardsInsideEachOther(boxes), []);
+  assert.equal(separateBoards(abc, joinedBoardKey(floor(0), floor(1))).globals.joinedBoards, undefined);
+});

@@ -1,13 +1,13 @@
 "use client";
 
-import { Eye, EyeOff, Layers, Ruler, Undo2 } from "lucide-react";
+import { Eye, EyeOff, Layers, Link, Ruler, Undo2, Unlink, X } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MAX_MODULE_HEIGHT_CM } from "@/lib/studio/document";
 import type { StudioColumn } from "@/lib/studio/document";
-import { boardLabel, buildAssembly } from "@/lib/studio/geometry";
+import { boardLabel, buildAssembly, previewBoardJoin } from "@/lib/studio/geometry";
 import { cn } from "@/lib/utils";
 import { SHOW_MEASURES_KEY, useStudioStore } from "@/store/studioStore";
 
@@ -41,6 +41,29 @@ export function Viewer3D() {
   const setGlobals = useStudioStore((s) => s.setGlobals);
   const toggleRemovedBoard = useStudioStore((s) => s.toggleRemovedBoard);
   const showMeasures = useStudioStore((s) => s.showMeasures);
+  const joinBoards = useStudioStore((s) => s.joinBoards);
+  const separateBoards = useStudioStore((s) => s.separateBoards);
+
+  // Boards picked to be joined in the exploded view: up to two.
+  const [picked, setPicked] = useState<string[]>([]);
+  useEffect(() => {
+    if (mode !== "expanded") setPicked([]);
+  }, [mode]);
+  // A pick whose board is gone (the design changed) is dropped.
+  const keys = useMemo(() => new Set(buildAssembly(doc).map((b) => b.key)), [doc]);
+  const live = picked.filter((k) => keys.has(k));
+  const pickBoard = useCallback((key: string | null) => {
+    setPicked((current) => {
+      if (key == null) return [];
+      if (current.includes(key)) return current.filter((k) => k !== key);
+      return [...current, key].slice(-2);
+    });
+  }, []);
+  const join = useMemo(
+    () => (live.length === 2 ? previewBoardJoin(doc, live[0], live[1]) : null),
+    [doc, live],
+  );
+  const joinedPick = live.length === 1 && live[0].startsWith("join:") ? live[0] : null;
   const setShowMeasures = useStudioStore((s) => s.setShowMeasures);
   // The choice to hide the measure tags is remembered on this device.
   useEffect(() => {
@@ -134,7 +157,61 @@ export function Viewer3D() {
         showMeasures={showMeasures}
         onToggleBackPanel={mode === "expanded" ? toggleBackPanel : undefined}
         onToggleBoard={mode === "expanded" ? toggleRemovedBoard : undefined}
+        pickedKeys={live}
+        onPickBoard={mode === "expanded" ? pickBoard : undefined}
       />
+
+      {/* Join two boards: tap one, tap the other, then Unir. */}
+      {mode === "expanded" && live.length > 0 && (
+        <div className="pointer-events-auto absolute inset-x-3 bottom-3 z-10 flex justify-center" data-testid="viewer-join-bar">
+          <div className="flex max-w-md items-center gap-2 rounded-2xl bg-[#242221]/95 py-2 pr-2 pl-3.5 text-[13px] text-[#e7e4df] shadow-lg shadow-black/30 backdrop-blur">
+            <p className="min-w-0 flex-1" data-testid="viewer-join-text">
+              {joinedPick
+                ? "Tabla unida."
+                : join == null
+                  ? "Toca otra tabla para unirla con esta."
+                  : join.ok
+                    ? `Unidas miden ${join.sizeCm[0]} × ${join.sizeCm[1]} cm.`
+                    : join.reason}
+            </p>
+            {joinedPick && (
+              <button
+                type="button"
+                data-testid="viewer-separate"
+                onClick={() => {
+                  separateBoards(joinedPick);
+                  setPicked([]);
+                }}
+                className="flex h-10 items-center gap-1.5 rounded-xl bg-[#ffb800] px-3.5 font-semibold text-[#17120a]"
+              >
+                <Unlink className="size-4" /> Separar
+              </button>
+            )}
+            {join?.ok && (
+              <button
+                type="button"
+                data-testid="viewer-join"
+                onClick={() => {
+                  joinBoards(live[0], live[1]);
+                  setPicked([]);
+                }}
+                className="flex h-10 items-center gap-1.5 rounded-xl bg-[#ffb800] px-3.5 font-semibold text-[#17120a]"
+              >
+                <Link className="size-4" /> Unir
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Soltar las tablas elegidas"
+              data-testid="viewer-join-cancel"
+              onClick={() => setPicked([])}
+              className="flex size-10 items-center justify-center rounded-xl text-[#a8a39d] hover:bg-[#302e2c] hover:text-[#f2efea]"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* View toggles float over the 3D pane, next to what they change. */}
       <ViewToolbar
@@ -253,7 +330,7 @@ export function Viewer3D() {
                 </div>
               )}
               <p className="mt-2.5 text-[10px] text-[#8f8a85]">
-                Mantén presionada una pieza en 3D para quitarla o volver a ponerla
+                Toca dos piezas para unirlas. Mantén presionada una pieza para quitarla o volver a ponerla.
               </p>
             </PopoverContent>
           </Popover>

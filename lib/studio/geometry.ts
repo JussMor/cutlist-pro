@@ -1074,11 +1074,134 @@ export function joinOversizeCm(doc: StudioDocument, leftIndex: number, rightInde
   return worst;
 }
 
+/** Key of the board two boards are joined into. */
+export function joinedBoardKey(a: string, b: string): string {
+  return `join:${a}+${b}`;
+}
+
+/** Board kinds that may be joined with each other. */
+const JOIN_KIND: Partial<Record<BoxRole, string>> = {
+  deck: "flat",
+  shelf: "flat",
+  back: "back",
+  side: "upright",
+  "divider-panel": "upright",
+  top: "top",
+  "fixed-panel": "panel",
+};
+
+export type BoardJoin =
+  | { ok: true; box: Box3D; sizeCm: [number, number] }
+  | { ok: false; reason: string };
+
+/**
+ * Can these two boards be one? They must be the same kind and thickness, lie
+ * in the same plane, meet end to end (touching, or with one board between
+ * them) and match along the other side; and the board they make must fit
+ * the sheet.
+ */
+function joinTwo(doc: StudioDocument, boxes: Box3D[], a: string, b: string): BoardJoin {
+  const A = boxes.find((x) => x.key === a);
+  const B = boxes.find((x) => x.key === b);
+  if (!A || !B) return { ok: false, reason: "Una de las tablas ya no existe." };
+  if (A === B) return { ok: false, reason: "Es la misma tabla." };
+  const kind = JOIN_KIND[A.role];
+  if (!kind || kind !== JOIN_KIND[B.role]) return { ok: false, reason: "Solo se unen tablas del mismo tipo." };
+  if ((A.meta?.run ?? 0) !== (B.meta?.run ?? 0)) return { ok: false, reason: "Están en lados distintos de una esquina." };
+  const lo = (x: Box3D, k: number) => x.pos[k] - x.size[k] / 2;
+  const hi = (x: Box3D, k: number) => x.pos[k] + x.size[k] / 2;
+  const thin = [0, 1, 2].sort((p, q) => A.size[p] - A.size[q])[0];
+  const E = 0.0006;
+  if ([0, 1, 2].sort((p, q) => B.size[p] - B.size[q])[0] !== thin || Math.abs(A.size[thin] - B.size[thin]) > E) {
+    return { ok: false, reason: "Tienen distinto grosor u orientación." };
+  }
+  if (Math.abs(A.pos[thin] - B.pos[thin]) > E) return { ok: false, reason: "No están en el mismo plano." };
+  const t = mm(doc.globals.thickness);
+  const [p, q] = [0, 1, 2].filter((k) => k !== thin);
+  const meets = (along: number, other: number) => {
+    const gap = Math.max(lo(B, along) - hi(A, along), lo(A, along) - hi(B, along));
+    const sameOther = Math.abs(lo(A, other) - lo(B, other)) < 0.0011 && Math.abs(hi(A, other) - hi(B, other)) < 0.0011;
+    return gap >= -E && gap <= t + 0.0015 && sameOther;
+  };
+  if (!meets(p, q) && !meets(q, p)) return { ok: false, reason: "No se tocan de punta a punta, o no tienen el mismo ancho." };
+  const min = [0, 1, 2].map((k) => Math.min(lo(A, k), lo(B, k)));
+  const max = [0, 1, 2].map((k) => Math.max(hi(A, k), hi(B, k)));
+  const size = [0, 1, 2].map((k) => max[k] - min[k]) as [number, number, number];
+  const [SL, SW] = sheetOf(doc);
+  const [l, w] = [...size].sort((x, y) => y - x);
+  const r1 = (v: number) => Math.round(v * 1000) / 10;
+  if (!((l <= SL + 1e-6 && w <= SW + 1e-6) || (l <= SW + 1e-6 && w <= SL + 1e-6))) {
+    return { ok: false, reason: `Unidas medirían ${r1(l)} × ${r1(w)} cm y no caben en la plancha de ${r1(SL)} × ${r1(SW)}.` };
+  }
+  const box: Box3D = {
+    ...A,
+    id: `join-${A.id}+${B.id}`,
+    key: joinedBoardKey(a, b),
+    pos: [0, 1, 2].map((k) => (min[k] + max[k]) / 2) as [number, number, number],
+    size,
+    meta: { ...A.meta, merged: undefined },
+  };
+  return { ok: true, box, sizeCm: [r1(l), r1(w)] };
+}
+
+/**
+ * A board that crosses a joined board gives way to it: cut in two around it
+ * when the joined board runs through it, else stopped at its face.
+ */
+function cutAround(other: Box3D, joined: Box3D): Box3D[] {
+  if (other.role === "hanging-bar" || (other.rotation && other.rotation.some((r) => r !== 0))) return [other];
+  const lo = (x: Box3D, k: number) => x.pos[k] - x.size[k] / 2;
+  const hi = (x: Box3D, k: number) => x.pos[k] + x.size[k] / 2;
+  const E = 0.0005;
+  const overlap = [0, 1, 2].map((k) => Math.min(hi(other, k), hi(joined, k)) - Math.max(lo(other, k), lo(joined, k)));
+  if (overlap.some((v) => v <= E)) return [other];
+  const covers = [0, 1, 2].map((k) => lo(joined, k) <= lo(other, k) + E && hi(joined, k) >= hi(other, k) - E);
+  const along = (k: number, ranges: [number, number][]): Box3D[] =>
+    ranges
+      .filter(([a, b]) => b - a >= 0.005)
+      .map(([a, b], n) => {
+        const pos = [...other.pos] as [number, number, number];
+        const size = [...other.size] as [number, number, number];
+        pos[k] = (a + b) / 2;
+        size[k] = b - a;
+        return { ...other, ...(n > 0 ? { id: `${other.id}~j${n}`, key: other.key ? `${other.key}~j${n}` : undefined } : {}), pos, size };
+      });
+  // Runs right through it: two pieces, one each side.
+  const through = [0, 1, 2].find((k) => !covers[k] && [0, 1, 2].filter((j) => j !== k).every((j) => covers[j]));
+  if (through != null) return along(through, [[lo(other, through), lo(joined, through)], [hi(joined, through), hi(other, through)]]);
+  // Else it stops at the joined board's face, on the side where they meet least.
+  const k = [0, 1, 2].filter((j) => !covers[j]).sort((x, y) => overlap[x] - overlap[y])[0];
+  if (k == null) return [];
+  return joined.pos[k] > other.pos[k]
+    ? along(k, [[lo(other, k), lo(joined, k)]])
+    : along(k, [[hi(joined, k), hi(other, k)]]);
+}
+
+function applyBoardJoins(doc: StudioDocument, input: Box3D[]): Box3D[] {
+  let boxes = input;
+  for (const [a, b] of doc.globals.joinedBoards ?? []) {
+    const join = joinTwo(doc, boxes, a, b);
+    if (!join.ok) continue; // the design changed under it: the join waits
+    boxes = boxes.filter((x) => x.key !== a && x.key !== b).flatMap((x) => cutAround(x, join.box));
+    boxes.push(join.box);
+  }
+  return boxes;
+}
+
+/** Would these two boards join? With the board they make, or why not. */
+export function previewBoardJoin(doc: StudioDocument, a: string, b: string): BoardJoin {
+  return joinTwo(doc, assembleWhole(doc), a, b);
+}
+
 /** Every board as designed, before boards longer than the sheet are cut in pieces. */
 function assembleWhole(
   doc: StudioDocument,
   state: AssemblyState = "closed",
 ): Box3D[] {
+  return applyBoardJoins(doc, assembleRuns(doc, state));
+}
+
+function assembleRuns(doc: StudioDocument, state: AssemblyState): Box3D[] {
   const runs = columnRuns(doc);
   if (runs.length <= 1) return buildRun(doc, state);
 
@@ -2116,7 +2239,7 @@ function insertWorktop(
   const oR = stopRight ? 0 : o;
   const join = afterCorner && !stopLeft ? t - 2 * o : 0;
 
-  const boxes = input.flatMap((box): Box3D[] => {
+  const boxes = relayDrawersUnder(input, cut, x0, x1).flatMap((box): Box3D[] => {
     if (!upright(box) || box.pos[0] < x0 - EPS || box.pos[0] > x1 + EPS) return [box];
     const bottom = lo(box, 1);
     const top = hi(box, 1);
@@ -2149,6 +2272,58 @@ function insertWorktop(
     size: [x1 - x0 + oL + oR + join, T, D + o],
     color: ROLE_COLORS.top,
   });
+  return boxes;
+}
+
+/**
+ * Drawers that a top board cuts into are laid out again in the room left
+ * under it: equal fronts from the block's floor to the board, each box 2 cm
+ * lower than its front, as addCellContent builds them. Without this the top
+ * drawer alone would lose what the board takes.
+ */
+function relayDrawersUnder(input: Box3D[], cut: number, x0: number, x1: number): Box3D[] {
+  const lo = (b: Box3D) => b.pos[1] - b.size[1] / 2;
+  const hi = (b: Box3D) => b.pos[1] + b.size[1] / 2;
+  const upright = (b: Box3D) => !b.rotation || b.rotation.every((r) => r === 0);
+  const inRange = (b: Box3D) => b.pos[0] >= x0 - 1e-4 && b.pos[0] <= x1 + 1e-4;
+  // One stack: the fronts of one block (one column of a split block), by x.
+  const stackOf = (b: Box3D) => `${b.meta?.run ?? 0}/${b.meta?.column}/${b.meta?.cell}/${Math.round(b.pos[0] * 1000)}`;
+  const crossing = new Set(
+    input.filter((b) => b.role === "drawer-front" && upright(b) && inRange(b) && hi(b) > cut + 1e-4 && lo(b) < cut).map(stackOf),
+  );
+  if (crossing.size === 0) return input;
+  const gap = 0.003;
+  const boxes = [...input];
+  for (const stack of crossing) {
+    const fronts = boxes
+      .map((b, i) => ({ b, i }))
+      .filter(({ b }) => b.role === "drawer-front" && upright(b) && stackOf(b) === stack)
+      .sort((a, c) => a.b.pos[1] - c.b.pos[1]);
+    const n = fronts.length;
+    const floor = lo(fronts[0].b) - gap / 2;
+    const pitch = (cut - floor) / n;
+    if (pitch <= 0.03) continue;
+    const fh = pitch - gap;
+    fronts.forEach(({ b, i }, d) => {
+      const y = floor + gap / 2 + d * pitch + fh / 2;
+      boxes[i] = { ...b, pos: [b.pos[0], y, b.pos[2]], size: [b.size[0], fh, b.size[2]] };
+      // Its box: the same drawer of the same block, under the same front.
+      const sideH = Math.max(0.04, fh - 0.02);
+      boxes.forEach((part, j) => {
+        if (
+          !part.role.startsWith("drawer-") || part.role === "drawer-front" ||
+          part.meta?.column !== b.meta?.column || part.meta?.cell !== b.meta?.cell || part.meta?.drawer !== b.meta?.drawer ||
+          (part.meta?.run ?? 0) !== (b.meta?.run ?? 0) || Math.abs(part.pos[0] - b.pos[0]) > b.size[0] / 2
+        ) return;
+        if (part.role === "drawer-bottom") {
+          const t = part.size[1];
+          boxes[j] = { ...part, pos: [part.pos[0], y - sideH / 2 + t / 2, part.pos[2]] };
+        } else {
+          boxes[j] = { ...part, pos: [part.pos[0], y, part.pos[2]], size: [part.size[0], sideH, part.size[2]] };
+        }
+      });
+    });
+  }
   return boxes;
 }
 
@@ -2225,7 +2400,7 @@ function applySpans(
     // After a corner the side stands one board clear of the fronts before it.
     // Its top closes that gap, so the two tops meet edge to edge.
     const join = afterCorner ? t - 2 * o : 0;
-    boxes = boxes.flatMap((b) => {
+    boxes = relayDrawersUnder(boxes, cut, x0, x1).flatMap((b) => {
       if (b.pos[0] < x0 - 1e-6 || b.pos[0] > x1 + 1e-6) return [b];
       // The top replaces the top deck of every column it covers.
       if (b.role === "deck" && hi(b, 1) > H - 1e-6) return [];

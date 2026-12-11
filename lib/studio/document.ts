@@ -244,6 +244,12 @@ export interface StudioGlobals {
    * were before; a join made now starts as false.
    */
   jointGaps?: Record<string, boolean>;
+  /**
+   * Boards joined into one by hand in the exploded view: pairs of board keys
+   * (Box3D.key). The joined board's key is "join:<a>+<b>", so it can be
+   * joined again or separated.
+   */
+  joinedBoards?: [string, string][];
 }
 
 export interface ManualPanel {
@@ -1083,6 +1089,30 @@ export function setJointGaps(doc: StudioDocument, leftColId: string, rightColId:
   const key = `${leftColId}:${rightColId}`;
   if (!(doc.globals.openJoints ?? []).includes(key)) return doc;
   return touch({ ...doc, globals: { ...doc.globals, jointGaps: { ...(doc.globals.jointGaps ?? {}), [key]: include } } });
+}
+
+/** Join two boards into one (see globals.joinedBoards). Check it first with previewBoardJoin. */
+export function joinBoards(doc: StudioDocument, a: string, b: string): StudioDocument {
+  const pairs = doc.globals.joinedBoards ?? [];
+  if (pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) return doc;
+  return touch({ ...doc, globals: { ...doc.globals, joinedBoards: [...pairs, [a, b]] } });
+}
+
+/**
+ * Separate a joined board ("join:<a>+<b>") back into its two boards, and any
+ * join made later on top of it.
+ */
+export function separateBoards(doc: StudioDocument, joinedKey: string): StudioDocument {
+  const pairs = doc.globals.joinedBoards ?? [];
+  const gone = new Set<string>([joinedKey]);
+  const keep: [string, string][] = [];
+  for (const [a, b] of pairs) {
+    const key = `join:${a}+${b}`;
+    if (gone.has(key) || gone.has(a) || gone.has(b)) gone.add(key);
+    else keep.push([a, b]);
+  }
+  if (keep.length === pairs.length) return doc;
+  return touch({ ...doc, globals: { ...doc.globals, joinedBoards: keep.length > 0 ? keep : undefined } });
 }
 
 /** Does any of these two columns have a gap (an inactive block)? */

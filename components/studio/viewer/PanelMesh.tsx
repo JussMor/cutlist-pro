@@ -33,6 +33,8 @@ export function PanelMesh({
   materialColor,
   enterDelay = 0,
   onLongPress,
+  onTap,
+  isSelected,
   isGhosted,
   isUnsupported,
 }: {
@@ -43,12 +45,24 @@ export function PanelMesh({
   /** Seconds a new board waits before it drops in: boards of one build arrive in turn. */
   enterDelay?: number;
   onLongPress?: () => void;
+  /** A short tap (not a drag of the view, not a long press). */
+  onTap?: () => void;
+  /** Picked to be joined: drawn in the brand color. */
+  isSelected?: boolean;
   isGhosted?: boolean;
   /** The board rests on nothing (see lib/studio/checks.ts): drawn in red. */
   isUnsupported?: boolean;
 }) {
-  const color = isUnsupported ? "#ff5a4d" : colorMode === "uncolored" ? (materialColor ?? "#d7d2c8") : box.color;
+  const color = isSelected
+    ? "#ffb800"
+    : isUnsupported
+      ? "#ff5a4d"
+      : colorMode === "uncolored"
+        ? (materialColor ?? "#d7d2c8")
+        : box.color;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A long press that fired is not also a tap.
+  const longFired = useRef(false);
 
   const cancelTimer = () => {
     if (timer.current !== null) {
@@ -148,8 +162,10 @@ export function PanelMesh({
         onLongPress
           ? (e) => {
               e.stopPropagation();
+              longFired.current = false;
               timer.current = setTimeout(() => {
                 timer.current = null;
+                longFired.current = true;
                 onLongPress();
               }, LONG_PRESS_MS);
             }
@@ -166,6 +182,16 @@ export function PanelMesh({
         onLongPress
           ? () => {
               cancelTimer();
+            }
+          : undefined
+      }
+      onClick={
+        onTap
+          ? (e) => {
+              // A drag turns the view; only a still tap picks the board.
+              if (e.delta > 4 || longFired.current) return;
+              e.stopPropagation();
+              onTap();
             }
           : undefined
       }

@@ -102,6 +102,8 @@ export default function Scene({
   showMeasures,
   onToggleBackPanel,
   onToggleBoard,
+  pickedKeys,
+  onPickBoard,
 }: {
   doc: StudioDocument;
   mode: RenderMode;
@@ -111,6 +113,10 @@ export default function Scene({
   onToggleBackPanel?: (key: string) => void;
   /** Long-press on any board in the exploded view removes it or puts it back. */
   onToggleBoard?: (key: string) => void;
+  /** Boards picked to be joined (exploded view). */
+  pickedKeys?: string[];
+  /** A tap on a board picks it; a tap on nothing (null) lets go of the picks. */
+  onPickBoard?: (key: string | null) => void;
 }) {
   const hiddenSet = useMemo(
     () => new Set(doc.globals.hiddenBackPanels ?? []),
@@ -171,7 +177,14 @@ export default function Scene({
     .join("x")}`;
 
   return (
-    <Canvas camera={{ fov: CAMERA_FOV, position: [3, 2, -3] }} dpr={[1, 2]} flat>
+    <Canvas
+      camera={{ fov: CAMERA_FOV, position: [3, 2, -3] }}
+      dpr={[1, 2]}
+      flat
+      onPointerMissed={(e) => {
+        if (onPickBoard && e.type === "click") onPickBoard(null);
+      }}
+    >
       <color
         attach="background"
         args={[colorMode === "colored" ? "#4f4c4c" : "#1c1b1a"]}
@@ -201,6 +214,8 @@ export default function Scene({
                     ? () => onToggleBackPanel(key)
                     : undefined
               }
+              onTap={canToggleBoard && !isGhosted && onPickBoard ? () => onPickBoard(boardKey) : undefined}
+              isSelected={boardKey != null && (pickedKeys ?? []).includes(boardKey)}
               isGhosted={isGhosted}
               isUnsupported={!isGhosted && unsupported.has(b.id)}
             />

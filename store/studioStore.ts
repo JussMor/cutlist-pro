@@ -56,6 +56,8 @@ import {
   setBlockDoors as setBlockDoorsMut,
   toggleOpenJoint as toggleOpenJointMut,
   setJointGaps as setJointGapsMut,
+  joinBoards as joinBoardsMut,
+  separateBoards as separateBoardsMut,
   toggleSubGridCell as toggleSubGridCellMut,
   updateBandingOverride as updateBandingOverrideMut,
   updateCells as updateCellsMut,
@@ -76,6 +78,7 @@ import {
   type MaterialGroup,
   type SavedOptimization,
 } from "@/lib/studio/document";
+import { previewBoardJoin } from "@/lib/studio/geometry";
 import { canJoin, gapsOversizeCm } from "@/lib/studio/joins";
 
 export type StudioTab = "design" | "cutlist";
@@ -171,6 +174,10 @@ interface StudioState {
   toggleOpenJoint: (leftColId: string, rightColId: string) => void;
   /** Joined columns: one body over the gaps, or each part on its own. */
   setJointGaps: (leftColId: string, rightColId: string, include: boolean) => void;
+  /** Join two boards into one in the exploded view; refused when they cannot be one. */
+  joinBoards: (a: string, b: string) => void;
+  /** Separate a joined board ("join:…") into its two boards. */
+  separateBoards: (joinedKey: string) => void;
   toggleNoCarcass: (colId: string) => void;
   /** Put a corner before this column, or take it away. */
   toggleColumnTurn: (colId: string) => void;
@@ -432,6 +439,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         ? {}
         : { doc: setJointGapsMut(s.doc, leftColId, rightColId, include) },
     ),
+  joinBoards: (a, b) =>
+    set((s) => (previewBoardJoin(s.doc, a, b).ok ? { doc: joinBoardsMut(s.doc, a, b) } : {})),
+  separateBoards: (joinedKey) => set((s) => ({ doc: separateBoardsMut(s.doc, joinedKey) })),
   toggleNoCarcass: (colId) =>
     set((s) => ({ doc: toggleNoCarcassMut(s.doc, colId) })),
   toggleColumnTurn: (colId) =>
