@@ -46,6 +46,7 @@ import {
   isKneeBlock,
 } from "@/lib/studio/document";
 import { blockLeafWidths, blockSlotWidth, boardLabel, boardsOfCell } from "@/lib/studio/geometry";
+import { joinSize, joinSizeNote } from "@/lib/studio/joins";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
@@ -272,6 +273,9 @@ export function SelectionInspector() {
     ? `${jointEligible.leftColId}:${jointEligible.rightColId}`
     : null;
   const isGrouped = jointKey ? (doc.globals.openJoints ?? []).includes(jointKey) : false;
+  const groupNote = jointEligible
+    ? joinSizeNote(joinSize(doc, "group", jointEligible.leftColId, jointEligible.rightColId))
+    : null;
 
   // ── No-carcass toggle — applies when exactly one column is selected ───────
   const noCarcassEligible = cols.length === 1 ? cols[0] : null;
@@ -665,23 +669,33 @@ export function SelectionInspector() {
             <button
               type="button"
               title={
-                isGrouped
-                  ? "Desagrupar — restaurar piso, techo y fondo individuales"
-                  : "Agrupar — une piso, techo y fondo (el separador lateral se mantiene)"
+                groupNote ??
+                (isGrouped
+                  ? "Separar — cada columna vuelve a tener su piso, techo y fondo"
+                  : "Unir en un cuerpo — un piso, un techo y un fondo para las dos columnas")
               }
+              disabled={!isGrouped && groupNote != null}
+              data-testid="inspector-group"
               onClick={() =>
                 toggleOpenJoint(jointEligible.leftColId, jointEligible.rightColId)
               }
               className={cn(
-                "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors",
-                isGrouped
-                  ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
-                  : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
+                "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                isGrouped && groupNote
+                  ? "border-[#f87171] bg-[#f87171]/10 text-[#f87171]"
+                  : isGrouped
+                    ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
+                    : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
               )}
             >
               {isGrouped ? <Unlink className="size-3.5" /> : <Link className="size-3.5" />}
-              {isGrouped ? "Ungroup" : "Group"}
+              {isGrouped ? "Separar" : "Un cuerpo"}
             </button>
+            {groupNote && (
+              <p className="col-span-2 text-[12px] leading-snug text-[#f2a987]" data-testid="inspector-group-note">
+                {groupNote}
+              </p>
+            )}
           </>
         )}
 

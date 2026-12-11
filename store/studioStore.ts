@@ -75,6 +75,7 @@ import {
   type MaterialGroup,
   type SavedOptimization,
 } from "@/lib/studio/document";
+import { canJoin } from "@/lib/studio/joins";
 
 export type StudioTab = "design" | "cutlist";
 export type RenderMode = "closed" | "open" | "expanded";
@@ -396,8 +397,13 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set((s) => ({ doc: setSubGridMut(s.doc, cellId, cols, rows) })),
   toggleSubGridCell: (cellId, row, col) =>
     set((s) => ({ doc: toggleSubGridCellMut(s.doc, cellId, row, col) })),
+  // A join that would make a board bigger than the sheet is not made.
   toggleMergedDeck: (leftColId, rightColId, mi, j) =>
-    set((s) => ({ doc: toggleMergedDeckMut(s.doc, leftColId, rightColId, mi, j) })),
+    set((s) =>
+      mi === 0 && j === 0 && !canJoin(s.doc, "floor", leftColId, rightColId)
+        ? {}
+        : { doc: toggleMergedDeckMut(s.doc, leftColId, rightColId, mi, j) },
+    ),
   toggleSpanningFront: (colId, bottomCellId, topCellId) =>
     set((s) => ({ doc: toggleSpanningFrontMut(s.doc, colId, bottomCellId, topCellId) })),
   toggleWideJoint: (leftCellId, rightCellId) =>
@@ -412,7 +418,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   removeWideFront: (id) => set((s) => ({ doc: removeWideFrontMut(s.doc, id) })),
   setBlockDoors: (cellId, doors) => set((s) => ({ doc: setBlockDoorsMut(s.doc, cellId, doors) })),
   toggleOpenJoint: (leftColId, rightColId) =>
-    set((s) => ({ doc: toggleOpenJointMut(s.doc, leftColId, rightColId) })),
+    set((s) =>
+      canJoin(s.doc, "group", leftColId, rightColId)
+        ? { doc: toggleOpenJointMut(s.doc, leftColId, rightColId) }
+        : {},
+    ),
   toggleNoCarcass: (colId) =>
     set((s) => ({ doc: toggleNoCarcassMut(s.doc, colId) })),
   toggleColumnTurn: (colId) =>

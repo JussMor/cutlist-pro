@@ -1045,12 +1045,40 @@ function runOffsets(doc: StudioDocument, runs: StudioColumn[][]): number[] {
  * side along x, each one a complete carcass. This is what the cut list reads.
  * Use planAssembly() to place the runs around their corners for the 3D view.
  */
-export function buildAssembly(
+export function buildAssembly(doc: StudioDocument, state: AssemblyState = "closed"): Box3D[] {
+  return splitToSheet(doc, assembleWhole(doc, state));
+}
+
+/** The project's sheet in cm, long side first. */
+export function sheetSizeCm(doc: StudioDocument): [number, number] {
+  const [L, W] = sheetOf(doc);
+  return [Math.round(L * 1000) / 10, Math.round(W * 1000) / 10];
+}
+
+/**
+ * Longest side (cm) of a board two joined columns share (a merged deck, a
+ * shared back) that does not fit the sheet in one piece; null when they all fit.
+ */
+export function joinOversizeCm(doc: StudioDocument, leftIndex: number, rightIndex: number): number | null {
+  const [SL, SW] = sheetOf(doc);
+  let worst: number | null = null;
+  for (const b of assembleWhole(doc)) {
+    const shared = b.meta?.merged || b.id.includes("back-grouped-");
+    if (!shared || b.meta?.column !== leftIndex || b.meta?.columnRight !== rightIndex) continue;
+    const [a, c] = [...b.size].sort((x, y) => y - x);
+    const fits = (a <= SL + 1e-6 && c <= SW + 1e-6) || (a <= SW + 1e-6 && c <= SL + 1e-6);
+    if (!fits) worst = Math.max(worst ?? 0, Math.round(a * 1000) / 10);
+  }
+  return worst;
+}
+
+/** Every board as designed, before boards longer than the sheet are cut in pieces. */
+function assembleWhole(
   doc: StudioDocument,
   state: AssemblyState = "closed",
 ): Box3D[] {
   const runs = columnRuns(doc);
-  if (runs.length <= 1) return splitToSheet(doc, buildRun(doc, state));
+  if (runs.length <= 1) return buildRun(doc, state);
 
   const offsets = runOffsets(doc, runs);
   // A top tied to a block keeps that height on every side of a corner.
@@ -1086,7 +1114,7 @@ export function buildAssembly(
     }
     firstColumn += columns.length;
   });
-  return splitToSheet(doc, out);
+  return out;
 }
 
 /**

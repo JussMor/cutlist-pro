@@ -35,6 +35,7 @@ import {
 } from "@/lib/studio/document";
 import type { CellFace, SpanKind, StudioCell, StudioColumn, WideFrontRow } from "@/lib/studio/document";
 import { casingParts, doorFrameParts } from "@/lib/studio/doorParts";
+import { joinSize, joinSizeNote, type JoinSize } from "@/lib/studio/joins";
 import { cn } from "@/lib/utils";
 import { hasDoorFrame, type StarterKind } from "@/lib/studio/starters";
 import { useStudioStore } from "@/store/studioStore";
@@ -282,6 +283,23 @@ export function FacadeGrid() {
   const spanningFronts = doc.globals.spanningFronts ?? [];
   const mergedDecks = doc.globals.mergedDecks ?? [];
   const openJoints = doc.globals.openJoints ?? [];
+  // Each join between neighbors, measured against the sheet (see lib/studio/joins.ts).
+  const joinSizes = useMemo(() => {
+    const sizes = new Map<string, { group: JoinSize; floor: JoinSize }>();
+    doc.columns.forEach((c, i) => {
+      const n = doc.columns[i + 1];
+      if (!n || n.turn) return;
+      sizes.set(`${c.id}:${n.id}`, { group: joinSize(doc, "group", c.id, n.id), floor: joinSize(doc, "floor", c.id, n.id) });
+    });
+    return sizes;
+  }, [doc]);
+  // Why a join was refused, shown for a moment over the drawing (no hover on a phone).
+  const [joinNote, setJoinNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!joinNote) return;
+    const done = setTimeout(() => setJoinNote(null), 4000);
+    return () => clearTimeout(done);
+  }, [joinNote]);
   // The first tap on a chip adds the board. Every tap opens its sizes.
   const openSpan = (kind: SpanKind) => {
     if (!spanOf(doc, kind)) toggleSpan(kind);
@@ -369,9 +387,14 @@ export function FacadeGrid() {
       ref={rootRef}
       // w-max + min-w-full: a piece wider than the pane grows the box, so the
       // scroll reaches its left end instead of cutting it off.
-      className="flex min-h-full w-max min-w-full select-none items-center justify-center p-6"
+      className="relative flex min-h-full w-max min-w-full select-none items-center justify-center p-6"
       onClick={clearSelection}
     >
+      {joinNote && (
+        <div className="pointer-events-none absolute inset-x-0 top-2 z-10 flex justify-center px-4" role="status" data-testid="facade-join-note">
+          <p className="max-w-sm rounded-2xl bg-[#3a2a12] px-3.5 py-2 text-center text-[13px] text-[#ffd27a] shadow-lg">{joinNote}</p>
+        </div>
+      )}
       <div className="flex flex-col items-center gap-3">
       {hasChips && (
       <div className="flex items-center gap-2" role="group" aria-label={isDoor ? "Marcos de la puerta" : "Tableros de todo el mueble"}>
@@ -494,6 +517,9 @@ export function FacadeGrid() {
         // grouping auto-spans floor + ceiling)
         const floorMergeKey = nextCol ? `${col.id}:${nextCol.id}/0/0` : null;
         const isFloorMerged = floorMergeKey ? mergedDecks.includes(floorMergeKey) : false;
+        const sizes = jointKey ? joinSizes.get(jointKey) : undefined;
+        const groupNote = sizes ? joinSizeNote(sizes.group) : null;
+        const floorNote = sizes ? joinSizeNote(sizes.floor) : null;
 
         // Pixel offsets for spanning-front overlay
         const cellOffsets = computeCellTopOffsets(col.cells, scale);
@@ -953,22 +979,33 @@ export function FacadeGrid() {
                 <button
                   type="button"
                   title={
-                    isGrouped
-                      ? "Desagrupar — restaurar piso, techo y fondo individuales"
-                      : "Agrupar — une piso, techo y fondo en una sola pieza (el separador lateral se mantiene)"
+                    groupNote ??
+                    (isGrouped
+                      ? "Separar — cada columna vuelve a tener su piso, techo y fondo"
+                      : "Unir en un cuerpo — un piso, un techo y un fondo para las dos columnas; el lateral entre ellas queda como división")
                   }
                   aria-pressed={isGrouped}
-                  aria-label={isGrouped ? "Desagrupar columnas" : "Agrupar columnas"}
+                  aria-disabled={!isGrouped && groupNote != null}
+                  aria-label={`${isGrouped ? "Separar columnas" : "Unir columnas en un cuerpo"}${groupNote ? `. ${groupNote}` : ""}`}
                   data-testid="facade-group"
+                  data-too-big={groupNote != null || undefined}
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (!isGrouped && groupNote) {
+                      setJoinNote(groupNote);
+                      return;
+                    }
                     toggleOpenJoint(col.id, nextCol.id);
                   }}
                   className={cn(
                     "relative flex size-6 items-center justify-center rounded-full border bg-[#161514] transition-colors before:absolute before:-inset-x-2.5 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-                    isGrouped
-                      ? "border-[#ffb800] text-[#ffb800]"
-                      : "border-[#4a4744] text-[#8f8a85] hover:border-[#ffb800] hover:text-[#ffb800]",
+                    isGrouped && groupNote
+                      ? "border-[#f87171] text-[#f87171]"
+                      : isGrouped
+                        ? "border-[#ffb800] text-[#ffb800]"
+                        : groupNote
+                          ? "cursor-not-allowed border-[#302e2c] text-[#5c5855]"
+                          : "border-[#4a4744] text-[#8f8a85] hover:border-[#ffb800] hover:text-[#ffb800]",
                   )}
                 >
                   {isGrouped ? (
@@ -979,23 +1016,34 @@ export function FacadeGrid() {
                 </button>
                 )}
 
-                {/* Manual floor-deck merge — only shown when NOT grouped */}
-                {!isGrouped && !turnsNext && (
+                {/* A floor joined on its own: no longer offered (the link joins the
+                    whole body). Saved projects that have one can still separate it. */}
+                {isFloorMerged && !isGrouped && !turnsNext && (
                   <button
                     type="button"
-                    title={isFloorMerged ? "Separar tablero de piso" : "Unir tablero de piso"}
+                    title={floorNote ?? (isFloorMerged ? "Separar tablero de piso" : "Unir tablero de piso")}
                     aria-pressed={isFloorMerged}
-                    aria-label={isFloorMerged ? "Separar tablero de piso" : "Unir tablero de piso"}
+                    aria-disabled={!isFloorMerged && floorNote != null}
+                    aria-label={`${isFloorMerged ? "Separar tablero de piso" : "Unir tablero de piso"}${floorNote ? `. ${floorNote}` : ""}`}
                     data-testid="facade-merge-floor"
+                    data-too-big={floorNote != null || undefined}
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (!isFloorMerged && floorNote) {
+                        setJoinNote(floorNote);
+                        return;
+                      }
                       toggleMergedDeck(col.id, nextCol.id, 0, 0);
                     }}
                     className={cn(
                       "relative flex size-6 items-center justify-center rounded-full border bg-[#161514] text-[9px] font-bold transition-colors before:absolute before:-inset-x-2.5 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-                      isFloorMerged
-                        ? "border-[#ffb800] text-[#ffb800]"
-                        : "border-[#4a4744] text-[#8f8a85] hover:border-[#ffb800] hover:text-[#ffb800]",
+                      isFloorMerged && floorNote
+                        ? "border-[#f87171] text-[#f87171]"
+                        : isFloorMerged
+                          ? "border-[#ffb800] text-[#ffb800]"
+                          : floorNote
+                            ? "cursor-not-allowed border-[#302e2c] text-[#5c5855]"
+                            : "border-[#4a4744] text-[#8f8a85] hover:border-[#ffb800] hover:text-[#ffb800]",
                     )}
                   >
                     ═
