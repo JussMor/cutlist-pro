@@ -14,6 +14,8 @@ import { gptOpenApi, GPT_ROUTES, matchGptRoute } from "@/lib/mcp/openapi";
 import { handleRpc, TOOLS, type Backend } from "@/lib/mcp/server";
 import { documentToSpec, specToDocument, summarizeDocument, validateSpec, type DesignSpec } from "@/lib/mcp/spec";
 import { computeDespiece } from "@/lib/studio/despiece";
+import { buildCutPlan } from "@/lib/studio/cutplan";
+import { DEFAULT_CUT_SETUP } from "@/lib/studio/document";
 import type { StudioDocument } from "@/lib/studio/document";
 
 const SHEETS: StockSheet[] = [
@@ -310,4 +312,48 @@ test("the new parts of a spec are checked too", () => {
     "columns[0].join_next: there is no next column",
     "columns[0].blocks[0].depth_cm must be 10–60 (no deeper than the piece)",
   ]);
+});
+
+test("three equal floating L shelves: one design, its boards switched off, three copies", () => {
+  const spec: DesignSpec = {
+    depth_cm: 20,
+    thickness_mm: 18,
+    copies: 3,
+    columns: [
+      { width_cm: 60, blocks: [{ height_cm: 12, inside: "empty", boards: { left: false, top: false, back: false } }] },
+    ],
+  };
+  assert.deepEqual(validateSpec(spec), []);
+  const { doc } = specToDocument("Repisas en L", spec, []);
+  const panels = computeDespiece(doc).panels;
+  // Only what is built: the shelf board and its end stop.
+  assert.deepEqual(panels.map((p) => p.role).sort(), ["horizontal-deck", "vertical-side"]);
+  const summary = summarizeDocument(doc);
+  assert.equal(summary.copies, 3);
+  assert.equal(summary.pieces_all_copies, 6);
+  assert.equal(summary.unsupported_boards, 0, "held by the wall");
+  // The cut list cuts three of each.
+  const plan = buildCutPlan({ doc, catalog: [], setup: { ...DEFAULT_CUT_SETUP, ...doc.cutSetup } });
+  assert.deepEqual(plan.parts.map((p) => p.qty), [3, 3]);
+  // Read back, it is the same spec.
+  assert.deepEqual(documentToSpec(doc).spec, spec);
+});
+
+test("different pieces of one photo are cut together; boards and cut_with are checked", () => {
+  const { doc } = specToDocument("Escritorio", { columns: [{ width_cm: 120, blocks: [{ height_cm: 75, inside: "empty" }] }], cut_with: [{ design_id: "studio-shelf", quantity: 2 }] }, [], undefined, new Map([["studio-shelf", "Repisa"]]));
+  assert.deepEqual(doc.cutSetup?.extras, [{ id: "studio-shelf", title: "Repisa", quantity: 2 }]);
+  assert.deepEqual(documentToSpec(doc).spec.cut_with, [{ design_id: "studio-shelf", quantity: 2 }]);
+  assert.deepEqual(
+    validateSpec({ copies: 0, cut_with: [{ design_id: "" }], columns: [{ width_cm: 60, blocks: [{ height_cm: 10, inside: "empty", boards: { side: false } }] }] }),
+    [
+      "copies must be a whole number 1–50",
+      "cut_with[0].design_id must be a design id from list_designs",
+      "columns[0].blocks[0].boards.side is not a board of a block (left, right, top, bottom, back)",
+    ],
+  );
+});
+
+test("the ChatGPT instructions fit the 8,000 characters a GPT or Project allows", () => {
+  const text = readFileSync("integrations/chatgpt/instructions.md", "utf8");
+  assert.ok(text.length <= 8000, `${text.length} characters`);
 });

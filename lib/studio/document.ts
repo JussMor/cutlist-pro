@@ -300,6 +300,8 @@ export interface CutSetup {
    */
   sheetSizes?: Record<string, { L: number; W: number }>;
   extras?: { id: string; title: string; quantity: number }[];
+  /** Identical pieces of this design to cut (three equal shelves = 3). Missing = 1. */
+  copies?: number;
 }
 
 export const DEFAULT_CUT_SETUP: CutSetup = {

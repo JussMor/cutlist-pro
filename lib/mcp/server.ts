@@ -70,6 +70,17 @@ const BLOCK_SCHEMA = {
       maximum: 120,
       description: "The block's own depth, shallower than the piece (wall cabinets of 35 cm). Flush with the back.",
     },
+    boards: {
+      type: "object",
+      description: "Boards the block does not have (false): a floating L shelf is { left: false, top: false, back: false }. Missing = all.",
+      properties: {
+        left: { type: "boolean" },
+        right: { type: "boolean" },
+        top: { type: "boolean" },
+        bottom: { type: "boolean" },
+        back: { type: "boolean" },
+      },
+    },
   },
 } as const;
 
@@ -97,6 +108,21 @@ export const SPEC_SCHEMA = {
       },
     },
     plinth_cm: { type: "number", minimum: 3, maximum: 30, description: "Kick board (toe kick) under the piece, cm high." },
+    copies: {
+      type: "integer",
+      minimum: 1,
+      maximum: 50,
+      description: "Identical pieces of this design (a photo with three equal shelves = one shelf, copies 3).",
+    },
+    cut_with: {
+      type: "array",
+      description: "Other designs (from create_design or list_designs) cut on the same sheets as this one: the other different pieces of the same photo.",
+      items: {
+        type: "object",
+        required: ["design_id"],
+        properties: { design_id: { type: "string" }, quantity: { type: "integer", minimum: 1, maximum: 50 } },
+      },
+    },
     part_thickness: {
       type: "object",
       description: "Thickness (mm) of a kind of part when it is not the piece's own. Match the sheet it is cut from.",
@@ -233,6 +259,17 @@ async function resolveSheets(ctx: ServerContext, spec: DesignSpec): Promise<Shee
   return found;
 }
 
+/** Titles of the designs a spec cuts with; an unknown id is an error the assistant can fix. */
+async function resolveCutWith(ctx: ServerContext, spec: DesignSpec): Promise<Map<string, string>> {
+  const titles = new Map<string, string>();
+  for (const c of spec.cut_with ?? []) {
+    const other = await ctx.backend.getDesign(c.design_id);
+    if (!other) throw new ToolError(`cut_with: no design with id ${c.design_id}. Create it first, or call list_designs.`);
+    titles.set(c.design_id, other.title);
+  }
+  return titles;
+}
+
 function checkedSpec(spec: unknown): DesignSpec {
   const errors = validateSpec(spec);
   if (errors.length > 0) throw new ToolError(`The spec has problems:\n- ${errors.join("\n- ")}`);
@@ -286,7 +323,7 @@ export async function runTool(name: string, args: Args, ctx: ServerContext): Pro
       const title = String(args.title ?? "");
       if (!isValidStudioTitle(title)) throw new ToolError("title must be a real project name.");
       const spec = checkedSpec(args.spec);
-      const { doc, warnings } = specToDocument(title, spec, await resolveSheets(ctx, spec));
+      const { doc, warnings } = specToDocument(title, spec, await resolveSheets(ctx, spec), undefined, await resolveCutWith(ctx, spec));
       await ctx.backend.saveDesign(doc);
       return { id: doc.id, title: doc.title, url: linkOf(ctx, doc.id), summary: summarizeDocument(doc), warnings };
     }
@@ -298,7 +335,8 @@ export async function runTool(name: string, args: Args, ctx: ServerContext): Pro
       const title = args.title != null ? String(args.title) : current.title;
       if (!isValidStudioTitle(title)) throw new ToolError("title must be a real project name.");
       const spec = checkedSpec(args.spec);
-      const { doc, warnings } = specToDocument(title, spec, await resolveSheets(ctx, spec), current);
+      if ((spec.cut_with ?? []).some((c) => c.design_id === id)) throw new ToolError("cut_with cannot name the design itself.");
+      const { doc, warnings } = specToDocument(title, spec, await resolveSheets(ctx, spec), current, await resolveCutWith(ctx, spec));
       await ctx.backend.saveDesign(doc);
       return { id: doc.id, title: doc.title, url: linkOf(ctx, doc.id), summary: summarizeDocument(doc), warnings };
     }

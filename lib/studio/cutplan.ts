@@ -161,7 +161,8 @@ export function buildCutPlan(input: {
     }
   };
 
-  addDoc(doc, 1, null);
+  // Several identical pieces of this design: every part times their number.
+  addDoc(doc, Math.max(1, Math.floor(setup.copies ?? 1)), null);
   for (const manual of doc.manualPanels ?? []) {
     const key = `manual-${manual.id}`;
     parts.push({

@@ -347,6 +347,24 @@ export function CutlistPane() {
           />
         </label>
         <label className="block">
+          <span className="mb-1.5 block text-[12px] text-[#a8a39d]">Muebles iguales a este</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={50}
+            step={1}
+            defaultValue={setup.copies ?? 1}
+            key={`copies-${setup.copies ?? 1}`}
+            data-testid="cut-copies"
+            onBlur={(e) => {
+              const v = Math.round(parseFloat(e.target.value));
+              if (!Number.isNaN(v) && v >= 1 && v <= 50 && v !== (setup.copies ?? 1)) changeSetup({ copies: v });
+            }}
+            className="w-24 rounded-xl bg-[#121110] px-3 py-1.5 text-[18px] font-medium tabular-nums text-[#ffb800] outline-none focus:ring-2 focus:ring-[#ffb800]/70"
+          />
+        </label>
+        <label className="block">
           <span className="mb-1.5 block text-[12px] text-[#a8a39d]">Refilado por lado (cm)</span>
           <input
             type="number"
@@ -494,7 +512,7 @@ export function CutlistPane() {
         <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#161514] p-1" role="group" aria-label="Qué ver">
           {(
             [
-              ["parts", `Piezas · ${pieceCount}`],
+              ["parts", `Piezas · ${pieceCount}${(setup.copies ?? 1) > 1 ? ` (${setup.copies} muebles)` : ""}`],
               ["cut", saved ? `Corte · ${saved.result.sheets.length} ${saved.result.sheets.length === 1 ? "plancha" : "planchas"}` : "Corte"],
             ] as ["parts" | "cut", string][]
           ).map(([id, label]) => (

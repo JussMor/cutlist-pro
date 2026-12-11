@@ -16,6 +16,7 @@ import {
   cellFront,
   cellInterior,
   createStudioDocument,
+  DEFAULT_CUT_SETUP,
   genId,
   MAX_MODULE_HEIGHT_CM,
   normalizeStudioTitle,
@@ -57,6 +58,19 @@ export interface SpecBlock {
   split?: { cols: number; rows: number };
   /** The block's own depth (cm), shallower than the piece: wall cabinets of 35 cm. Flush with the back. */
   depth_cm?: number;
+  /**
+   * Boards the block does not have (false). A floating L shelf is a bottom
+   * and one side: { left: false, top: false, back: false }. Missing = all.
+   */
+  boards?: SpecBoards;
+}
+
+export interface SpecBoards {
+  left?: boolean;
+  right?: boolean;
+  top?: boolean;
+  bottom?: boolean;
+  back?: boolean;
 }
 
 export interface SpecColumn {
@@ -105,6 +119,10 @@ export interface DesignSpec {
   /** Kick board under the piece (toe kick), cm high. */
   plinth_cm?: number;
   part_thickness?: SpecPartThickness;
+  /** Identical pieces of this design (three equal shelves = 3). The cut list multiplies every part. */
+  copies?: number;
+  /** Other designs cut on the same sheets as this one, each with how many of it. */
+  cut_with?: { design_id: string; quantity?: number }[];
   /** Left to right as seen from the front. */
   columns: SpecColumn[];
   /** Catalog sheet ids from list_materials. */
@@ -189,6 +207,16 @@ export function validateSpec(spec: unknown): string[] {
       }
     }
   }
+  if (s.copies != null && (!Number.isInteger(s.copies) || s.copies < 1 || s.copies > 50)) {
+    errors.push("copies must be a whole number 1–50");
+  }
+  if (s.cut_with != null) {
+    if (!Array.isArray(s.cut_with)) errors.push("cut_with must be a list of { design_id, quantity }");
+    else s.cut_with.forEach((c, i) => {
+      if (!c || typeof c.design_id !== "string" || c.design_id.length === 0) errors.push(`cut_with[${i}].design_id must be a design id from list_designs`);
+      if (c?.quantity != null && (!Number.isInteger(c.quantity) || c.quantity < 1 || c.quantity > 50)) errors.push(`cut_with[${i}].quantity must be a whole number 1–50`);
+    });
+  }
   if (!Array.isArray(s.columns) || s.columns.length === 0) {
     errors.push("columns must list at least one column");
     return errors;
@@ -230,6 +258,13 @@ export function validateSpec(spec: unknown): string[] {
       if (b.door != null && !DOORS.includes(b.door)) errors.push(`${bat}.door must be one of ${DOORS.join(", ")}`);
       if (b.depth_cm != null && (!isNum(b.depth_cm) || b.depth_cm < SPEC_LIMITS.depthCm[0] || b.depth_cm > (s.depth_cm ?? 60))) {
         errors.push(`${bat}.depth_cm must be ${SPEC_LIMITS.depthCm[0]}–${s.depth_cm ?? 60} (no deeper than the piece)`);
+      }
+      if (b.boards != null) {
+        if (typeof b.boards !== "object") errors.push(`${bat}.boards must be an object`);
+        else for (const [k, v] of Object.entries(b.boards)) {
+          if (!["left", "right", "top", "bottom", "back"].includes(k)) errors.push(`${bat}.boards.${k} is not a board of a block (left, right, top, bottom, back)`);
+          else if (typeof v !== "boolean") errors.push(`${bat}.boards.${k} must be true or false`);
+        }
       }
       if (b.inside === "drawers" && b.door != null && b.door !== "none") {
         errors.push(`${bat}: drawers are their own fronts; leave door out of a drawer block`);
@@ -292,6 +327,8 @@ export function specToDocument(
   spec: DesignSpec,
   sheets: SheetRef[],
   base?: Pick<StudioDocument, "id" | "createdAt" | "cutSetup" | "manualPanels">,
+  /** Titles of the designs named in cut_with, by id. */
+  titles?: Map<string, string>,
 ): { doc: StudioDocument; warnings: string[] } {
   const warnings: string[] = [];
   let doc = createStudioDocument(title);
@@ -326,6 +363,8 @@ export function specToDocument(
       };
       if (b.inside === "gap") cell.active = false;
       if (b.depth_cm != null && b.inside !== "gap" && b.depth_cm < (spec.depth_cm ?? 60)) cell.depth = b.depth_cm;
+      const off = Object.entries(b.boards ?? {}).filter(([, on]) => on === false);
+      if (off.length > 0 && b.inside !== "gap") cell.faces = Object.fromEntries(off.map(([k]) => [k, false]));
       if (b.inside === "shelves") cell.shelfCount = b.shelves ?? 1;
       if (b.inside === "drawers") cell.drawerCount = split ? 1 : (b.drawers ?? 2);
       if (split) splits.push({ cellId: cell.id, cols: split.cols, rows: split.rows });
@@ -381,6 +420,21 @@ export function specToDocument(
     doc = toggleOpenJoint(doc, left.id, right.id);
     if (col.join_next === "with_gaps") doc = setJointGaps(doc, left.id, right.id, true);
   });
+
+  // Identical copies and other designs cut on the same sheets.
+  if (spec.copies != null || spec.cut_with != null) {
+    doc = {
+      ...doc,
+      cutSetup: {
+        ...DEFAULT_CUT_SETUP,
+        ...(doc.cutSetup ?? {}),
+        ...(spec.copies != null ? { copies: spec.copies } : {}),
+        ...(spec.cut_with != null
+          ? { extras: spec.cut_with.map((c) => ({ id: c.design_id, title: titles?.get(c.design_id) ?? c.design_id, quantity: c.quantity ?? 1 })) }
+          : {}),
+      },
+    };
+  }
 
   const byId = new Map(sheets.map((s) => [s.odooId, s]));
   const m = spec.materials ?? {};
@@ -464,6 +518,8 @@ export function documentToSpec(doc: StudioDocument): { spec: DesignSpec; notes: 
       const doors = doorsOf.get(cell.id);
       if (doors && doors > 1) b.doors = doors;
       if (cell.depth != null && cell.depth < doc.globals.depth) b.depth_cm = cell.depth;
+      const off = Object.entries(cell.faces ?? {}).filter(([, on]) => on === false);
+      if (off.length > 0) b.boards = Object.fromEntries(off.map(([k]) => [k, false]));
       return b;
     }),
   }));
@@ -490,6 +546,10 @@ export function documentToSpec(doc: StudioDocument): { spec: DesignSpec; notes: 
         : {}),
       ...(plinth ? { plinth_cm: plinth.height ?? 10 } : {}),
       ...(Object.keys(partThickness).length > 0 ? { part_thickness: partThickness } : {}),
+      ...((doc.cutSetup?.copies ?? 1) > 1 ? { copies: doc.cutSetup?.copies } : {}),
+      ...((doc.cutSetup?.extras ?? []).length > 0
+        ? { cut_with: (doc.cutSetup?.extras ?? []).map((e) => ({ design_id: e.id, quantity: e.quantity })) }
+        : {}),
       columns,
       ...(Object.keys(materials).length > 0 ? { materials } : {}),
     },
@@ -506,6 +566,9 @@ export interface DesignSummary {
   columns: string[];
   pieces: Record<MaterialGroup, number>;
   pieces_total: number;
+  /** Identical pieces of this design; pieces_all_copies = pieces_total × copies. */
+  copies: number;
+  pieces_all_copies: number;
   /** Boards that would rest on nothing: a design mistake worth fixing. */
   unsupported_boards: number;
 }
@@ -542,6 +605,9 @@ export function summarizeDocument(doc: StudioDocument): DesignSummary {
     ),
     pieces,
     pieces_total: pieces.body + pieces.fronts + pieces.drawers + pieces.backs,
+    copies: Math.max(1, Math.floor(doc.cutSetup?.copies ?? 1)),
+    pieces_all_copies:
+      (pieces.body + pieces.fronts + pieces.drawers + pieces.backs) * Math.max(1, Math.floor(doc.cutSetup?.copies ?? 1)),
     unsupported_boards: findUnsupportedBoards(doc).length,
   };
 }

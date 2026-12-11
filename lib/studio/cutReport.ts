@@ -409,6 +409,7 @@ export function buildCutReportHtml(input: CutReportInput): string {
         : `${n1(setup.sheetL)} × ${n1(setup.sheetW)}`
     } cm</div>`,
     (setup.trimCm ?? 0) > 0 ? `<div><span>Refilado:</span> ${n1(setup.trimCm ?? 0)} cm por lado</div>` : "",
+    (setup.copies ?? 1) > 1 ? `<div><span>Muebles iguales:</span> ${setup.copies}</div>` : "",
     `<div><span>Orden de corte:</span> ${esc(SPLIT_LABEL[setup.split] ?? setup.split)}</div>`,
     `<div><span>Veta:</span> ${esc(GRAIN_LABEL[setup.grain] ?? setup.grain)}</div>`,
     `<div><span>Sierra:</span> ${n1(input.kerfCm * 10)} mm</div>`,

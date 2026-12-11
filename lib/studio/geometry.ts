@@ -331,7 +331,8 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
     }
     case "divider": {
       const n = Math.max(1, cell.dividerCount ?? 1);
-      const divH = Math.max(0.02, ch - t);
+      // From the floor to the top of the block: nothing sits between them.
+      const divH = Math.max(0.02, ch);
       // Half a board back from the front, up to the face of the back board.
       const z1 = D - (ctx.backT ?? t);
       for (let d = 0; d < n; d++) {
@@ -583,12 +584,15 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
       if (!isSubActive(r, c) && !isSubActive(r, c + 1)) continue;
       const x = cx - innerW / 2 + (c + 1) * subW;
       const rBottom = bottom + r * subH;
-      const rCy = rBottom + subH / 2;
+      // From the block's floor (or the shelf under this row) to its top (or the
+      // shelf over it): half a board is left only where a row shelf sits.
+      const y0 = rBottom + (r > 0 ? t / 2 : 0);
+      const y1 = rBottom + subH - (r < rows - 1 ? t / 2 : 0);
       boxes.push({
         id: `sg-vdiv-${ci}-${idx}-c${c}-r${r}`,
         role: "divider-panel",
-        pos: [x, rCy, (t / 2 + D - (ctx.backT ?? t)) / 2],
-        size: [t, Math.max(0.01, subH - t), Math.max(0.01, D - (ctx.backT ?? t) - t / 2)],
+        pos: [x, (y0 + y1) / 2, (t / 2 + D - (ctx.backT ?? t)) / 2],
+        size: [t, Math.max(0.01, y1 - y0), Math.max(0.01, D - (ctx.backT ?? t) - t / 2)],
         color: ROLE_COLORS["divider-panel"],
         meta: { column: ci, cell: metaCell },
       });
