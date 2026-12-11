@@ -67,16 +67,16 @@ export interface KitchenStarter {
 }
 export const KITCHEN_STARTER: KitchenStarter = {
   width: 60, depth: 58, counterHeight: 90, plinth: 10, topThickness: 38, topOverhang: 20,
-  splash: 60, upperHeight: 70, upperDepth: 35, thickness: 18,
+  splash: 60, upperHeight: 70, upperDepth: 35, thickness: 15,
 };
 
-export const DESK_STARTER: DeskStarter = { width: 140, depth: 70, height: 75, topThickness: 25, thickness: 18 };
+export const DESK_STARTER: DeskStarter = { width: 140, depth: 70, height: 75, topThickness: 25, thickness: 15 };
 export const DOOR_STARTER: DoorStarter = {
   width: 82.5, height: 203, leafThickness: 40,
   frame: true, wall: 10,
   casing: true, casingSides: 2, casingWidth: 7, casingThickness: 12,
 };
-export const COLUMN_STARTER: ColumnStarter = { width: 30, depth: 30, height: 250, thickness: 18, plinth: 0, cap: false };
+export const COLUMN_STARTER: ColumnStarter = { width: 30, depth: 30, height: 250, thickness: 15, plinth: 0, cap: false };
 
 const NO_BOX: CellFaces = { left: false, right: false, top: false, bottom: false, back: false };
 const round1 = (v: number) => Math.round(v * 10) / 10;

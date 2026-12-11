@@ -52,7 +52,10 @@ export function CutResultView({
   saved,
   stale,
   unsaved,
+  flagged,
 }: {
+  /** Optimizer panel ids of parts cut from a sheet of another thickness. */
+  flagged?: Set<string>;
   saved: SavedOptimization;
   /** The project changed after this result. */
   stale: boolean;
@@ -151,6 +154,15 @@ export function CutResultView({
                   return (
                     <g key={`${p.panelId}-${i}`}>
                       <rect x={p.x} y={p.y} width={p.w} height={p.h} fill={color} stroke="#0f0e0d" strokeWidth="0.7" />
+                      {flagged?.has(p.panelId.slice(0, p.panelId.lastIndexOf("-"))) && (
+                        <rect
+                          x={p.x + 0.9} y={p.y + 0.9} width={Math.max(0, p.w - 1.8)} height={Math.max(0, p.h - 1.8)}
+                          fill="none" stroke="#ffb800" strokeWidth="1.6" strokeDasharray="3 1.5"
+                          data-testid="result-wrong-thickness"
+                        >
+                          <title>Grosor distinto al de la plancha</title>
+                        </rect>
+                      )}
                       {(roomy || tight) && (
                         <g transform={tight ? `translate(${p.x + p.w} ${p.y}) rotate(90)` : `translate(${p.x} ${p.y})`}>
                           <text x="2.2" y="6.5" fontSize="5" fontWeight="600" fill={ink}>

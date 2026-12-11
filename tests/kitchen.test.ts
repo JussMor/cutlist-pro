@@ -25,7 +25,13 @@ import {
   type StudioDocument,
 } from "@/lib/studio/document";
 import { assemblyBounds, blockLeafWidths, buildAssembly, expandAssembly, planAssembly, type Box3D } from "@/lib/studio/geometry";
-import { applyStarter } from "@/lib/studio/starters";
+import { applyStarter as applyStarterDefault, deskStarter, kitchenStarter, type StarterKind } from "@/lib/studio/starters";
+
+// These tests measure the rules at 18 mm boards; the starters default to 15 mm.
+const applyStarter = (doc: StudioDocument, kind: StarterKind): StudioDocument =>
+  kind === "kitchen" ? kitchenStarter(doc, { thickness: 18 })
+  : kind === "desk" ? deskStarter(doc, { thickness: 18 })
+  : applyStarterDefault(doc, kind);
 
 const blank = (): StudioDocument => createStudioDocument("kitchen");
 const cm = (v: number) => Math.round(v * 1000) / 10;

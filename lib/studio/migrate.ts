@@ -47,12 +47,14 @@ function defined<T extends object>(values: T): Partial<T> {
 
 export function migrateStudioDocument(stored: StoredStudioDocument): StudioDocument {
   if (stored.schemaVersion === 2) return stored;
+  const OLD_THICKNESS = 18;
   const { furnitureMode, deskConfig: desk, doorConfig: door, columnConfig: column, ...doc } = stored;
 
   if (furnitureMode === "desk") {
     return deskStarter(doc, defined({
       width: desk?.width, depth: desk?.depth, height: desk?.height,
-      topThickness: desk?.topThickness, thickness: desk?.legThickness,
+      // Old projects were built at 18 mm when they did not say otherwise.
+      topThickness: desk?.topThickness, thickness: desk?.legThickness ?? OLD_THICKNESS,
     }));
   }
   if (furnitureMode === "door") {
@@ -67,7 +69,7 @@ export function migrateStudioDocument(stored: StoredStudioDocument): StudioDocum
   if (furnitureMode === "column") {
     return columnStarter(doc, defined({
       width: column?.colWidth, depth: column?.colDepth, height: column?.height,
-      thickness: column?.claddingThickness,
+      thickness: column?.claddingThickness ?? OLD_THICKNESS,
       plinth: column?.plinth ? column.plinthHeight : 0, cap: column?.cap,
     }));
   }

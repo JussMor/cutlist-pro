@@ -206,6 +206,19 @@ export interface WideFront {
 export const WIDE_FRONT_MAX_DOORS = 6;
 const WIDE_LEAF_MIN_CM = 5;
 
+/**
+ * Board thickness (mm) of a kind of part when it is not the piece's own
+ * thickness: 4 mm drawer bottoms, 6 mm backs, 18 mm fronts. Missing = the
+ * rule of before: backs and fronts as the piece, drawer boxes about 83% of
+ * it, drawer bottoms about 28%.
+ */
+export interface PartThickness {
+  back?: number;
+  front?: number;
+  drawerBox?: number;
+  drawerBottom?: number;
+}
+
 export interface StudioGlobals {
   depth: number;     // centimeters
   thickness: number; // mm
@@ -223,6 +236,7 @@ export interface StudioGlobals {
    * wall unless someone says it stands free (false).
    */
   wallMounted?: boolean;
+  partThickness?: PartThickness;
 }
 
 export interface ManualPanel {

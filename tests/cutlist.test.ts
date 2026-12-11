@@ -9,6 +9,7 @@ import test from "node:test";
 import { computeDespiece, type DespieceResult } from "@/lib/studio/despiece";
 import { findUnsupportedBoards } from "@/lib/studio/checks";
 import {
+  createStudioDocument,
   addColumn,
   columnRuns,
   hasTurns,
@@ -51,6 +52,7 @@ import { casingParts, doorFrameParts } from "@/lib/studio/doorParts";
 import {
   applyStarter,
   columnStarter,
+  deskStarter,
   hasDoorFrame,
   isDoorPiece,
   setDoorFrame,
@@ -252,8 +254,14 @@ const blank = () => ({ ...fixture("empty"), globals: { depth: 45, thickness: 18,
 const cut = (d: Parameters<typeof computeDespiece>[0]) =>
   computeDespiece(d).panels.map((p) => `${p.role} ${p.width}x${p.height}x${p.thickness} q${p.qty}`);
 
+test("starters are 15 mm boards unless told otherwise", () => {
+  const fresh = () => createStudioDocument();
+  for (const kind of ["cabinet", "desk", "kitchen"] as const) assert.equal(applyStarter(fresh(), kind).globals.thickness, 15, kind);
+  assert.equal(columnStarter(fresh()).globals.thickness, 15);
+});
+
 test("starters: desk, door and column are one tap and plain blocks", () => {
-  const desk = applyStarter(blank(), "desk");
+  const desk = deskStarter(blank(), { thickness: 18 });
   assert.deepEqual(triple(assemblyBounds(buildAssembly(desk)).size), [1.4, 0.75, 0.7]);
   assert.deepEqual(cut(desk), ["vertical-side 70x72.5x1.8 q2", "fixed-panel 70x140x2.5 q1"]);
 
@@ -336,7 +344,7 @@ test("starters: desk, door and column are one tap and plain blocks", () => {
 
   // Cladding around a 30 x 30 cm pillar: clear space inside is exactly 30 cm wide.
   // No longer a starting point; old Column projects still open through it.
-  const column = columnStarter(blank());
+  const column = columnStarter(blank(), { thickness: 18 });
   const sides = buildAssembly(column).filter((b) => b.role === "side");
   // 250 cm is taller than the 244 cm sheet: every board comes in two pieces.
   assert.equal(sides.length, 4);

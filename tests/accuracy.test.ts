@@ -186,3 +186,24 @@ test("drawers are their own fronts: no door over them; under a tall door they ar
   assert.equal(boxes.filter((b) => b.role === "drawer-side").length, 4, "the drawer boxes stay");
   assert.deepEqual(boardsInsideEachOther(boxes), []);
 });
+
+test("each kind of part can take its own board thickness", () => {
+  const base = lKitchen();
+  const doc: StudioDocument = {
+    ...base,
+    globals: { ...base.globals, partThickness: { back: 4, front: 18, drawerBox: 15, drawerBottom: 4 } },
+  };
+  const panels = computeDespiece(doc).panels;
+  const thick = (role: string) => [...new Set(panels.filter((p) => p.role === role).map((p) => p.thickness))];
+  assert.deepEqual(thick("back-panel"), [0.4]);
+  assert.deepEqual(thick("door"), [1.8]);
+  assert.deepEqual(thick("drawer-front"), [1.8]);
+  assert.deepEqual(thick("drawer-side"), [1.5]);
+  assert.deepEqual(thick("drawer-bottom"), [0.4]);
+  assert.deepEqual(thick("vertical-side"), [1.5], "the body keeps the piece's thickness");
+  // Shelves stop at the thinner back: 60 − 0.4 − 1 cm.
+  assert.ok(panels.some((p) => p.role === "horizontal-deck" && p.width === 58.6));
+  assert.deepEqual(boardsInsideEachOther(buildAssembly(doc)), []);
+  // Nothing set: the rule of before.
+  assert.deepEqual(computeDespiece({ ...base, globals: { ...base.globals, partThickness: {} } }).panels, computeDespiece(base).panels);
+});

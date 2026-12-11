@@ -159,6 +159,8 @@ interface CellCtx {
   backT?: number;
   /** A door of another block runs over this one: its drawers are inner drawers, with no front of their own. */
   behindDoor?: boolean;
+  /** Thickness of each kind of part; missing = the piece's boards. */
+  P?: PartT;
   /** Where the next side of a corner begins (x, meters): fronts keep to what stays in view. */
   frontLimit?: number;
 }
@@ -231,13 +233,14 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
     case "drawer": {
       const n = Math.max(1, cell.drawerCount ?? 1);
       const fh = ch / n - gap;
-      const sideT = Math.min(t, Math.max(0.008, t * 0.83));
-      const bottomT = Math.min(t, Math.max(0.004, t * 0.28));
+      const sideT = ctx.P?.drawerBox ?? Math.min(t, Math.max(0.008, t * 0.83));
+      const bottomT = ctx.P?.drawerBottom ?? Math.min(t, Math.max(0.004, t * 0.28));
+      const drawerFrontT = frontT(cell, t, ctx.P);
       const backT = sideT;
       const drawerDepth = Math.max(0.05, D - t - 0.02);
       const sideH = Math.max(0.04, fh - 0.02);
       const drawerInnerW = Math.max(0.02, innerW - sideT * 2);
-      const frontZ = -t / 2;
+      const frontZ = -drawerFrontT / 2;
       const drawerCenterZ = t + drawerDepth / 2;
       for (let d = 0; d < n; d += 1) {
         const yy = bottom + gap / 2 + fh / 2 + d * (ch / n);
@@ -247,7 +250,7 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
           id: `drawer-${ci}-${idx}-${d}`,
           role: "drawer-front",
           pos: [cx, yy, frontZ + openZ],
-          size: [innerW - gap, fh, t],
+          size: [innerW - gap, fh, drawerFrontT],
           color: ROLE_COLORS["drawer-front"],
           meta: { column: ci, cell: idx, drawer: d },
         });
@@ -358,13 +361,28 @@ function addCellContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void {
   const closing = view && interior === "empty" && cellInterior(cell) === "drawer" ? "panel" : front;
   addFront(boxes, closing, {
     cx: view ? view.cx : cx, innerW: view ? view.innerW : innerW,
-    cyc, ch, top, t: frontT(cell, t), ci, idx, gap, state, inset: cell.frontSpec?.inset,
+    cyc, ch, top, t: frontT(cell, t, ctx.P), ci, idx, gap, state, inset: cell.frontSpec?.inset,
   });
 }
 
 /** Thickness of a block's front board, in meters. */
-const frontT = (cell: StudioCell, t: number) =>
-  cell.frontSpec?.thickness != null ? Math.max(0.003, mm(cell.frontSpec.thickness)) : t;
+const frontT = (cell: StudioCell, t: number, P?: PartT) =>
+  cell.frontSpec?.thickness != null ? Math.max(0.003, mm(cell.frontSpec.thickness)) : (P?.front ?? t);
+
+/** Thickness of each kind of part, in meters (see PartThickness). */
+interface PartT {
+  back: number;
+  front: number;
+  drawerBox?: number;
+  drawerBottom?: number;
+}
+
+function partThicknessOf(doc: StudioDocument): PartT {
+  const t = mm(doc.globals.thickness);
+  const p = doc.globals.partThickness ?? {};
+  const of = (v?: number) => (v != null && v > 0 ? Math.max(0.002, mm(v)) : undefined);
+  return { back: of(p.back) ?? t, front: of(p.front) ?? t, drawerBox: of(p.drawerBox), drawerBottom: of(p.drawerBottom) };
+}
 
 interface FrontCtx {
   /** The leaf sits inside the box, flush with its front edge (see FrontSpec.inset). */
@@ -631,8 +649,8 @@ function addSubgridContent(boxes: Box3D[], cell: StudioCell, ctx: CellCtx): void
       boxes.push({
         id: `sg-back-${ci}-${idx}-r${r}-c${c}`,
         role: "back",
-        pos: [cCx, rCy, D - t / 2],
-        size: [Math.max(0.01, subW - t), Math.max(0.01, subH - t), t],
+        pos: [cCx, rCy, D - (ctx.P?.back ?? t) / 2],
+        size: [Math.max(0.01, subW - t), Math.max(0.01, subH - t), ctx.P?.back ?? t],
         color: ROLE_COLORS.back,
         meta: { column: ci, cell: metaCell },
       });
@@ -671,10 +689,10 @@ function addLeafSet(boxes: Box3D[], cell: StudioCell, front: WideFront | undefin
     const xr = edges[k + 1] - (k < widths.length - 1 ? t / 2 : 0);
     addCellContent(boxes, cell, {
       cx: (xl + xr) / 2, innerW: Math.max(0.02, xr - xl), bottom, top, D, t, ci,
-      idx: 200000 + idx * 10 + k, state, skipFront: true,
+      idx: 200000 + idx * 10 + k, state, skipFront: true, backT: ctx.backT, P: ctx.P,
     });
   });
-  const frontThickness = frontT(cell, t);
+  const frontThickness = frontT(cell, t, ctx.P);
   widths.forEach((_, k) => {
     // The last of several leaves hangs from the far side; the others from their left.
     const hinge = k > 0 && k === widths.length - 1 ? "right" : "left";
@@ -706,6 +724,7 @@ interface BlockCtx {
   frontLimit?: number;
   /** The block's own set of doors (a WideFront over this block alone). */
   leafSet?: WideFront;
+  P?: PartT;
 }
 
 /**
@@ -758,12 +777,13 @@ function addIndependentBlock(
   if (faces.top) deckAt(y0 + h - t / 2, 1);
 
   // A split block with an emptied part makes its own per-part backs, as in a shared cell.
+  const bt = ctx.P?.back ?? t;
   if (!hasEmptiedPart(cell) && faces.back) {
     boxes.push({
       id: `back-${ci}-${idx}`,
       role: "back",
-      pos: [cx, cy, D - t / 2],
-      size: [innerW, Math.max(0.02, top - bottom), t],
+      pos: [cx, cy, D - bt / 2],
+      size: [innerW, Math.max(0.02, top - bottom), bt],
       color: ROLE_COLORS.back,
       meta: { column: ci, cell: idx },
     });
@@ -772,12 +792,12 @@ function addIndependentBlock(
   // Fill and front are laid out for a box of depth `d`, then pushed back so the
   // block's rear face lines up with the rest of the piece.
   const first = boxes.length;
-  const backT = faces.back || hasEmptiedPart(cell) ? t : 0;
-  const cellCtx: CellCtx = { cx, innerW, bottom, top, D: d, t, ci, idx, state, frontLimit, backT };
+  const backT = faces.back || hasEmptiedPart(cell) ? bt : 0;
+  const cellCtx: CellCtx = { cx, innerW, bottom, top, D: d, t, ci, idx, state, frontLimit, backT, P: ctx.P };
   if (cell.subgrid) {
     addSubgridContent(boxes, cell, cellCtx);
     addSplitFrontInView(boxes, cell, {
-      cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx, gap: 0.003, state, inset: cell.frontSpec?.inset,
+      cx, innerW, cyc: (bottom + top) / 2, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t, ctx.P), ci, idx, gap: 0.003, state, inset: cell.frontSpec?.inset,
     }, frontLimit);
   } else if (!addLeafSet(boxes, cell, ctx.leafSet, cellCtx)) {
     addCellContent(boxes, cell, cellCtx);
@@ -1183,6 +1203,8 @@ function buildRun(
   coverRight?: (y0: number, y1: number) => number,
 ): Box3D[] {
   const t = mm(doc.globals.thickness);
+  const P = partThicknessOf(doc);
+  const bt = P.back;
   const D = Math.max(0.05, cm(doc.globals.depth));
   const boxes: Box3D[] = [];
 
@@ -1610,6 +1632,7 @@ function buildRun(
             xR: slotEdge(ci, 1, y0, y1),
             y0, y1, D, t, ci, idx: globalIdx, state, frontLimit: frontLimit(ci, y0, y1),
             leafSet: leafSets.get(cell.id),
+            P,
           });
           cellBoundsMap.set(cell.id, { ...block, ci });
           tagCellBoards();
@@ -1624,8 +1647,8 @@ function buildRun(
           boxes.push({
             id: `back-${ci}-${globalIdx}`,
             role: "back",
-            pos: [cx, cyc, D - t / 2],
-            size: [innerW, Math.max(0.02, top - bottom), t],
+            pos: [cx, cyc, D - bt / 2],
+            size: [innerW, Math.max(0.02, top - bottom), bt],
             color: ROLE_COLORS.back,
             meta: { column: ci, cell: globalIdx, module: mi },
           });
@@ -1633,20 +1656,20 @@ function buildRun(
 
         cellBoundsMap.set(cell.id, { bottom, top, cx, innerW, ci });
         // What stands inside stops at the face of the back board, when there is one.
-        const backT = col.noCarcass || (!hasEmptiedPart(cell) && !face(cell, "back")) ? 0 : t;
+        const backT = col.noCarcass || (!hasEmptiedPart(cell) && !face(cell, "back")) ? 0 : bt;
 
         if (cell.subgrid) {
-          addSubgridContent(boxes, cell, { cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state, backT });
+          addSubgridContent(boxes, cell, { cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state, backT, P });
           if (!spanSkipCells.has(cell.id)) {
             addSplitFrontInView(
               boxes, cell,
-              { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t), ci, idx: globalIdx, gap: 0.003, state, inset: cell.frontSpec?.inset },
+              { cx, innerW, cyc, ch: Math.max(0.02, top - bottom), top, t: frontT(cell, t, P), ci, idx: globalIdx, gap: 0.003, state, inset: cell.frontSpec?.inset },
               frontLimit(ci, nominalY[localIdx], nominalY[localIdx + 1]),
             );
           }
         } else {
           const content: CellCtx = {
-            cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state, backT,
+            cx, innerW, bottom, top, D, t, ci, idx: globalIdx, state, backT, P,
             skipFront: spanSkipCells.has(cell.id),
             behindDoor: spanSkipCells.has(cell.id),
             frontLimit: frontLimit(ci, nominalY[localIdx], nominalY[localIdx + 1]),
@@ -1711,8 +1734,8 @@ function buildRun(
       id: `back-grouped-${ciL}-${ciR}-m${mi}`,
       key: `back/${doc.columns[ciL].id}:${doc.columns[ciR].id}/m${mi}`,
       role: "back",
-      pos: [cxSpan, cyc, D - t / 2],
-      size: [spanW, innerH, t],
+      pos: [cxSpan, cyc, D - bt / 2],
+      size: [spanW, innerH, bt],
       color: ROLE_COLORS.back,
       meta: { column: ciL, columnRight: ciR, module: mi },
     });
@@ -1800,7 +1823,7 @@ function buildRun(
     const front = cellFront(bottomCell);
 
     const firstSpan = boxes.length;
-    addFront(boxes, front, { cx, innerW, cyc, ch: combinedH, top: combinedTop, t: frontT(bottomCell, t), ci, idx: `span-${colId}-${bottomCellId}`, gap, state });
+    addFront(boxes, front, { cx, innerW, cyc, ch: combinedH, top: combinedTop, t: frontT(bottomCell, t, P), ci, idx: `span-${colId}-${bottomCellId}`, gap, state });
     for (let i = firstSpan; i < boxes.length; i++) {
       boxes[i] = { ...boxes[i], key: `${colId}/${bottomCellId}~${topCellId}/door/${i - firstSpan}` };
     }
@@ -1844,8 +1867,8 @@ function buildRun(
         id: `back-wide-${row.front.id}`,
         key: `${base}/back/0`,
         role: "back",
-        pos: [(left + right) / 2, cyc, D - t / 2],
-        size: [span, ch, t],
+        pos: [(left + right) / 2, cyc, D - bt / 2],
+        size: [span, ch, bt],
         color: ROLE_COLORS.back,
         meta,
       });
@@ -1874,14 +1897,14 @@ function buildRun(
       const from = boxes.length;
       addCellContent(boxes, row.cells[0], {
         cx: (xl + xr) / 2, innerW: Math.max(0.02, xr - xl), bottom, top, D, t, ci,
-        idx: 100000 + ri * 100 + k, state, skipFront: true,
+        idx: 100000 + ri * 100 + k, state, skipFront: true, backT: bt, P,
       });
       for (let i = from; i < boxes.length; i++) {
         boxes[i] = { ...boxes[i], key: `${base}/inside/${k}/${i - from}`, meta: { ...(boxes[i].meta ?? {}), module: level.mi } };
       }
     });
 
-    const frontThickness = frontT(row.cells[0], t);
+    const frontThickness = frontT(row.cells[0], t, P);
     widths.forEach((_, i) => {
       const w = edges[i + 1] - edges[i];
       // The last of several leaves hangs from the far side; the others from their left.

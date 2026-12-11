@@ -22,8 +22,8 @@ import {
   unplacedParts,
 } from "@/lib/studio/cutplan";
 import { buildCutReportHtml } from "@/lib/studio/cutReport";
-import { DEFAULT_CUT_SETUP, type CutSetup, type StudioDocument } from "@/lib/studio/document";
-import { melamineColor, sheetIdForGroup, shortSheetName } from "@/lib/studio/materials";
+import { DEFAULT_CUT_SETUP, type CutSetup, type MaterialGroup, type PartThickness, type StudioDocument } from "@/lib/studio/document";
+import { MATERIAL_GROUPS, melamineColor, sheetIdForGroup, shortSheetName } from "@/lib/studio/materials";
 import { migrateStudioDocument } from "@/lib/studio/migrate";
 import { cn } from "@/lib/utils";
 import { usePricingStore } from "@/store/pricingStore";
@@ -31,6 +31,7 @@ import { useSheetsStore } from "@/store/sheetsStore";
 import { StudioTitleRequiredError, useStudioStore } from "@/store/studioStore";
 
 import { CutResultView } from "./CutResultView";
+import { ThicknessChip, type ThicknessField } from "./ThicknessChip";
 import { fmt, PartsList } from "./PartsList";
 
 const SHEET_SIZES: { L: number; W: number; note: string }[] = [
@@ -205,6 +206,44 @@ export function CutlistPane() {
     [plan.panels, setup.sheetL, setup.sheetW],
   );
   const wrongThickness = useMemo(() => thicknessMismatches(plan, catalog), [plan, catalog]);
+  const flagged = useMemo(
+    () => new Map(wrongThickness.flatMap((w) => w.parts.map((p) => [p.id, w.sheetMm] as const))),
+    [wrongThickness],
+  );
+  const flaggedIds = useMemo(() => new Set(flagged.keys()), [flagged]);
+
+  // Board thickness per group of parts: the piece's, or set apart.
+  const setGlobals = useStudioStore((s) => s.setGlobals);
+  const thicknessOf = (group: MaterialGroup) => {
+    const t = doc.globals.thickness;
+    const own = doc.globals.partThickness ?? {};
+    const setPart = (key: keyof PartThickness, mm: number | undefined) => {
+      setGlobals({ partThickness: { ...own, [key]: mm } });
+      persist();
+    };
+    const part = (key: keyof PartThickness, label: string, rule: number, resetLabel?: string): ThicknessField => ({
+      label,
+      value: own[key] ?? rule,
+      own: own[key] != null,
+      onChange: (mm) => setPart(key, mm),
+      onReset: () => setPart(key, undefined),
+      resetLabel,
+      testId: `thickness-${key}`,
+    });
+    const fields: ThicknessField[] =
+      group === "body"
+        ? [{ label: "Cuerpo", value: t, own: true, onChange: (mm) => { setGlobals({ thickness: mm }); persist(); }, testId: "thickness-body" }]
+        : group === "fronts"
+          ? [part("front", "Frentes", t)]
+          : group === "backs"
+            ? [part("back", "Fondos", t)]
+            : [
+                // The automatic rule, to the mm as the cut list shows it.
+                part("drawerBox", "Caja del cajón", Math.round(Math.min(t, Math.max(8, t * 0.83))), "Automático"),
+                part("drawerBottom", "Fondo de cajón", Math.round(Math.min(t, Math.max(4, t * 0.28))), "Automático"),
+              ];
+    return <ThicknessChip group={MATERIAL_GROUPS.find((g) => g.id === group)?.label.toLowerCase() ?? group} fields={fields} />;
+  };
   const shortStock = useMemo(
     () => (saved && !stale ? stockShortfalls(saved.result, catalog) : []),
     [saved, stale, catalog],
@@ -392,7 +431,7 @@ export function CutlistPane() {
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-[#d9b877]">Asígnales una plancha de su grosor, o cambia el grosor del mueble.</p>
+          <p className="mt-1.5 text-[#d9b877]">Van marcadas en la lista y en las planchas. Cambia su grosor o su plancha.</p>
         </div>
       ))}
       {shortStock.length > 0 && (
@@ -531,6 +570,8 @@ export function CutlistPane() {
               parts={plan.parts}
               catalog={catalog}
               boardCm={doc.globals.thickness / 10}
+              flagged={flagged}
+              thicknessOf={thicknessOf}
               mainId={plan.mainId}
               groupSheet={(group) => ({
                 id: sheetIdForGroup(doc.materials, group, plan.mainId),
@@ -623,7 +664,7 @@ export function CutlistPane() {
               </p>
             )}
             {saved ? (
-              <CutResultView saved={saved} stale={stale} unsaved={unsaved} />
+              <CutResultView saved={saved} stale={stale} unsaved={unsaved} flagged={flaggedIds} />
             ) : (
               <div className="rounded-2xl border border-dashed border-[#3a3735] px-4 py-10 text-center text-[14px] text-[#8f8a85]" data-testid="cut-empty">
                 Optimiza el corte para ver cuántas planchas lleva cada color y cómo se cortan.

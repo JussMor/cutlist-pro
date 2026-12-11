@@ -91,6 +91,10 @@ export interface PartsListProps {
   extras: { id: string; title: string; quantity: number; loaded: boolean }[];
   onExtraQuantity: (id: string, quantity: number) => void;
   onRemoveExtra: (id: string) => void;
+  /** Parts cut from a sheet of another thickness: part id → the sheet's mm. */
+  flagged?: Map<string, number>;
+  /** The thickness control of a group, shown beside its sheet. */
+  thicknessOf?: (group: MaterialGroup) => React.ReactNode;
 }
 
 function SheetChip({
@@ -171,6 +175,7 @@ export function PartsList(props: PartsListProps) {
   const { parts, catalog, boardCm, groupSheet, extras } = props;
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const own = parts.filter((p) => !p.source);
+  const { flagged } = props;
   const count = (list: PlanPart[]) => list.reduce((sum, p) => sum + p.qty, 0);
 
   const row = (part: PlanPart, readOnly: boolean) => (
@@ -178,14 +183,24 @@ export function PartsList(props: PartsListProps) {
       key={part.id}
       data-testid="part-row"
       data-part-key={part.key}
-      className="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3"
+      data-wrong-thickness={flagged?.has(part.id) || undefined}
+      className={cn(
+        "flex items-center gap-2.5 px-3 py-2.5 sm:gap-3",
+        flagged?.has(part.id) && "bg-[#241a08] shadow-[inset_3px_0_0_#ffb800]",
+      )}
     >
       <Badge text={part.badge} muted={!!part.source} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[12px] text-[#a8a39d]">
           {part.label}
-          {Math.abs(part.thickness - boardCm) > 0.01 && (
-            <span className="text-[#8f8a85]"> · {fmt(part.thickness * 10)} mm</span>
+          {flagged?.has(part.id) ? (
+            <span className="font-medium text-[#ffb800]" data-testid="part-wrong-thickness">
+              {" "}· {fmt(part.thickness * 10)} mm · plancha {fmt(flagged.get(part.id) as number)}
+            </span>
+          ) : (
+            Math.abs(part.thickness - boardCm) > 0.01 && (
+              <span className="text-[#8f8a85]"> · {fmt(part.thickness * 10)} mm</span>
+            )
           )}
         </span>
         <span className="block text-[17px] leading-tight font-medium tabular-nums text-[#f2efea]">
@@ -315,6 +330,8 @@ export function PartsList(props: PartsListProps) {
           id,
           label,
           list,
+          <span className="flex shrink-0 items-center gap-1.5">
+          {props.thicknessOf?.(id)}
           <SheetPicker
             sheets={catalog}
             value={sheet.id}
@@ -326,7 +343,8 @@ export function PartsList(props: PartsListProps) {
             className="rounded-full"
           >
             <SheetChip catalog={catalog} id={sheet.id} own={sheet.own} />
-          </SheetPicker>,
+          </SheetPicker>
+          </span>,
           list.map((p) => row(p, false)),
         );
       })}
