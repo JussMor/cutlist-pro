@@ -217,8 +217,10 @@ export interface StudioGlobals {
   openJoints?: string[];       // "${leftColId}:${rightColId}" — no separator panel between adjacent columns
   removedBoards?: string[];    // Box3D.key of boards removed one by one (see geometry.ts)
   /**
-   * The piece hangs on the wall. A board that reaches the wall counts as
-   * held, so a floating desk or shelf is not reported as unsupported.
+   * The piece is fixed to the wall behind it. A board that reaches the wall
+   * counts as held, so wall cabinets, a floating desk or a shelf are not
+   * reported as unsupported. Omitted = true: furniture is built against a
+   * wall unless someone says it stands free (false).
    */
   wallMounted?: boolean;
 }

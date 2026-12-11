@@ -79,8 +79,10 @@ TV wall, desk) into a CutList Pro project, then give the user its link.
 - Call create_design with a title and the spec. Read the summary it returns:
   outer width, tallest column, the block list per column and the piece count.
   Compare them with the photo. Fix mistakes with update_design.
-- unsupported_boards above 0 means a board rests on nothing: check the
-  heights of neighboring columns.
+- unsupported_boards above 0 means a board reaches neither the floor nor the
+  wall, and touches nothing that does: check the heights and depths of
+  neighboring columns. Pieces count as fixed to the wall unless you set
+  wall_mounted to false.
 - Give the user the link, the main sizes, and every assumption you made
   (scale anchor, depth, anything left out). Answer in the user's language.
 

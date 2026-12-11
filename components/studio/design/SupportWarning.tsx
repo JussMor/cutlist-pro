@@ -3,7 +3,7 @@
 import { Check, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
 
-import { findUnsupportedBoards, hangsOnWall } from "@/lib/studio/checks";
+import { findUnsupportedBoards, hangsOnWall, isWallMounted } from "@/lib/studio/checks";
 import { boardLabel } from "@/lib/studio/geometry";
 import { useStudioStore } from "@/store/studioStore";
 
@@ -23,7 +23,7 @@ export function SupportWarning() {
   const wallHelps = useMemo(
     () =>
       boards.length > 0 &&
-      !doc.globals.wallMounted &&
+      !isWallMounted(doc) &&
       findUnsupportedBoards({ ...doc, globals: { ...doc.globals, wallMounted: true } }).length < boards.length,
     [doc, boards],
   );
@@ -64,7 +64,11 @@ export function SupportWarning() {
         <span className="ml-auto text-xs font-normal text-[#d9b877] group-open:hidden">Ver</span>
       </summary>
       <div className="px-3.5 pb-3 text-[13px] leading-relaxed text-[#e9cf9c]">
-        <p>No tocan ninguna pieza que llegue al piso. En 3D se ven en rojo.</p>
+        <p>
+          {isWallMounted(doc)
+            ? "No llegan al piso ni a la pared, ni tocan una pieza que llegue. En 3D se ven en rojo."
+            : "No tocan ninguna pieza que llegue al piso. En 3D se ven en rojo."}
+        </p>
         <ul className="mt-1.5 list-disc pl-5">
           {rows.slice(0, MAX_LISTED).map(([label, n]) => (
             <li key={label}>

@@ -221,7 +221,7 @@ export function specToDocument(
       ...doc.globals,
       depth: spec.depth_cm ?? 60,
       thickness: spec.thickness_mm ?? doc.globals.thickness,
-      ...(spec.wall_mounted ? { wallMounted: true } : {}),
+      ...(spec.wall_mounted != null ? { wallMounted: spec.wall_mounted } : {}),
     },
   };
 
@@ -310,7 +310,7 @@ export function documentToSpec(doc: StudioDocument): { spec: DesignSpec; notes: 
     spec: {
       depth_cm: doc.globals.depth,
       thickness_mm: doc.globals.thickness,
-      ...(doc.globals.wallMounted ? { wall_mounted: true } : {}),
+      ...(doc.globals.wallMounted === false ? { wall_mounted: false } : {}),
       columns,
       ...(Object.keys(materials).length > 0 ? { materials } : {}),
     },

@@ -69,7 +69,10 @@ export const SPEC_SCHEMA = {
   properties: {
     depth_cm: { type: "number", minimum: 10, maximum: 120, description: "Depth of the piece in cm. Default 60." },
     thickness_mm: { type: "number", minimum: 9, maximum: 36, description: "Board thickness in mm. Default 15." },
-    wall_mounted: { type: "boolean", description: "The piece hangs on the wall." },
+    wall_mounted: {
+      type: "boolean",
+      description: "Default true: the piece is fixed to the wall behind it. false only for a piece that stands free of any wall.",
+    },
     columns: {
       type: "array",
       minItems: 1,

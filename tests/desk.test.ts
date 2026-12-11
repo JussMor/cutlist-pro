@@ -182,8 +182,8 @@ test("vanity: pedestals, knee space with a drawer under the top, mirror panel an
   assert.ok(cut(doc).some((row) => row.startsWith("fixed-panel 45x141.8x2.5")), "one top across the three columns");
 });
 
-test("floating desk: unsupported until it is marked as hung on the wall", () => {
-  const doc: StudioDocument = {
+test("floating desk: held by the wall by default, unsupported when it stands free", () => {
+  const free: StudioDocument = {
     ...blank(),
     columns: [{ id: "A", width: 120, cells: [
       { id: "a0", height: 70, active: false },
@@ -193,9 +193,12 @@ test("floating desk: unsupported until it is marked as hung on the wall", () => 
       { id: "a3", height: 5, interior: "empty", front: "none", depth: 20, faces: { left: false, right: false, top: false, back: false } },
     ] }],
   };
-  assert.ok(findUnsupportedBoards(doc).length >= 5);
-  assert.equal(hangsOnWall(doc), false);
-  const hung = { ...doc, globals: { ...doc.globals, wallMounted: true } };
+  free.globals = { ...free.globals, wallMounted: false };
+  assert.ok(findUnsupportedBoards(free).length >= 5);
+  assert.equal(hangsOnWall(free), false);
+  // No mark at all: pieces are fixed to the wall by default.
+  const { wallMounted: _unset, ...plain } = free.globals;
+  const hung: StudioDocument = { ...free, globals: plain };
   assert.equal(findUnsupportedBoards(hung).length, 0);
   assert.equal(hangsOnWall(hung), true);
 

@@ -6,8 +6,9 @@
  * joined when their faces touch. A board is supported when a chain of joined
  * boards leads from it to the floor (or to the plinth, when there is one).
  *
- * A piece marked as hung on the wall (globals.wallMounted) is also held by
- * the wall: a board that reaches the back plane counts as supported.
+ * The piece is held by the wall too, unless it is marked as standing free
+ * (globals.wallMounted === false): a board that reaches the back plane counts
+ * as supported.
  *
  * Limits, on purpose:
  * - It checks sides, decks, shelves, backs, dividers and the top board. Doors,
@@ -25,6 +26,11 @@ const CARCASS: ReadonlySet<BoxRole> = new Set<BoxRole>([
   "divider-panel",
   "top",
 ]);
+
+/** Fixed to the wall unless marked as standing free. */
+export function isWallMounted(doc: StudioDocument): boolean {
+  return doc.globals.wallMounted !== false;
+}
 
 const SLACK = 0.0006; // 0.6 mm of rounding slack
 const FACE = 0.001;   // 1 mm: shared length that counts as a face, not an edge
@@ -65,7 +71,7 @@ export function findUnsupportedBoards(doc: StudioDocument): Box3D[] {
     const supported = new Set<number>();
     const queue: number[] = [];
     // A piece hung on the wall: every board that reaches the wall is held by it.
-    const wall = doc.globals.wallMounted
+    const wall = isWallMounted(doc)
       ? Math.max(...run.map((b) => b.pos[2] + b.size[2] / 2))
       : Number.POSITIVE_INFINITY;
     run.forEach((b, i) => {
@@ -95,6 +101,6 @@ export function findUnsupportedBoards(doc: StudioDocument): Box3D[] {
  * without the wall some boards would rest on nothing.
  */
 export function hangsOnWall(doc: StudioDocument): boolean {
-  if (!doc.globals.wallMounted) return false;
+  if (!isWallMounted(doc)) return false;
   return findUnsupportedBoards({ ...doc, globals: { ...doc.globals, wallMounted: false } }).length > 0;
 }

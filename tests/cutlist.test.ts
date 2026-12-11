@@ -535,8 +535,10 @@ test("support check: every sample design stands", () => {
 });
 
 test("support check: boards that touch nothing down to the floor are named", () => {
+  // Standing free, so only the floor holds the piece.
   const one = (cellPatch: object, cells: object[] = []) => ({
     ...fixture("single-shelf"),
+    globals: { ...fixture("single-shelf").globals, wallMounted: false },
     columns: [
       {
         id: "A",
@@ -552,6 +554,10 @@ test("support check: boards that touch nothing down to the floor are named", () 
   const overHole = findUnsupportedBoards(one({}, [{ id: "hole", height: 40, active: false }]));
   assert.ok(overHole.length >= 4);
   assert.ok(overHole.some((b) => b.role === "side"));
+  // By default the piece is fixed to the wall, and the wall holds that block.
+  const hung = one({}, [{ id: "hole", height: 40, active: false }]);
+  const { wallMounted: _unset, ...plain } = hung.globals;
+  assert.equal(findUnsupportedBoards({ ...hung, globals: plain }).length, 0);
 
   // No sides and no back: the shelf and the top have nothing to hold them.
   const open = findUnsupportedBoards(one({ faces: { left: false, right: false, back: false } }));
