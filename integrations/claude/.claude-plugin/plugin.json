@@ -1,7 +1,7 @@
 {
   "name": "cutlist-pro",
   "displayName": "CutList Pro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Turn a furniture photo into a CutList Pro project with its cut list: the CutList Pro MCP tools, the photo-reading skill and the /cutlist-pro:from-photo command.",
   "author": {
     "name": "JussMor"
