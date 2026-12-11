@@ -55,6 +55,7 @@ import {
   removeWideFront as removeWideFrontMut,
   setBlockDoors as setBlockDoorsMut,
   toggleOpenJoint as toggleOpenJointMut,
+  setJointGaps as setJointGapsMut,
   toggleSubGridCell as toggleSubGridCellMut,
   updateBandingOverride as updateBandingOverrideMut,
   updateCells as updateCellsMut,
@@ -75,7 +76,7 @@ import {
   type MaterialGroup,
   type SavedOptimization,
 } from "@/lib/studio/document";
-import { canJoin } from "@/lib/studio/joins";
+import { canJoin, gapsOversizeCm } from "@/lib/studio/joins";
 
 export type StudioTab = "design" | "cutlist";
 export type RenderMode = "closed" | "open" | "expanded";
@@ -168,6 +169,8 @@ interface StudioState {
   /** Doors of one block: two or more split it under each joint; one goes back to its own door. */
   setBlockDoors: (cellId: string, doors: number) => void;
   toggleOpenJoint: (leftColId: string, rightColId: string) => void;
+  /** Joined columns: one body over the gaps, or each part on its own. */
+  setJointGaps: (leftColId: string, rightColId: string, include: boolean) => void;
   toggleNoCarcass: (colId: string) => void;
   /** Put a corner before this column, or take it away. */
   toggleColumnTurn: (colId: string) => void;
@@ -422,6 +425,12 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       canJoin(s.doc, "group", leftColId, rightColId)
         ? { doc: toggleOpenJointMut(s.doc, leftColId, rightColId) }
         : {},
+    ),
+  setJointGaps: (leftColId, rightColId, include) =>
+    set((s) =>
+      include && gapsOversizeCm(s.doc, leftColId, rightColId) != null
+        ? {}
+        : { doc: setJointGapsMut(s.doc, leftColId, rightColId, include) },
     ),
   toggleNoCarcass: (colId) =>
     set((s) => ({ doc: toggleNoCarcassMut(s.doc, colId) })),

@@ -237,6 +237,13 @@ export interface StudioGlobals {
    */
   wallMounted?: boolean;
   partThickness?: PartThickness;
+  /**
+   * Joined columns ("${leftColId}:${rightColId}" in openJoints): true = the
+   * join runs over the gaps as one body (one back over the open wall); false =
+   * each part between gaps is joined on its own. Missing = true, as joins
+   * were before; a join made now starts as false.
+   */
+  jointGaps?: Record<string, boolean>;
 }
 
 export interface ManualPanel {
@@ -1049,10 +1056,28 @@ export function toggleOpenJoint(
 ): StudioDocument {
   const key = `${leftColId}:${rightColId}`;
   const current = doc.globals.openJoints ?? [];
-  const next = current.includes(key)
-    ? current.filter((k) => k !== key)
-    : [...current, key];
-  return touch({ ...doc, globals: { ...doc.globals, openJoints: next } });
+  const on = current.includes(key);
+  const next = on ? current.filter((k) => k !== key) : [...current, key];
+  // A new join follows the gaps: each part is joined on its own.
+  const gaps = { ...(doc.globals.jointGaps ?? {}) };
+  delete gaps[key];
+  const jointGaps = on ? gaps : { ...gaps, [key]: false };
+  return touch({
+    ...doc,
+    globals: { ...doc.globals, openJoints: next, jointGaps: Object.keys(jointGaps).length > 0 ? jointGaps : undefined },
+  });
+}
+
+/** Joined columns: run the join over the gaps as one body, or join each part on its own. */
+export function setJointGaps(doc: StudioDocument, leftColId: string, rightColId: string, include: boolean): StudioDocument {
+  const key = `${leftColId}:${rightColId}`;
+  if (!(doc.globals.openJoints ?? []).includes(key)) return doc;
+  return touch({ ...doc, globals: { ...doc.globals, jointGaps: { ...(doc.globals.jointGaps ?? {}), [key]: include } } });
+}
+
+/** Does any of these two columns have a gap (an inactive block)? */
+export function columnsHaveGap(doc: StudioDocument, leftColId: string, rightColId: string): boolean {
+  return doc.columns.some((c) => (c.id === leftColId || c.id === rightColId) && c.cells.some((x) => x.active === false));
 }
 
 // ── Doors across columns (WideFront) ────────────────────────────────────────

@@ -8,7 +8,7 @@
  * one piece; otherwise the board would be cut in two anyway, and the join
  * would only say so in the drawing.
  */
-import { toggleMergedDeck, toggleOpenJoint, type StudioDocument } from "./document";
+import { setJointGaps, toggleMergedDeck, toggleOpenJoint, type StudioDocument } from "./document";
 import { joinOversizeCm, sheetSizeCm } from "./geometry";
 
 export type JoinKind = "group" | "floor";
@@ -53,4 +53,20 @@ export function joinSizeNote(size: JoinSize): string | null {
   return size.on
     ? `Unido mide ${len} cm y no cabe en la plancha de ${sheet}: se corta en piezas. Toca para separar.`
     : `No se puede unir: mediría ${len} cm y la plancha es de ${sheet}.`;
+}
+
+/** Joined columns: do they run over the gaps as one body? (Saved joins without a choice do.) */
+export function joinIncludesGaps(doc: StudioDocument, left: string, right: string): boolean {
+  return doc.globals.jointGaps?.[`${left}:${right}`] !== false;
+}
+
+/**
+ * Running a join over the gaps makes one tall back: the board it would make
+ * that does not fit the sheet (cm), or null when it fits.
+ */
+export function gapsOversizeCm(doc: StudioDocument, left: string, right: string): number | null {
+  const li = doc.columns.findIndex((c) => c.id === left);
+  const ri = doc.columns.findIndex((c) => c.id === right);
+  if (li < 0 || ri < 0) return null;
+  return joinOversizeCm(setJointGaps(doc, left, right, true), li, ri);
 }

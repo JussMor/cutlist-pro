@@ -1359,7 +1359,8 @@ function buildRun(
 
   // ── Horizontal deck merges ────────────────────────────────────────────────
   // Keys format: "${leftColId}:${rightColId}/${mi}/${j}"
-  interface HMerge { ciL: number; ciR: number; mi: number; j: number; }
+  /** j: the deck of the left column's module; jR: the right column's, when its blocks differ. */
+  interface HMerge { ciL: number; ciR: number; mi: number; j: number; jR?: number }
   const hMerges: HMerge[] = [];
   for (const key of doc.globals.mergedDecks ?? []) {
     const m = key.match(/^([^:]+):([^/]+)\/(\d+)\/(\d+)$/);
@@ -1381,8 +1382,37 @@ function buildRun(
   //
   //    Per module: floor (j=0) and ceiling (j=k) decks are auto-spanned.
   //    Max module height constraint is preserved — each module gets its own panels.
+  // Where each deck of a module sits (m): k + 1 centers. The outer ones sit t/2
+  // inside the module. Next to a gap or an independent block a deck sits fully
+  // inside the block it closes. Merged decks use the same places.
+  const deckCentersOf = (mod: ModuleSegment): number[] => {
+    const k = mod.cells.length;
+    const centers: number[] = [mod.startY + t / 2];
+    let cumH = 0;
+    for (let j = 1; j <= k; j++) {
+      cumH += cellH(mod.cells[j - 1]);
+      if (j === k) {
+        centers.push(mod.startY + mod.height - t / 2);
+        continue;
+      }
+      const belowOwn = independent.has(mod.cells[j - 1].id);
+      const aboveOwn = independent.has(mod.cells[j].id);
+      const belowVoid = !isCellActive(mod.cells[j - 1]);
+      const aboveVoid = !isCellActive(mod.cells[j]);
+      const shift =
+        aboveVoid && !belowVoid ? -t / 2
+        : belowVoid && !aboveVoid ? t / 2
+        : belowOwn && !aboveOwn ? t / 2
+        : aboveOwn && !belowOwn ? -t / 2
+        : 0;
+      centers.push(mod.startY + cumH + shift);
+    }
+    return centers;
+  };
+
   const groupedBackSkip = new Set<string>(); // `${ci}/${globalIdx}` — skip individual back
-  interface GroupedBack { ciL: number; ciR: number; mi: number }
+  /** j0/j1: the part between gaps it covers (cells j0..j1-1); missing = the whole module. */
+  interface GroupedBack { ciL: number; ciR: number; mi: number; j0?: number; j1?: number }
   const groupedBacks: GroupedBack[] = [];
   const rightCeilings = new Set<string>();
 
@@ -1394,12 +1424,50 @@ function buildRun(
     if (ciL == null || ciR == null || ciR !== ciL + 1) continue;
 
     const maxMi = Math.max(columnModules[ciL]?.length ?? 0, columnModules[ciR]?.length ?? 0);
+    const overGaps = doc.globals.jointGaps?.[key] !== false;
     for (let mi = 0; mi < maxMi; mi++) {
       const modL = columnModules[ciL]?.[mi];
       const modR = columnModules[ciR]?.[mi];
       if (!modL && !modR) continue;
       // A module that holds an independent block keeps its own decks and backs.
       if (hasIndependent([...(modL?.cells ?? []), ...(modR?.cells ?? [])])) continue;
+
+      // Joined part by part: each stretch between gaps is a body of its own,
+      // and the gaps stay open. A part is joined when it starts and ends at
+      // the same heights in both columns, whatever blocks it holds inside.
+      const gapIn = [...(modL?.cells ?? []), ...(modR?.cells ?? [])].some((c) => !isCellActive(c));
+      if (!overGaps && gapIn) {
+        if (!modL || !modR) continue;
+        const partsOf = (mod: ModuleSegment) => {
+          const parts: { j0: number; j1: number; y0: number; y1: number }[] = [];
+          let y = mod.startY;
+          let open: { j0: number; y0: number } | null = null;
+          mod.cells.forEach((c, j) => {
+            if (isCellActive(c)) open ??= { j0: j, y0: y };
+            else if (open) {
+              parts.push({ ...open, j1: j, y1: y });
+              open = null;
+            }
+            y += cellH(c);
+          });
+          if (open) parts.push({ ...(open as { j0: number; y0: number }), j1: mod.cells.length, y1: y });
+          return parts;
+        };
+        const right = partsOf(modR);
+        for (const a of partsOf(modL)) {
+          const b = right.find((p) => Math.abs(p.y0 - a.y0) < 1e-6 && Math.abs(p.y1 - a.y1) < 1e-6);
+          if (!b) continue;
+          for (const [j, jR] of [[a.j0, b.j0], [a.j1, b.j1]]) {
+            if (!hMerges.some((hm) => hm.ciL === ciL && hm.ciR === ciR && hm.mi === mi && hm.j === j)) {
+              hMerges.push({ ciL, ciR, mi, j, jR });
+            }
+          }
+          for (let li = a.j0; li < a.j1; li++) groupedBackSkip.add(`${ciL}/${modL.cellOffset + li}`);
+          for (let li = b.j0; li < b.j1; li++) groupedBackSkip.add(`${ciR}/${modR.cellOffset + li}`);
+          groupedBacks.push({ ciL, ciR, mi, j0: a.j0, j1: a.j1 });
+        }
+        continue;
+      }
 
       // Auto-span floor deck (j=0)
       if (!hMerges.some((hm) => hm.ciL === ciL && hm.ciR === ciR && hm.mi === mi && hm.j === 0)) {
@@ -1429,7 +1497,7 @@ function buildRun(
   const skipDeck = new Set<string>(rightCeilings);
   for (const hm of hMerges) {
     skipDeck.add(`${hm.ciL}/${hm.mi}/${hm.j}`);
-    skipDeck.add(`${hm.ciR}/${hm.mi}/${hm.j}`);
+    skipDeck.add(`${hm.ciR}/${hm.mi}/${hm.jR ?? hm.j}`);
   }
   // The floor and the top of a wide row are one long board each.
   columnModules.forEach((modules, ci) =>
@@ -1544,36 +1612,15 @@ function buildRun(
     modules.forEach((mod, mi) => {
       const k = mod.cells.length;
       const startY = mod.startY;
-      const totalH = mod.height;
 
       // Deck centers: k+1 horizontal panels per module.
-      // Outer decks (bottom/top) sit t/2 from the module edge.
-      const deckCenters: number[] = [startY + t / 2];
+      const deckCenters = deckCentersOf(mod);
       // Nominal cell boundaries: nominalY[j] is the floor of cell j.
       const nominalY: number[] = [startY];
       let cumH = 0;
       for (let j = 1; j <= k; j++) {
         cumH += cellH(mod.cells[j - 1]);
         nominalY.push(startY + cumH);
-        if (j === k) {
-          deckCenters.push(startY + totalH - t / 2);
-          continue;
-        }
-        // The deck that closes a cell next to an independent block sits fully
-        // inside that cell, so the block keeps its exact height.
-        const belowOwn = independent.has(mod.cells[j - 1].id);
-        const aboveOwn = independent.has(mod.cells[j].id);
-        // Next to a void (an open gap) the deck belongs to the cell: it sits inside
-        // it, flush with the ends of its sides.
-        const belowVoid = !isCellActive(mod.cells[j - 1]);
-        const aboveVoid = !isCellActive(mod.cells[j]);
-        const shift =
-          aboveVoid && !belowVoid ? -t / 2
-          : belowVoid && !aboveVoid ? t / 2
-          : belowOwn && !aboveOwn ? t / 2
-          : aboveOwn && !belowOwn ? -t / 2
-          : 0;
-        deckCenters.push(startY + cumH + shift);
       }
 
       // Which decks to generate depends on adjacent cell active states
@@ -1727,15 +1774,8 @@ function buildRun(
     const modL = columnModules[ciL]?.[mi];
     if (!modL) continue;
     const k = modL.cells.length;
-    const startY = modL.startY;
-    const totalH = modL.height;
-    // Recompute deck centers for the left column's module
-    const dcs: number[] = [startY + t / 2];
-    let cumH = 0;
-    for (let jj = 1; jj <= k; jj++) {
-      cumH += cellH(modL.cells[jj - 1]);
-      dcs.push(jj < k ? startY + cumH : startY + totalH - t / 2);
-    }
+    // Where the left column's own deck would be: next to a gap, inside the block.
+    const dcs = deckCentersOf(modL);
     if (j >= dcs.length) continue;
     // Span between inner faces of the two outer side panels:
     //   spanW = (xR - T/2) - (xL + T/2) = xR - xL - T
@@ -1757,23 +1797,35 @@ function buildRun(
 
   // ── Add spanning back panels for grouped column pairs ─────────────────────
   // One wide back panel per module replaces the individual per-cell backs.
-  for (const { ciL, ciR, mi } of groupedBacks) {
+  for (const { ciL, ciR, mi, j0, j1 } of groupedBacks) {
     const modL = columnModules[ciL]?.[mi];
     const modR = columnModules[ciR]?.[mi];
     if (!modL && !modR) continue;
-    const startY = modL?.startY ?? modR!.startY;
-    const totalH = Math.max(modL?.height ?? 0, modR?.height ?? 0);
-    // Inner height: from inner top face of floor deck to inner bottom face of ceiling deck = totalH - 2t
-    const innerH = Math.max(0.02, totalH - 2 * t);
-    const cyc = startY + totalH / 2;
+    let innerH: number;
+    let cyc: number;
+    if (modL && j0 != null && j1 != null) {
+      // One part between gaps: from the face of its floor to the face of its ceiling.
+      const dcs = deckCentersOf(modL);
+      const bottom = dcs[j0] + t / 2;
+      const top = dcs[j1] - t / 2;
+      innerH = Math.max(0.02, top - bottom);
+      cyc = (bottom + top) / 2;
+    } else {
+      const startY = modL?.startY ?? modR!.startY;
+      const totalH = Math.max(modL?.height ?? 0, modR?.height ?? 0);
+      // Inner height: from inner top face of floor deck to inner bottom face of ceiling deck = totalH - 2t
+      innerH = Math.max(0.02, totalH - 2 * t);
+      cyc = startY + totalH / 2;
+    }
+    const part = j0 != null ? `-p${j0}` : "";
     // Span from inner face of left outer side to inner face of right outer side
     const xL = xs[ciL];
     const xR = xs[ciR + 1];
     const spanW = xR - xL - t;
     const cxSpan = (xL + xR) / 2;
     boxes.push({
-      id: `back-grouped-${ciL}-${ciR}-m${mi}`,
-      key: `back/${doc.columns[ciL].id}:${doc.columns[ciR].id}/m${mi}`,
+      id: `back-grouped-${ciL}-${ciR}-m${mi}${part}`,
+      key: `back/${doc.columns[ciL].id}:${doc.columns[ciR].id}/m${mi}${part ? `/p${j0}` : ""}`,
       role: "back",
       pos: [cxSpan, cyc, D - bt / 2],
       size: [spanW, innerH, bt],

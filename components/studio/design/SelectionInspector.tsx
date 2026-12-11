@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  columnsHaveGap,
   cellFaces,
   canSplitDoors,
   cellFront,
@@ -46,7 +47,7 @@ import {
   isKneeBlock,
 } from "@/lib/studio/document";
 import { blockLeafWidths, blockSlotWidth, boardLabel, boardsOfCell } from "@/lib/studio/geometry";
-import { joinSize, joinSizeNote } from "@/lib/studio/joins";
+import { gapsOversizeCm, joinIncludesGaps, joinSize, joinSizeNote } from "@/lib/studio/joins";
 import { cn } from "@/lib/utils";
 import { useStudioStore } from "@/store/studioStore";
 
@@ -176,6 +177,7 @@ export function SelectionInspector() {
   const removeWideFront = useStudioStore((s) => s.removeWideFront);
   const setBlockDoors = useStudioStore((s) => s.setBlockDoors);
   const toggleOpenJoint = useStudioStore((s) => s.toggleOpenJoint);
+  const setJointGaps = useStudioStore((s) => s.setJointGaps);
   const toggleNoCarcass = useStudioStore((s) => s.toggleNoCarcass);
   const toggleCellActive = useStudioStore((s) => s.toggleCellActive);
   const setSubGrid = useStudioStore((s) => s.setSubGrid);
@@ -276,6 +278,14 @@ export function SelectionInspector() {
   const groupNote = jointEligible
     ? joinSizeNote(joinSize(doc, "group", jointEligible.leftColId, jointEligible.rightColId))
     : null;
+  // Joined columns with a gap: one body over the gap, or each part on its own.
+  const gapChoice =
+    jointEligible && isGrouped && columnsHaveGap(doc, jointEligible.leftColId, jointEligible.rightColId)
+      ? {
+          on: joinIncludesGaps(doc, jointEligible.leftColId, jointEligible.rightColId),
+          oversizeCm: gapsOversizeCm(doc, jointEligible.leftColId, jointEligible.rightColId),
+        }
+      : null;
 
   // ── No-carcass toggle — applies when exactly one column is selected ───────
   const noCarcassEligible = cols.length === 1 ? cols[0] : null;
@@ -695,6 +705,33 @@ export function SelectionInspector() {
               <p className="col-span-2 text-[12px] leading-snug text-[#f2a987]" data-testid="inspector-group-note">
                 {groupNote}
               </p>
+            )}
+            {gapChoice && (
+              <>
+                <label className="text-[#8f8a85]">Huecos</label>
+                <button
+                  type="button"
+                  aria-pressed={gapChoice.on}
+                  data-testid="inspector-joint-gaps"
+                  disabled={!gapChoice.on && gapChoice.oversizeCm != null}
+                  title={
+                    !gapChoice.on && gapChoice.oversizeCm != null
+                      ? `Con los huecos el fondo mediría ${gapChoice.oversizeCm} cm: no cabe en la plancha.`
+                      : gapChoice.on
+                        ? "Un solo cuerpo: un fondo cubre también los huecos. Toca para unir cada parte por separado."
+                        : "Cada parte se une por separado y los huecos quedan abiertos. Toca para unir también los huecos."
+                  }
+                  onClick={() => setJointGaps(jointEligible.leftColId, jointEligible.rightColId, !gapChoice.on)}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                    gapChoice.on
+                      ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
+                      : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
+                  )}
+                >
+                  {gapChoice.on ? "Incluidos" : "Por partes"}
+                </button>
+              </>
             )}
           </>
         )}
