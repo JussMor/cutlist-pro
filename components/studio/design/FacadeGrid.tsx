@@ -573,7 +573,7 @@ export function FacadeGrid() {
                     selectSpan("top");
                   }}
                   className={cn(
-                    "absolute z-10 before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-white",
+                    "absolute z-10 before:absolute before:inset-x-0 before:-inset-y-2.5 focus-visible:outline-2 focus-visible:outline-white",
                     activeSpan === "top" && openOutline,
                   )}
                   style={{
@@ -913,7 +913,7 @@ export function FacadeGrid() {
                   selectSpan("plinth");
                 }}
                 className={cn(
-                  "relative -mt-2 block self-stretch before:absolute before:inset-x-0 before:-bottom-2 before:top-0 focus-visible:outline-2 focus-visible:outline-white",
+                  "relative -mt-2 block self-stretch before:absolute before:inset-x-0 before:-inset-y-2 focus-visible:outline-2 focus-visible:outline-white",
                   activeSpan === "plinth" && openOutline,
                 )}
                 style={{
@@ -944,7 +944,7 @@ export function FacadeGrid() {
             {!isLast && nextCol && (
               <div
                 className={cn(
-                  "absolute bottom-3 z-10 flex flex-col gap-1",
+                  "absolute bottom-3 z-10 flex flex-col gap-1.5",
                   // At a corner the buttons sit in the gap between the two runs.
                   turnsNext ? "-right-3 translate-x-1/2" : "right-0 translate-x-1/2",
                 )}
@@ -965,13 +965,13 @@ export function FacadeGrid() {
                     toggleColumnTurn(nextCol.id);
                   }}
                   className={cn(
-                    "relative flex size-6 items-center justify-center rounded-full border bg-[#161514] transition-colors before:absolute before:-inset-x-2.5 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+                    "relative flex size-8 items-center justify-center rounded-full border bg-[#161514] transition-colors before:absolute before:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
                     turnsNext
                       ? "border-[#ffb800] bg-[#ffb800] text-[#17120a]"
                       : "border-[#4a4744] text-[#8f8a85] hover:border-[#ffb800] hover:text-[#ffb800]",
                   )}
                 >
-                  <CornerDownRight className="size-3" />
+                  <CornerDownRight className="size-4" />
                 </button>
 
                 {/* Group / single body button — not across a corner */}
@@ -998,7 +998,7 @@ export function FacadeGrid() {
                     toggleOpenJoint(col.id, nextCol.id);
                   }}
                   className={cn(
-                    "relative flex size-6 items-center justify-center rounded-full border bg-[#161514] transition-colors before:absolute before:-inset-x-2.5 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+                    "relative flex size-8 items-center justify-center rounded-full border bg-[#161514] transition-colors before:absolute before:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
                     isGrouped && groupNote
                       ? "border-[#f87171] text-[#f87171]"
                       : isGrouped
@@ -1009,9 +1009,9 @@ export function FacadeGrid() {
                   )}
                 >
                   {isGrouped ? (
-                    <Unlink className="size-3" />
+                    <Unlink className="size-4" />
                   ) : (
-                    <Link className="size-3" />
+                    <Link className="size-4" />
                   )}
                 </button>
                 )}
@@ -1036,7 +1036,7 @@ export function FacadeGrid() {
                       toggleMergedDeck(col.id, nextCol.id, 0, 0);
                     }}
                     className={cn(
-                      "relative flex size-6 items-center justify-center rounded-full border bg-[#161514] text-[9px] font-bold transition-colors before:absolute before:-inset-x-2.5 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+                      "relative flex size-8 items-center justify-center rounded-full border bg-[#161514] text-[11px] font-bold transition-colors before:absolute before:-inset-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
                       isFloorMerged && floorNote
                         ? "border-[#f87171] text-[#f87171]"
                         : isFloorMerged
@@ -1065,7 +1065,7 @@ export function FacadeGrid() {
             selectSpan("top");
           }}
           className={cn(
-            "absolute before:absolute before:inset-x-0 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-white",
+            "absolute before:absolute before:inset-x-0 before:-inset-y-2.5 focus-visible:outline-2 focus-visible:outline-white",
             activeSpan === "top" && openOutline,
           )}
           style={{

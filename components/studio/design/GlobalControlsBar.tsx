@@ -26,7 +26,8 @@ export function GlobalControlsBar() {
 
   return (
     <div className="space-y-2">
-      <div className={cn("grid gap-2", showTotal ? "grid-cols-4" : "grid-cols-3")}>
+      {/* Two by two on a phone, one row where there is room: numbers never get cut. */}
+      <div className={cn("grid grid-cols-2 gap-2", showTotal ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
         {showTotal && (
           <MeasureTile
             label="Total"
@@ -40,7 +41,7 @@ export function GlobalControlsBar() {
           />
         )}
         <MeasureTile
-          label="Depth"
+          label="Fondo"
           unit="cm"
           size={size}
           value={g.depth}
@@ -48,7 +49,7 @@ export function GlobalControlsBar() {
           testId="global-depth"
         />
         <MeasureTile
-          label="Thickness"
+          label="Grosor"
           unit="mm"
           size={size}
           value={g.thickness}

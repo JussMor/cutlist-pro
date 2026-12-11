@@ -66,9 +66,9 @@ export function StudioTopNav() {
       const id = await save();
       syncedRef.current = { docId, title };
       syncDocumentRoute(id);
-      flash("Saved");
+      flash("Guardado");
     } catch {
-      flash("Save failed", true);
+      flash("No se pudo guardar", true);
     }
   };
   const handlePublish = async () => {
@@ -80,9 +80,9 @@ export function StudioTopNav() {
       const id = await publish();
       syncedRef.current = { docId, title };
       syncDocumentRoute(id);
-      flash("Published");
+      flash("Publicado");
     } catch {
-      flash("Publish failed", true);
+      flash("No se pudo publicar", true);
     }
   };
   const handleTitleBlur = () => {
@@ -110,9 +110,9 @@ export function StudioTopNav() {
         .then((id) => {
           syncedRef.current = { docId, title };
           syncDocumentRoute(id);
-          flash("Saved");
+          flash("Guardado");
         })
-        .catch(() => flash("Save failed", true));
+        .catch(() => flash("No se pudo guardar", true));
     }, 700);
     return () => clearTimeout(timeout);
   }, [docId, save, title, pathname, router]);
@@ -125,8 +125,8 @@ export function StudioTopNav() {
     onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter") e.currentTarget.blur();
     },
-    placeholder: "Project name",
-    "aria-label": "Project name",
+    placeholder: "Nombre del proyecto",
+    "aria-label": "Nombre del proyecto",
     "aria-invalid": !titleValid,
   };
   const titleInvalidClass =
@@ -144,16 +144,16 @@ export function StudioTopNav() {
   );
 
   const pillButton =
-    "flex size-9 shrink-0 items-center justify-center rounded-full text-[#a8a39d] transition-colors hover:bg-[#353230] hover:text-[#f2efea] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#ffb800]";
+    "flex size-10 shrink-0 items-center justify-center rounded-full text-[#a8a39d] transition-colors hover:bg-[#353230] hover:text-[#f2efea] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#ffb800]";
   const titleClass =
-    "min-w-0 truncate rounded-md bg-transparent px-1.5 py-1 text-[15px] font-medium text-[#f2efea] outline-none placeholder:text-[#8f8a85] focus-visible:bg-[#161514]";
+    "min-w-0 truncate rounded-md bg-transparent px-1.5 py-1 text-[16px] font-medium text-[#f2efea] outline-none placeholder:text-[#8f8a85] focus-visible:bg-[#161514]";
 
   const moreMenu = (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="Project menu"
+          aria-label="Menú del proyecto"
           data-testid="studio-menu"
           className={pillButton}
         >
@@ -174,7 +174,7 @@ export function StudioTopNav() {
           onClick={() => void handleSave()}
           className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-[#e7e4df] hover:bg-[#2a2827] focus-visible:bg-[#2a2827] focus-visible:outline-none"
         >
-          Save
+          Guardar
         </button>
         <button
           type="button"
@@ -182,7 +182,7 @@ export function StudioTopNav() {
           onClick={() => void handlePublish()}
           className="block w-full rounded-lg px-3 py-2.5 text-left text-sm text-[#e7e4df] hover:bg-[#2a2827] focus-visible:bg-[#2a2827] focus-visible:outline-none"
         >
-          Publish
+          Publicar
         </button>
         <Link
           href="/studio/projects?new=1"
@@ -214,7 +214,7 @@ export function StudioTopNav() {
       data-testid="studio-save"
       className="inline-flex h-11 shrink-0 items-center rounded-full bg-[#242221] px-4 text-sm font-medium text-[#f2efea] transition-colors hover:bg-[#302e2c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffb800] disabled:opacity-50"
     >
-      Save
+      Guardar
     </button>
   );
 
@@ -267,7 +267,7 @@ export function StudioTopNav() {
             className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#ffb800] px-4 text-sm font-medium text-[#1b1305] transition-colors hover:bg-[#ffc933] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f2efea] disabled:opacity-50"
           >
             <Upload className="size-4" />
-            Publish
+            Publicar
           </button>
         </div>
       </div>

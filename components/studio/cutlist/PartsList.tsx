@@ -4,6 +4,7 @@ import { ChevronDown, Minus, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 
 import { Swatch, SheetPicker } from "@/components/studio/materials/SheetPicker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { StockSheet } from "@/lib/domain/types";
 import type { Banding, PlanPart } from "@/lib/studio/cutplan";
 import type { PanelRoleStudio } from "@/lib/studio/despiece";
@@ -26,6 +27,27 @@ const EDGE_LABEL: Record<keyof Banding, string> = {
 };
 
 /** The four edges of a part: tap one to band it. */
+/** The banded edges of a part, drawn as a square with lit sides. */
+function BandingPreview({ banding, size }: { banding: Banding; size: "sm" | "lg" }) {
+  const t = size === "sm" ? "5px" : "8px";
+  const side = (name: keyof Banding, cls: string) => (
+    <span className={cn("absolute rounded-full", cls, banding[name] ? "bg-[#ffb800]" : "bg-[#3a3735]")} style={name === "top" || name === "bottom" ? { height: t } : { width: t }} />
+  );
+  return (
+    <span className={cn("relative block shrink-0", size === "sm" ? "size-7" : "size-10")} aria-hidden>
+      {side("top", "inset-x-1 top-0")}
+      {side("bottom", "inset-x-1 bottom-0")}
+      {side("left", "inset-y-1 left-0")}
+      {side("right", "inset-y-1 right-0")}
+      <span className={cn("absolute rounded-[3px] bg-[#2a2827]", size === "sm" ? "inset-[8px]" : "inset-[12px]")} />
+    </span>
+  );
+}
+
+/**
+ * Which edges of a part get edge band. The square in the row shows them; a tap
+ * opens big edges to switch, so each one is easy to hit on a phone.
+ */
 export function BandingToggle({
   banding,
   onChange,
@@ -35,30 +57,60 @@ export function BandingToggle({
   onChange?: (b: Banding) => void;
   testId: string;
 }) {
-  const edge = (name: keyof Banding, className: string, bar: string) => (
+  const on = (Object.keys(EDGE_LABEL) as (keyof Banding)[]).filter((k) => banding[k]);
+  const summary = on.length === 0 ? "Sin canto" : on.length === 4 ? "Canto en los cuatro lados" : on.map((k) => EDGE_LABEL[k].toLowerCase()).join(", ");
+  if (!onChange) {
+    return (
+      <span className="flex size-11 shrink-0 items-center justify-center" data-testid={testId} title={summary}>
+        <BandingPreview banding={banding} size="sm" />
+      </span>
+    );
+  }
+  const edge = (name: keyof Banding, cls: string, bar: string) => (
     <button
       type="button"
       aria-label={EDGE_LABEL[name]}
       aria-pressed={banding[name]}
-      title={EDGE_LABEL[name]}
-      disabled={!onChange}
       data-testid={`${testId}-${name}`}
-      onClick={() => onChange?.({ ...banding, [name]: !banding[name] })}
-      className={cn("absolute flex items-center justify-center", className)}
+      onClick={() => onChange({ ...banding, [name]: !banding[name] })}
+      className={cn("absolute flex items-center justify-center rounded-lg hover:bg-[#262423] focus-visible:outline-2 focus-visible:outline-[#ffb800]", cls)}
     >
-      <span
-        className={cn("rounded-full transition-colors", bar, banding[name] ? "bg-[#ffb800]" : "bg-[#3a3735]")}
-      />
+      <span className={cn("rounded-full transition-colors", bar, banding[name] ? "bg-[#ffb800]" : "bg-[#4a4744]")} />
     </button>
   );
+  const all = (value: boolean) => onChange({ top: value, bottom: value, left: value, right: value });
   return (
-    <span className="relative block size-9 shrink-0" data-testid={testId}>
-      {edge("top", "inset-x-1.5 top-0 h-3", "h-[5px] w-full")}
-      {edge("bottom", "inset-x-1.5 bottom-0 h-3", "h-[5px] w-full")}
-      {edge("left", "inset-y-1.5 left-0 w-3", "h-full w-[5px]")}
-      {edge("right", "inset-y-1.5 right-0 w-3", "h-full w-[5px]")}
-      <span className="absolute inset-[11px] rounded-[3px] bg-[#2a2827]" />
-    </span>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Cantos: ${summary}. Cambiar`}
+          title={summary}
+          data-testid={testId}
+          className="flex size-11 shrink-0 items-center justify-center rounded-xl hover:bg-[#262423] focus-visible:outline-2 focus-visible:outline-[#ffb800]"
+        >
+          <BandingPreview banding={banding} size="sm" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" collisionPadding={10} className="w-auto rounded-2xl border-[#302e2c] bg-[#1c1b1a] p-3">
+        <p className="pb-2 text-[12px] text-[#a8a39d]">Cantos · toca un lado</p>
+        <div className="relative mx-auto size-40" data-testid={`${testId}-edges`}>
+          {edge("top", "inset-x-10 top-0 h-10", "h-2 w-full")}
+          {edge("bottom", "inset-x-10 bottom-0 h-10", "h-2 w-full")}
+          {edge("left", "inset-y-10 left-0 w-10", "h-full w-2")}
+          {edge("right", "inset-y-10 right-0 w-10", "h-full w-2")}
+          <span className="absolute inset-10 rounded-md bg-[#2a2827]" />
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <button type="button" data-testid={`${testId}-none`} onClick={() => all(false)} className="h-10 rounded-xl bg-[#262423] text-[13px] text-[#d7d2c8] hover:bg-[#302e2c]">
+            Sin canto
+          </button>
+          <button type="button" data-testid={`${testId}-all`} onClick={() => all(true)} className="h-10 rounded-xl bg-[#262423] text-[13px] text-[#d7d2c8] hover:bg-[#302e2c]">
+            Todos
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -245,7 +297,7 @@ export function PartsList(props: PartsListProps) {
             aria-label="Nombre de la pieza"
             data-testid="manual-label"
             onChange={(e) => props.onUpdateManual(mp.id, { label: e.target.value })}
-            className="min-w-0 flex-1 rounded-lg bg-transparent px-1 py-1 text-[15px] text-[#f2efea] outline-none focus:bg-[#121110]"
+            className="min-w-0 flex-1 rounded-lg bg-transparent px-1 py-1 text-[16px] text-[#f2efea] outline-none focus:bg-[#121110]"
           />
           <BandingToggle
             banding={mp.banding}
@@ -295,13 +347,14 @@ export function PartsList(props: PartsListProps) {
     const isClosed = closed[id] ?? startClosed;
     return (
       <section key={id} data-testid={`parts-section-${id}`}>
-        <div className="flex items-center gap-1 pb-1.5">
+        {/* On a phone the chips go under the name rather than cutting it. */}
+        <div className="flex flex-wrap items-center gap-1 pb-1.5">
           <button
             type="button"
             aria-expanded={!isClosed}
             data-testid={`parts-toggle-${id}`}
             onClick={() => setClosed((c) => ({ ...c, [id]: !isClosed }))}
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg py-1 text-left"
+            className="flex min-h-10 min-w-[10rem] flex-1 items-center gap-1.5 rounded-lg py-1 text-left"
           >
             <ChevronDown className={cn("size-4 shrink-0 text-[#8f8a85] transition-transform", isClosed && "-rotate-90")} />
             <span className="truncate text-[14px] font-medium text-[#f2efea]">{title}</span>

@@ -55,10 +55,10 @@ import { MeasureTile } from "./MeasureTile";
 import { StepTile } from "./StepTile";
 
 const INTERIORS: { value: CellInterior; label: string }[] = [
-  { value: "empty", label: "Empty" },
-  { value: "shelf", label: "Shelves" },
-  { value: "drawer", label: "Drawers" },
-  { value: "hanging", label: "Hanging" },
+  { value: "empty", label: "Vacío" },
+  { value: "shelf", label: "Repisas" },
+  { value: "drawer", label: "Cajones" },
+  { value: "hanging", label: "Colgador" },
 ];
 /**
  * No longer offered. "Divider" built the same boards as Dividir · A lo ancho,
@@ -66,8 +66,8 @@ const INTERIORS: { value: CellInterior; label: string }[] = [
  * them still shows it, so old projects stay readable and can be changed.
  */
 const RETIRED_INTERIORS: { value: CellInterior; label: string }[] = [
-  { value: "divider", label: "Divider" },
-  { value: "appliance", label: "Appliance" },
+  { value: "divider", label: "División" },
+  { value: "appliance", label: "Electrodoméstico" },
 ];
 
 const FRONTS: { value: CellFront; label: string; Icon: typeof Square }[] = [
@@ -380,7 +380,7 @@ export function SelectionInspector() {
       {/* ── Measures of the block: tap a number and type ── */}
       <div className="grid grid-cols-3 gap-2">
         <MeasureTile
-          label="Width"
+          label="Ancho"
           unit="cm"
           size="md"
           min={5}
@@ -407,7 +407,7 @@ export function SelectionInspector() {
           }
         />
         <MeasureTile
-          label="Height"
+          label="Alto"
           unit="cm"
           size="md"
           min={5}
@@ -417,7 +417,7 @@ export function SelectionInspector() {
           onChange={(v) => patch({ height: v })}
         />
         <MeasureTile
-          label="Depth"
+          label="Fondo"
           unit="cm"
           size="md"
           min={5}
@@ -474,7 +474,7 @@ export function SelectionInspector() {
       </div>
       <div className="grid grid-cols-[64px_1fr] items-center gap-x-3 gap-y-2 text-xs">
         {/* Interior type */}
-        <label className="text-[#8f8a85]">Inside</label>
+        <label className="text-[#8f8a85]">Interior</label>
         <Select
           // A split block is made of its parts: they stay open, or each one holds drawers.
           value={hasActiveSubgrid ? (interiors[0] === "drawer" ? "drawer" : "empty") : interiorValue}
@@ -491,7 +491,7 @@ export function SelectionInspector() {
             });
           }}
         >
-          <SelectTrigger className="border-[#ffb800]" data-testid="block-interior">
+          <SelectTrigger className="h-10 border-[#ffb800]" data-testid="block-interior">
             <SelectValue placeholder="mixed" />
           </SelectTrigger>
           <SelectContent>
@@ -507,7 +507,7 @@ export function SelectionInspector() {
         </Select>
 
         {/* Door type */}
-        <label className="text-[#8f8a85]">Door</label>
+        <label className="text-[#8f8a85]">Puerta</label>
         <div
           className={cn("flex gap-1", wideRow && "opacity-40 pointer-events-none")}
           title={wideRow ? "Este bloque lleva puertas a lo ancho" : undefined}
@@ -522,7 +522,7 @@ export function SelectionInspector() {
               data-testid={`block-front-${value}`}
               onClick={() => patch({ front: value })}
               className={cn(
-                "flex flex-1 items-center justify-center rounded-md border py-1.5 transition-colors",
+                "flex flex-1 items-center justify-center rounded-md border min-h-10 py-1.5 transition-colors",
                 frontValue === value
                   ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
                   : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
@@ -536,7 +536,7 @@ export function SelectionInspector() {
         {/* Front thickness — only when the block has a front */}
         {frontValue !== undefined && frontValue !== "none" && (
           <>
-            <label className="text-[#8f8a85]">Front mm</label>
+            <label className="text-[#8f8a85]">Frente (mm)</label>
             <Input
               type="number"
               inputMode="decimal"
@@ -574,7 +574,7 @@ export function SelectionInspector() {
                     data-testid={`block-face-${value}`}
                     onClick={() => setFace(value, !on)}
                     className={cn(
-                      "flex flex-1 items-center justify-center rounded-md border py-1.5 transition-colors",
+                      "flex flex-1 items-center justify-center rounded-md border min-h-10 py-1.5 transition-colors",
                       on
                         ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
                         : "border-dashed border-[#4a4744] text-[#5c5855] hover:text-[#e7e4df]",
@@ -591,7 +591,7 @@ export function SelectionInspector() {
         {/* Drawer count */}
         {interiorValue === "drawer" && (
           <>
-            <label className="text-[#8f8a85]">Drawers</label>
+            <label className="text-[#8f8a85]">Cajones</label>
             <Input
               type="number"
               step={1}
@@ -610,7 +610,7 @@ export function SelectionInspector() {
         {/* Shelf count */}
         {interiorValue === "shelf" && (
           <>
-            <label className="text-[#8f8a85]">Shelves</label>
+            <label className="text-[#8f8a85]">Repisas</label>
             <Input
               type="number"
               step={1}
@@ -629,7 +629,7 @@ export function SelectionInspector() {
         {/* Divider count */}
         {interiorValue === "divider" && (
           <>
-            <label className="text-[#8f8a85]">Dividers</label>
+            <label className="text-[#8f8a85]">Divisiones</label>
             <Input
               type="number"
               step={1}
@@ -648,7 +648,7 @@ export function SelectionInspector() {
         {/* Shared front — only when 2 vertically adjacent cells in same column selected */}
         {spanEligible && (
           <>
-            <label className="text-[#8f8a85]">Shared door</label>
+            <label className="text-[#8f8a85]">Puerta compartida</label>
             <button
               type="button"
               title={isSpanning ? "Remove shared door" : "Make a single door spanning both cells"}
@@ -660,14 +660,14 @@ export function SelectionInspector() {
                 )
               }
               className={cn(
-                "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors",
+                "flex items-center justify-center gap-1.5 rounded-md border min-h-10 py-1.5 text-xs transition-colors",
                 isSpanning
                   ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
                   : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
               )}
             >
               <ArrowUpDown className="size-3.5" />
-              {isSpanning ? "Shared" : "Share"}
+              {isSpanning ? "Compartida" : "Compartir"}
             </button>
           </>
         )}
@@ -675,7 +675,7 @@ export function SelectionInspector() {
         {/* Group / open joint — only when cells from 2 adjacent columns selected */}
         {jointEligible && (
           <>
-            <label className="text-[#8f8a85]">Columns</label>
+            <label className="text-[#8f8a85]">Columnas</label>
             <button
               type="button"
               title={
@@ -690,7 +690,7 @@ export function SelectionInspector() {
                 toggleOpenJoint(jointEligible.leftColId, jointEligible.rightColId)
               }
               className={cn(
-                "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                "flex items-center justify-center gap-1.5 rounded-md border min-h-10 py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                 isGrouped && groupNote
                   ? "border-[#f87171] bg-[#f87171]/10 text-[#f87171]"
                   : isGrouped
@@ -723,7 +723,7 @@ export function SelectionInspector() {
                   }
                   onClick={() => setJointGaps(jointEligible.leftColId, jointEligible.rightColId, !gapChoice.on)}
                   className={cn(
-                    "flex items-center justify-center gap-1.5 rounded-md border py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                    "flex items-center justify-center gap-1.5 rounded-md border min-h-10 py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                     gapChoice.on
                       ? "border-[#ffb800] bg-[#ffb800]/15 text-[#ffb800]"
                       : "border-[#302e2c] text-[#8f8a85] hover:border-[#4a4744] hover:text-[#e7e4df]",
@@ -746,7 +746,7 @@ export function SelectionInspector() {
               title="Agregar piso, techo, costados y fondo a esta columna"
               data-testid="block-restore-carcass"
               onClick={() => toggleNoCarcass(noCarcassEligible.id)}
-              className="flex items-center justify-center gap-1.5 rounded-md border border-[#ffb800] bg-[#ffb800]/15 py-1.5 text-xs text-[#ffb800] transition-colors"
+              className="flex items-center justify-center gap-1.5 rounded-md border border-[#ffb800] bg-[#ffb800]/15 min-h-10 py-1.5 text-xs text-[#ffb800] transition-colors"
             >
               <Layers className="size-3.5" />
               Volver a poner carcasa

@@ -8,8 +8,8 @@ export function StudioTabs() {
   const setTab = useStudioStore((s) => s.setActiveTab);
 
   const items: { id: StudioTab; label: string }[] = [
-    { id: "design", label: "Design" },
-    { id: "cutlist", label: "Cutlist" },
+    { id: "design", label: "Diseño" },
+    { id: "cutlist", label: "Despiece" },
   ];
 
   return (

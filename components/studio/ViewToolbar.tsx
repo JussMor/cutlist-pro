@@ -17,14 +17,14 @@ import {
 } from "@/store/studioStore";
 
 const MODES: { id: RenderMode; icon: typeof Box; label: string }[] = [
-  { id: "closed", icon: DoorClosed, label: "Closed" },
-  { id: "open", icon: DoorOpen, label: "Open" },
-  { id: "expanded", icon: Boxes, label: "Expanded" },
+  { id: "closed", icon: DoorClosed, label: "Cerrado" },
+  { id: "open", icon: DoorOpen, label: "Abierto" },
+  { id: "expanded", icon: Boxes, label: "Desarmado" },
 ];
 
 const COLOR_MODES: { id: ColorMode; icon: typeof Box; label: string }[] = [
   { id: "uncolored", icon: DraftingCompass, label: "Material" },
-  { id: "colored", icon: Palette, label: "Colored" },
+  { id: "colored", icon: Palette, label: "Colores" },
 ];
 
 function Segment<T extends string>({
@@ -87,7 +87,7 @@ export function ViewToolbar({
     <div className={cn("flex items-center gap-2", className)}>
       {showRender && (
         <Segment
-          label="Render mode"
+          label="Vista del mueble"
           items={MODES}
           value={renderMode}
           onChange={setRenderMode}
@@ -95,7 +95,7 @@ export function ViewToolbar({
         />
       )}
       <Segment
-        label="Color mode"
+        label="Color de las piezas"
         items={COLOR_MODES}
         value={colorMode}
         onChange={setColorMode}
