@@ -78,6 +78,9 @@ export interface Box3D {
     deckCount?: number;
     module?: number; // stacked module index (0 = bottom)
     merged?: boolean; // true when two adjacent-column decks are merged into one spanning panel
+    /** A board along the piece (top, kick) meets another board at this end: no edge band there. */
+    jointStart?: boolean;
+    jointEnd?: boolean;
   };
 }
 
@@ -1005,11 +1008,16 @@ function splitToSheet(doc: StudioDocument, boxes: Box3D[]): Box3D[] {
       const size = [...box.size] as [number, number, number];
       pos[long] = (a + b) / 2;
       size[long] = b - a;
+      const last = n === cuts.length - 2;
       return {
         ...box,
         ...(n > 0 ? { id: `${box.id}#${n}`, key: box.key ? `${box.key}#${n}` : undefined } : {}),
         pos,
         size,
+        // Along x the pieces meet end to end: those ends are joints.
+        ...(long === 0
+          ? { meta: { ...box.meta, jointStart: box.meta?.jointStart || n > 0, jointEnd: box.meta?.jointEnd || !last } }
+          : {}),
       };
     });
   });
@@ -1060,6 +1068,11 @@ export function buildAssembly(
     const cover = r + 1 < runs.length ? cornerCover(runs[r + 1], runDepthCm(doc, r + 1, runs[r + 1])) : undefined;
     for (const b of buildRun(side, state, r > 0, reach, cover)) {
       const meta = { ...b.meta, run: r };
+      // A top or kick board meets the next side's board at a corner.
+      if (b.key?.startsWith("span/") && (b.role === "top" || b.key.includes("/kick"))) {
+        if (r > 0) meta.jointStart = true;
+        if (r < runs.length - 1) meta.jointEnd = true;
+      }
       if (meta.column != null) meta.column += firstColumn;
       if (meta.columnRight != null) meta.columnRight += firstColumn;
       out.push({

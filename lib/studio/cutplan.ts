@@ -152,7 +152,7 @@ export function buildCutPlan(input: {
         W: panel.width,
         thickness: panel.thickness,
         qty: panel.qty * units,
-        banding: source.bandingOverrides?.[panel.key] ?? ROLE_BANDING[panel.role],
+        banding: source.bandingOverrides?.[panel.key] ?? panel.banding ?? ROLE_BANDING[panel.role],
         sheetId,
         inheritedSheetId: inherited,
         source: tag ? { docId: source.id, title: source.title, tag } : undefined,

@@ -207,3 +207,40 @@ test("each kind of part can take its own board thickness", () => {
   // Nothing set: the rule of before.
   assert.deepEqual(computeDespiece({ ...base, globals: { ...base.globals, partThickness: {} } }).panels, computeDespiece(base).panels);
 });
+
+test("cuts: every side of a piece with anything left gets a cut, even a strip thinner than the blade", () => {
+  const sheet: StockSheet = { odooId: 9, name: "S", qty: 9, pricePerSheet: 1, L: 244, W: 215, material: "M" };
+  const none = { top: false, bottom: false, left: false, right: false };
+  const cuts = (L: number, W: number, qty = 1) =>
+    optimizeGuillotine([{ id: "p", label: "p", role: "shelf", qty, L, W, banding: none }], [sheet], 0.4).stats.totalCuts;
+  assert.equal(cuts(244, 215), 0, "the whole sheet");
+  assert.equal(cuts(100, 215), 1, "full width: one cut across");
+  assert.equal(cuts(100, 50), 2);
+  assert.equal(cuts(100, 50, 2), 3);
+  assert.equal(cuts(244, 214.8), 1, "0.2 cm left, under the 0.4 cm blade: still one cut");
+  assert.equal(cuts(100, 214.8), 2);
+});
+
+test("edge band: a countertop bands its front and free ends, never a joint, a corner or the wall side", () => {
+  const base = kitchenStarter({ ...lKitchen(), columns: [], spans: [] });
+  const run = (n: number): StudioDocument => ({
+    ...base,
+    columns: Array.from({ length: n }, (_, i) => ({ ...base.columns[0], id: `k${i}`, width: 60, cells: base.columns[0].cells.map((c) => ({ ...c, id: `${c.id}-${i}` })) })),
+  });
+  const tops = (doc: StudioDocument) =>
+    computeDespiece(doc).panels.filter((p) => p.role === "fixed-panel" && p.thickness > 2).map((p) => p.banding);
+  // One board: front and both ends; against the wall, no back edge.
+  assert.deepEqual(tops(run(2)), [{ top: true, bottom: true, left: true, right: false }]);
+  // Standing free: the back edge too.
+  const free = run(2);
+  assert.deepEqual(tops({ ...free, globals: { ...free.globals, wallMounted: false } }), [{ top: true, bottom: true, left: true, right: true }]);
+  // Split to fit the sheet: the ends where the pieces meet are not banded.
+  assert.deepEqual(
+    tops(run(5)).map((b) => (b ? +b.top + +b.bottom : -1)),
+    [1, 1],
+    "each piece has one free end",
+  );
+  // The kick board bands only its free ends.
+  const kick = computeDespiece(run(2)).panels.find((p) => p.role === "fixed-panel" && p.height === 10);
+  assert.deepEqual(kick?.banding, { top: false, bottom: false, left: true, right: true });
+});

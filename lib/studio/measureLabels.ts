@@ -38,8 +38,9 @@ export function measureLabels(
   const candidates = new Map<string, Box3D[]>();
   for (const box of boxes) {
     if (skip(box)) continue;
-    const part = partOfBox(box);
-    if (!part || !known.has(part.key)) continue;
+    // A top's part key carries its banding, which depends on the wall: try both.
+    const part = [partOfBox(box), partOfBox(box, false)].find((p) => p && known.has(p.key));
+    if (!part) continue;
     const list = candidates.get(part.key);
     if (list) list.push(box);
     else candidates.set(part.key, [box]);

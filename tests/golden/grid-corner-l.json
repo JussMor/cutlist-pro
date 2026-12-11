@@ -127,14 +127,20 @@
         "qty": 1
       },
       {
-        "key": "fixed-panel|60|91.8|2.5",
+        "key": "fixed-panel|60|91.8|2.5|b1010",
         "badge": "P1",
         "role": "fixed-panel",
         "orientation": "horizontal-xz",
         "width": 60,
         "height": 91.8,
         "thickness": 2.5,
-        "qty": 1
+        "qty": 1,
+        "banding": {
+          "top": true,
+          "bottom": false,
+          "left": true,
+          "right": false
+        }
       },
       {
         "key": "horizontal-deck|60|58.2|1.8",
@@ -177,14 +183,20 @@
         "qty": 2
       },
       {
-        "key": "fixed-panel|60|63.6|2.5",
+        "key": "fixed-panel|60|63.6|2.5|b0110",
         "badge": "P2",
         "role": "fixed-panel",
         "orientation": "horizontal-xz",
         "width": 60,
         "height": 63.6,
         "thickness": 2.5,
-        "qty": 1
+        "qty": 1,
+        "banding": {
+          "top": false,
+          "bottom": true,
+          "left": true,
+          "right": false
+        }
       }
     ],
     "operations": [

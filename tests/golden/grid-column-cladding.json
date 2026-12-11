@@ -37,24 +37,36 @@
         "qty": 2
       },
       {
-        "key": "fixed-panel|30|30|1.8",
+        "key": "fixed-panel|30|30|1.8|b1110",
         "badge": "P2",
         "role": "fixed-panel",
         "orientation": "horizontal-xz",
         "width": 30,
         "height": 30,
         "thickness": 1.8,
-        "qty": 1
+        "qty": 1,
+        "banding": {
+          "top": true,
+          "bottom": true,
+          "left": true,
+          "right": false
+        }
       },
       {
-        "key": "fixed-panel|30|10|1.8",
+        "key": "fixed-panel|30|10|1.8|b0011",
         "badge": "P3",
         "role": "fixed-panel",
         "orientation": "vertical-xy",
         "width": 30,
         "height": 10,
         "thickness": 1.8,
-        "qty": 1
+        "qty": 1,
+        "banding": {
+          "top": false,
+          "bottom": false,
+          "left": true,
+          "right": true
+        }
       }
     ],
     "operations": [

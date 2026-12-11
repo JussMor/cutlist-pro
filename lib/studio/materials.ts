@@ -280,7 +280,10 @@ export function designColors(plan: MaterialPlan | undefined): DesignColors | nul
       if (!BOX_GROUP[box.role]) return null;
       const part = partOfBox(box);
       if (!part) return null;
-      return colorOf(sheetIdForPart(plan, part.key, part.role));
+      // A top's part key carries its banding, which depends on the wall: try both.
+      const free = partOfBox(box, false);
+      const key = free && plan.parts?.[free.key] != null ? free.key : part.key;
+      return colorOf(sheetIdForPart(plan, key, part.role));
     },
   };
 }

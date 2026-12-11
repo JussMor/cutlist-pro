@@ -34,13 +34,16 @@ export function buildCutStepsForPlacement(
   panelId: string,
   startOrder: number,
 ): CutStep[] {
-  const remW = space.W - used.w - kerfCm;
-  const remH = space.H - used.h - kerfCm;
+  // A piece needs a cut on every side where anything is left, even a strip
+  // thinner than the blade: the saw still has to pass to free it.
+  const EDGE = 0.01;
+  const cutW = space.W - used.w > EDGE;
+  const cutH = space.H - used.h > EDGE;
   const xCut = space.x + used.w + kerfCm / 2;
   const yCut = space.y + used.h + kerfCm / 2;
   const steps: CutStep[] = [];
 
-  if (remW > 0.1 && remH > 0.1) {
+  if (cutW && cutH) {
     if (split === "vertical-first") {
       steps.push({
         order: startOrder,
@@ -91,7 +94,7 @@ export function buildCutStepsForPlacement(
     return steps;
   }
 
-  if (remW > 0.1) {
+  if (cutW) {
     steps.push({
       order: startOrder,
       panelId,
@@ -103,7 +106,7 @@ export function buildCutStepsForPlacement(
       y2: space.y + space.H,
       length: space.H,
     });
-  } else if (remH > 0.1) {
+  } else if (cutH) {
     steps.push({
       order: startOrder,
       panelId,

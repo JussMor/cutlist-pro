@@ -24,6 +24,8 @@ export type Orientation = "vertical-xy" | "horizontal-xz" | "vertical-yz";
 
 export interface StudioPanel {
   key: string;
+  /** Edges banded by default when the part's role alone does not say (tops, kick boards). */
+  banding?: { top: boolean; bottom: boolean; left: boolean; right: boolean };
   badge: string; // B1, H1, S1...
   role: PanelRoleStudio;
   orientation: Orientation;
@@ -53,6 +55,7 @@ export interface DespieceResult {
 }
 
 interface RawPanel {
+  banding?: { top: boolean; bottom: boolean; left: boolean; right: boolean };
   role: PanelRoleStudio;
   orientation: Orientation;
   width: number;
@@ -134,7 +137,28 @@ function rawFromBox(box: Box3D): RawPanel | null {
 }
 
 function panelKey(p: RawPanel): string {
-  return `${p.role}|${p.width}|${p.height}|${p.thickness}`;
+  const b = p.banding;
+  const band = b ? `|b${[b.top, b.bottom, b.left, b.right].map(Number).join("")}` : "";
+  return `${p.role}|${p.width}|${p.height}|${p.thickness}${band}`;
+}
+
+/**
+ * Edges a top or kick board shows. A top: its front edge, and each end that
+ * does not meet another board (a joint, a corner); its back edge only on a
+ * piece that stands free of the wall. A kick board: only its free ends; its
+ * long edges sit on the floor and under the cabinet.
+ */
+function spanBanding(box: Box3D, wallMounted: boolean): RawPanel["banding"] | undefined {
+  const ends = [!box.meta?.jointStart, !box.meta?.jointEnd];
+  if (box.role === "top") {
+    // Laid flat: L runs along the piece (left = front, right = back), W ends are top/bottom.
+    return { top: ends[0], bottom: ends[1], left: true, right: !wallMounted };
+  }
+  if (box.role === "fixed-panel" && box.key?.includes("/kick")) {
+    // Standing: L is its height (the ends are left/right), W runs along the piece.
+    return { top: false, bottom: false, left: ends[0], right: ends[1] };
+  }
+  return undefined;
 }
 
 /**
@@ -142,8 +166,8 @@ function panelKey(p: RawPanel): string {
  * for a board that is not cut (a metal bar). Boards of the same role and size
  * are one part.
  */
-export function partOfBox(box: Box3D): { key: string; role: PanelRoleStudio } | null {
-  const raw = rawFromBox(box);
+export function partOfBox(box: Box3D, wallMounted = true): { key: string; role: PanelRoleStudio } | null {
+  const raw = withBanding(rawFromBox(box), box, wallMounted);
   return raw ? { key: panelKey(raw), role: raw.role } : null;
 }
 
@@ -190,12 +214,17 @@ function groupOps(ops: StudioOperation[]): StudioOperation[] {
   return Array.from(map.values());
 }
 
-export function computeDespieceFromBoxes(boxes: Box3D[]): DespieceResult {
+function withBanding(raw: RawPanel | null, box: Box3D, wallMounted: boolean): RawPanel | null {
+  const banding = raw ? spanBanding(box, wallMounted) : undefined;
+  return raw && banding ? { ...raw, banding } : raw;
+}
+
+export function computeDespieceFromBoxes(boxes: Box3D[], wallMounted = true): DespieceResult {
   const groups = new Map<string, StudioPanel>();
   const badgeCount: Record<string, number> = {};
 
   for (const box of boxes) {
-    const raw = rawFromBox(box);
+    const raw = withBanding(rawFromBox(box), box, wallMounted);
     if (!raw) continue;
     const key = panelKey(raw);
     const existing = groups.get(key);
@@ -214,6 +243,7 @@ export function computeDespieceFromBoxes(boxes: Box3D[]): DespieceResult {
       height: raw.height,
       thickness: raw.thickness,
       qty: 1,
+      ...(raw.banding ? { banding: raw.banding } : {}),
     });
   }
 
@@ -259,5 +289,5 @@ export function computeDespiece(doc: StudioDocument): DespieceResult {
 
   const raw = withoutRemovedBoards(doc, buildAssembly(doc));
   const boxes = excludeIds.size > 0 ? raw.filter((b) => !excludeIds.has(b.id)) : raw;
-  return computeDespieceFromBoxes(boxes);
+  return computeDespieceFromBoxes(boxes, doc.globals.wallMounted !== false);
 }

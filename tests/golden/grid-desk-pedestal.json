@@ -127,14 +127,20 @@
         "qty": 1
       },
       {
-        "key": "fixed-panel|62|140.8|2.5",
+        "key": "fixed-panel|62|140.8|2.5|b1110",
         "badge": "P1",
         "role": "fixed-panel",
         "orientation": "horizontal-xz",
         "width": 62,
         "height": 140.8,
         "thickness": 2.5,
-        "qty": 1
+        "qty": 1,
+        "banding": {
+          "top": true,
+          "bottom": true,
+          "left": true,
+          "right": false
+        }
       }
     ],
     "operations": [

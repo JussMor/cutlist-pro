@@ -17,14 +17,20 @@
         "qty": 2
       },
       {
-        "key": "fixed-panel|70|140|2.5",
+        "key": "fixed-panel|70|140|2.5|b1110",
         "badge": "P1",
         "role": "fixed-panel",
         "orientation": "horizontal-xz",
         "width": 70,
         "height": 140,
         "thickness": 2.5,
-        "qty": 1
+        "qty": 1,
+        "banding": {
+          "top": true,
+          "bottom": true,
+          "left": true,
+          "right": false
+        }
       }
     ],
     "operations": [
