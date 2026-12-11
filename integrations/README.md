@@ -14,6 +14,7 @@ editor (tests/mcp.test.ts checks the closet from the photo gives the same
 |---|---|---|
 | **ChatGPT** | Custom GPT, shared by link (`chatgpt/gpt.md`) | Open the link. Nothing else. |
 | **Claude Code** | Plugin from this repo (`claude/`) | Two commands, then paste the token once. |
+| **Codex** | MCP server + skill (`codex/README.md`) | Paste one prompt into Codex, then the token once. |
 | Claude.ai / Claude Desktop | Custom connector + skill zip | Add a URL, upload a zip. |
 | ChatGPT, without the GPT | Connector in developer mode + Project instructions | Add a URL, paste instructions. |
 
