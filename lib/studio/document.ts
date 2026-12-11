@@ -283,6 +283,16 @@ export interface CutSetup {
   grain: GrainDirection;
   /** Saw blade width in cm; missing = the workshop default. */
   kerfCm?: number;
+  /**
+   * Edge trimmed off every side of a sheet before cutting (cm), for factory
+   * edges that are not clean. Missing = 0.
+   */
+  trimCm?: number;
+  /**
+   * Sheet size of a material (cm), by catalog id, when it is not the one in
+   * its name or the project's sheetL × sheetW.
+   */
+  sheetSizes?: Record<string, { L: number; W: number }>;
   extras?: { id: string; title: string; quantity: number }[];
 }
 

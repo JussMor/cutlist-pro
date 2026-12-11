@@ -403,7 +403,12 @@ export function buildCutReportHtml(input: CutReportInput): string {
 
   html.push(
     `<div class="meta" data-testid="report-setup">`,
-    `<div><span>Plancha:</span> ${n1(setup.sheetL)} × ${n1(setup.sheetW)} cm</div>`,
+    `<div><span>Plancha:</span> ${
+      plan.sheets.length > 0
+        ? plan.sheets.map((s) => `${esc(shortSheetName(s.name))} ${n1(s.L)} × ${n1(s.W)}`).join(" · ")
+        : `${n1(setup.sheetL)} × ${n1(setup.sheetW)}`
+    } cm</div>`,
+    (setup.trimCm ?? 0) > 0 ? `<div><span>Refilado:</span> ${n1(setup.trimCm ?? 0)} cm por lado</div>` : "",
     `<div><span>Orden de corte:</span> ${esc(SPLIT_LABEL[setup.split] ?? setup.split)}</div>`,
     `<div><span>Veta:</span> ${esc(GRAIN_LABEL[setup.grain] ?? setup.grain)}</div>`,
     `<div><span>Sierra:</span> ${n1(input.kerfCm * 10)} mm</div>`,

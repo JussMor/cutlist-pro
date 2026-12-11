@@ -64,6 +64,8 @@ export interface CutStep {
 
 export interface OptimizeRequestOptions {
   splitPreference?: GuillotineSplitPreference;
+  /** Trimmed off every edge of each sheet before cutting (cm). */
+  trimCm?: number;
 }
 
 export interface OptimizerComparisonEntry {

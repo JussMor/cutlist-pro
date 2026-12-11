@@ -22,6 +22,7 @@ import {
   unplacedParts,
 } from "@/lib/studio/cutplan";
 import { buildCutReportHtml } from "@/lib/studio/cutReport";
+import { sheetSizeFor, usableSize } from "@/lib/studio/sheets";
 import { DEFAULT_CUT_SETUP, type CutSetup, type MaterialGroup, type PartThickness, type StudioDocument } from "@/lib/studio/document";
 import { MATERIAL_GROUPS, melamineColor, sheetIdForGroup, shortSheetName } from "@/lib/studio/materials";
 import { migrateStudioDocument } from "@/lib/studio/migrate";
@@ -202,8 +203,12 @@ export function CutlistPane() {
 
   const tooBig = useMemo(
     () =>
-      plan.panels.filter((p) => !panelFitsSheetWithGrain(p, { L: setup.sheetL, W: setup.sheetW })),
-    [plan.panels, setup.sheetL, setup.sheetW],
+      // Each part against its own sheet, less the trimmed edges.
+      plan.panels.filter((p) => {
+        const sheet = plan.sheets.find((s) => s.odooId === p.stockSheetId);
+        return !panelFitsSheetWithGrain(p, usableSize(sheet ?? { L: setup.sheetL, W: setup.sheetW }, setup));
+      }),
+    [plan.panels, plan.sheets, setup],
   );
   const wrongThickness = useMemo(() => thicknessMismatches(plan, catalog), [plan, catalog]);
   const flagged = useMemo(
@@ -265,6 +270,7 @@ export function CutlistPane() {
       if (plan.sheets.length === 0) throw new Error("Elige la melamina del mueble.");
       const result = await optimize(plan.panels, plan.sheets, cutPricing, {
         splitPreference: setup.split,
+        trimCm: setup.trimCm ?? 0,
       });
       if (result.sheets.every((s) => s.placed.length === 0)) {
         throw new Error("Ninguna pieza cabe en la plancha. Revisa la medida de la plancha.");
@@ -340,6 +346,23 @@ export function CutlistPane() {
             className="w-24 rounded-xl bg-[#121110] px-3 py-1.5 text-[18px] font-medium tabular-nums text-[#ffb800] outline-none focus:ring-2 focus:ring-[#ffb800]/70"
           />
         </label>
+        <label className="block">
+          <span className="mb-1.5 block text-[12px] text-[#a8a39d]">Refilado por lado (cm)</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step={0.1}
+            defaultValue={setup.trimCm ?? 0}
+            key={setup.trimCm ?? 0}
+            data-testid="cut-trim"
+            onBlur={(e) => {
+              const v = parseFloat(e.target.value);
+              if (!Number.isNaN(v) && v >= 0 && v !== (setup.trimCm ?? 0)) changeSetup({ trimCm: v });
+            }}
+            className="w-24 rounded-xl bg-[#121110] px-3 py-1.5 text-[18px] font-medium tabular-nums text-[#ffb800] outline-none focus:ring-2 focus:ring-[#ffb800]/70"
+          />
+        </label>
         <button
           type="button"
           data-testid="catalog-refresh"
@@ -404,15 +427,19 @@ export function CutlistPane() {
       {tooBig.length > 0 && (
         <div className="rounded-2xl bg-[#241a08] px-3.5 py-2.5 text-[13px] text-[#ffb800]" data-testid="cut-too-big">
           <p className="font-medium">
-            {tooBig.length === 1 ? "1 pieza no cabe" : `${tooBig.length} piezas no caben`} en una plancha de{" "}
-            {fmt(setup.sheetL)} × {fmt(setup.sheetW)}
+            {tooBig.length === 1 ? "1 pieza no cabe" : `${tooBig.length} piezas no caben`} en su plancha
+            {(setup.trimCm ?? 0) > 0 ? `, ya refilada ${fmt(setup.trimCm ?? 0)} cm por lado` : ""}
           </p>
           <ul className="mt-0.5 text-[#e0a200]">
-            {tooBig.map((p) => (
-              <li key={p.id}>
-                {p.label} · {fmt(p.L)} × {fmt(p.W)}
-              </li>
-            ))}
+            {tooBig.map((p) => {
+              const sheet = plan.sheets.find((x) => x.odooId === p.stockSheetId);
+              return (
+                <li key={p.id}>
+                  {p.label} · {fmt(p.L)} × {fmt(p.W)}
+                  {sheet ? ` · plancha ${fmt(sheet.L)} × ${fmt(sheet.W)}` : ""}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -540,7 +567,7 @@ export function CutlistPane() {
                     </span>
                   </button>
                 </PopoverTrigger>
-                <PopoverContent align="end" collisionPadding={10} className="w-64 rounded-2xl border-[#302e2c] bg-[#1c1b1a] p-1.5">
+                <PopoverContent align="end" collisionPadding={10} className="max-h-[70vh] w-72 overflow-y-auto rounded-2xl border-[#302e2c] bg-[#1c1b1a] p-1.5">
                   {SHEET_SIZES.map((size) => {
                     const on = size.L === setup.sheetL && size.W === setup.sheetW;
                     return (
@@ -562,7 +589,61 @@ export function CutlistPane() {
                       </button>
                     );
                   })}
-                </PopoverContent>
+                                  {plan.sheets.length > 0 && (
+                    <div className="mt-1.5 border-t border-[#302e2c] px-1.5 pt-2.5 pb-1" data-testid="sheet-sizes">
+                      <p className="px-1.5 pb-1.5 text-[12px] text-[#a8a39d]">Cada material, si su plancha es otra (cm)</p>
+                      {plan.sheets.map((sheet) => {
+                        const size = sheetSizeFor(sheet, setup);
+                        const own = setup.sheetSizes?.[String(sheet.odooId)];
+                        const setOwn = (next: { L: number; W: number } | null) => {
+                          const all = { ...(setup.sheetSizes ?? {}) };
+                          if (next) all[String(sheet.odooId)] = next;
+                          else delete all[String(sheet.odooId)];
+                          changeSetup({ sheetSizes: Object.keys(all).length > 0 ? all : undefined });
+                        };
+                        const field = (key: "L" | "W") => (
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={30}
+                            step={0.5}
+                            aria-label={`${key === "L" ? "Largo" : "Ancho"} de ${shortSheetName(sheet.name)}`}
+                            data-testid={`sheet-size-${sheet.odooId}-${key}`}
+                            defaultValue={size[key]}
+                            key={`${sheet.odooId}-${key}-${size[key]}`}
+                            onBlur={(e) => {
+                              const v = parseFloat(e.target.value);
+                              if (Number.isNaN(v) || v < 30 || v === size[key]) return;
+                              setOwn({ L: size.L, W: size.W, [key]: v });
+                            }}
+                            className={cn(
+                              "w-16 rounded-lg bg-[#121110] px-2 py-1 text-[15px] font-medium tabular-nums outline-none focus:ring-2 focus:ring-[#ffb800]/70",
+                              own ? "text-[#ffb800]" : "text-[#d7d2c8]",
+                            )}
+                          />
+                        );
+                        return (
+                          <div key={sheet.odooId} className="flex items-center gap-1.5 rounded-xl px-1.5 py-1.5">
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[13px] text-[#f2efea]">{shortSheetName(sheet.name)}</span>
+                              <span className="block text-[11px] text-[#8f8a85]">
+                                {size.source === "own" ? "Puesta aquí" : size.source === "name" ? "Según su nombre" : "La del proyecto"}
+                                {own && (
+                                  <button type="button" className="ml-1.5 underline" onClick={() => setOwn(null)} data-testid={`sheet-size-${sheet.odooId}-reset`}>
+                                    quitar
+                                  </button>
+                                )}
+                              </span>
+                            </span>
+                            {field("L")}
+                            <span className="text-[#8f8a85]">×</span>
+                            {field("W")}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+</PopoverContent>
               </Popover>
             </div>
 

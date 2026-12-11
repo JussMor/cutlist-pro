@@ -210,7 +210,9 @@ function optimizeWithPreference(
   sheets: StockSheet[],
   kerfCm: number,
   splitPreference: EffectiveSplitPreference,
+  trimCm = 0,
 ): CutResult {
+  const trim = Math.max(0, trimCm);
   const items: Item[] = panels.flatMap((p) =>
     Array.from({ length: Math.max(1, p.qty) }, (_, i) => ({
       ...p,
@@ -268,8 +270,21 @@ function optimizeWithPreference(
 
     const placed: PlacedPanel[] = [];
     const cutSteps: CutStep[] = [];
+    let trimSteps: CutStep[] = [];
     let nextCutOrder = 1;
-    let spaces: Space[] = [{ x: 0, y: 0, W: sheet.W, H: sheet.L }];
+    // The edges are trimmed first: four cuts, and pieces go inside them.
+    let spaces: Space[] = [{ x: trim, y: trim, W: sheet.W - 2 * trim, H: sheet.L - 2 * trim }];
+    if (trim > 0) {
+      const edges: Array<Omit<CutStep, "order" | "panelId" | "split">> = [
+        { orientation: "horizontal", x1: 0, y1: trim / 2, x2: sheet.W, y2: trim / 2, length: sheet.W },
+        { orientation: "horizontal", x1: 0, y1: sheet.L - trim / 2, x2: sheet.W, y2: sheet.L - trim / 2, length: sheet.W },
+        { orientation: "vertical", x1: trim / 2, y1: 0, x2: trim / 2, y2: sheet.L, length: sheet.L },
+        { orientation: "vertical", x1: sheet.W - trim / 2, y1: 0, x2: sheet.W - trim / 2, y2: sheet.L, length: sheet.L },
+      ];
+      trimSteps = edges.map((e, i) => ({ ...e, order: i + 1, panelId: "refilado", split: "vertical-first" as const }));
+    } else {
+      trimSteps = [];
+    }
 
     while (true) {
       const candidate = findBestCandidate(
@@ -324,7 +339,11 @@ function optimizeWithPreference(
     }
 
     if (placed.length > 0) {
-      placedSheets.push({ sheet, placed, cutSteps });
+      // Trim cuts come first on the sheet; the pieces' cuts follow them.
+      const steps = [...trimSteps, ...cutSteps.map((c) => ({ ...c, order: c.order + trimSteps.length }))];
+      totalCuts += trimSteps.length;
+      totalCutLength += trimSteps.reduce((sum, c) => sum + c.length, 0);
+      placedSheets.push({ sheet, placed, cutSteps: steps });
       noPlacementStreak = 0;
     } else {
       noPlacementStreak += 1;
@@ -389,6 +408,7 @@ export function optimizeGuillotine(
           sheets,
           kerfCm,
           "vertical-first",
+          options.trimCm,
         ),
       },
       {
@@ -398,6 +418,7 @@ export function optimizeGuillotine(
           sheets,
           kerfCm,
           "horizontal-first",
+          options.trimCm,
         ),
       },
       {
@@ -407,6 +428,7 @@ export function optimizeGuillotine(
           sheets,
           kerfCm,
           "short-side-first",
+          options.trimCm,
         ),
       },
     ];
@@ -440,6 +462,7 @@ export function optimizeGuillotine(
     sheets,
     kerfCm,
     appliedSplitPreference,
+    options.trimCm,
   );
 
   return {

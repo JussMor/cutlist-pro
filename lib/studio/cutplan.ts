@@ -21,6 +21,7 @@ import type {
   StudioDocument,
 } from "./document";
 import { groupOfRole, sheetIdForPart } from "./materials";
+import { sheetSizeFor } from "./sheets";
 
 export const ROLE_LABELS: Record<PanelRoleStudio, string> = {
   "back-panel": "Fondo",
@@ -204,7 +205,10 @@ export function buildCutPlan(input: {
   const used = new Set(parts.map((p) => p.sheetId).filter((id): id is number => id != null));
   const sheets = catalog
     .filter((s) => used.has(s.odooId))
-    .map((s) => ({ ...s, L: setup.sheetL, W: setup.sheetW }));
+    .map((s) => {
+      const size = sheetSizeFor(s, setup);
+      return { ...s, L: size.L, W: size.W };
+    });
 
   return { parts, panels, sheets, mainId };
 }
@@ -216,7 +220,7 @@ export function buildCutPlan(input: {
  */
 export function cutSignature(
   plan: Pick<CutPlan, "panels" | "sheets">,
-  setup: Pick<CutSetup, "split">,
+  setup: Pick<CutSetup, "split" | "trimCm">,
   pricing: PricingConfig,
 ): string {
   const text = JSON.stringify([
@@ -224,6 +228,7 @@ export function cutSignature(
       [p.banding.top, p.banding.bottom, p.banding.left, p.banding.right].map(Number).join("")]),
     plan.sheets.map((s) => [s.odooId, s.L, s.W, s.pricePerSheet]),
     setup.split,
+    setup.trimCm ?? 0,
     pricing,
   ]);
   let a = 2166136261;

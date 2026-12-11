@@ -952,8 +952,10 @@ export function withoutRemovedBoards(doc: StudioDocument, boxes: Box3D[]): Box3D
 
 /** Sheet of the project's cut setup (m), long side first; 244 × 215 cm unless set. */
 function sheetOf(doc: StudioDocument): [number, number] {
-  const L = cm(doc.cutSetup?.sheetL ?? 244);
-  const W = cm(doc.cutSetup?.sheetW ?? 215);
+  // What can be cut: the project's sheet less the trim on every edge.
+  const trim = 2 * Math.max(0, doc.cutSetup?.trimCm ?? 0);
+  const L = cm((doc.cutSetup?.sheetL ?? 244) - trim);
+  const W = cm((doc.cutSetup?.sheetW ?? 215) - trim);
   return [Math.max(L, W), Math.min(L, W)];
 }
 
